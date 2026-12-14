@@ -1,0 +1,31 @@
+export type Sex = 'male' | 'female';
+export type EnergyUnit = 'kcal' | 'kj';
+
+const KJ_PER_KCAL = 4.184;
+
+export function bmr(p: { sex: Sex; weightKg: number; heightCm: number; age: number }): number {
+  const base = 10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age;
+  return p.sex === 'male' ? base + 5 : base - 161;
+}
+
+export function baselineBurn(bmrKcal: number): number {
+  return bmrKcal * 1.2;
+}
+
+export function netExerciseKcal(a: { kcal: number; hours: number }, baselineKcal: number): number {
+  return Math.max(0, a.kcal - (baselineKcal / 24) * a.hours);
+}
+
+export function kjToKcal(kj: number): number {
+  return kj / KJ_PER_KCAL;
+}
+
+export function kcalToKj(kcal: number): number {
+  return kcal * KJ_PER_KCAL;
+}
+
+export function formatEnergy(kcal: number, unit: EnergyUnit, roundTo: 1 | 10 = 1): string {
+  const value = unit === 'kj' ? kcalToKj(kcal) : kcal;
+  const rounded = Math.round(value / roundTo) * roundTo;
+  return `${new Intl.NumberFormat('en-US').format(rounded)} ${unit === 'kj' ? 'kJ' : 'kcal'}`;
+}
