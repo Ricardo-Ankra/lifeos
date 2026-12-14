@@ -12,6 +12,7 @@ import { carryShortfall, loadWeekForecast, ValidationError } from './week';
 
 const now = new Date('2026-12-16T13:00:00Z'); // Wednesday 15:00 local
 const WEEK = '2026-12-14';
+const after = new Date('2026-12-22T10:00:00Z'); // once those days have passed, so weigh-ins can be dated in the week
 
 describe('week forecast', () => {
   let db: Db;
@@ -62,11 +63,11 @@ describe('week forecast', () => {
 
   it('uses weigh-ins up to the week\'s Sunday only, else the start weight', async () => {
     await fillProfile();
-    await upsertWeighIn(db, userId, '2026-12-21', 80, now); // Monday after the week
+    await upsertWeighIn(db, userId, '2026-12-21', 80, after); // Monday after the week
     const start = await loadWeekForecast(db, userId, WEEK, now);
     if (start.status !== 'ok') throw new Error('expected ok');
     expect(start.bmrKcal).toBe(10 * 95 + 6.25 * 180 - 5 * 35 + 5);
-    await upsertWeighIn(db, userId, '2026-12-20', 85, now); // the week's Sunday
+    await upsertWeighIn(db, userId, '2026-12-20', 85, after); // the week's Sunday
     const sunday = await loadWeekForecast(db, userId, WEEK, now);
     if (sunday.status !== 'ok') throw new Error('expected ok');
     expect(sunday.bmrKcal).toBe(10 * 85 + 6.25 * 180 - 5 * 35 + 5);
@@ -107,6 +108,39 @@ describe('week forecast', () => {
       expect(err.fields.weekStart).toBeDefined();
     }
     await expect(carryShortfall(db, userId, '2026-12-16', now)).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('refuses to carry a week that is not the current one', async () => {
+    await fillProfile();
+    await upsertWeighIn(db, userId, WEEK, 90, now);
+    for (const closed of ['2026-12-07', '2026-12-21']) {
+      const err = await carryShortfall(db, userId, closed, now).catch((e) => e);
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(Object.values(err.fields)).toEqual(['That week has closed, so nothing was carried.']);
+    }
+    expect(await db.select().from(planWeek).where(eq(planWeek.userId, userId))).toEqual([]);
+  });
+
+  it('writes nothing when there is nothing to carry or drop', async () => {
+    await saveProfile(
+      db,
+      userId,
+      {
+        sex: 'male',
+        birthDate: '1990-12-15',
+        heightCm: 180,
+        startWeightKg: 95,
+        goalKgPerWeek: 0.25, // an easy goal: the floor does not bind
+        ownerFloorKcal: null,
+        proteinG: null,
+        fatG: null,
+        carbsG: null,
+        energyUnit: 'kcal',
+      },
+      now,
+    );
+    expect(await carryShortfall(db, userId, WEEK, now)).toEqual({ carried: 0, dropped: 0 });
+    expect(await db.select().from(planWeek).where(eq(planWeek.userId, userId))).toEqual([]);
   });
 
   it('refuses to carry with an incomplete profile', async () => {

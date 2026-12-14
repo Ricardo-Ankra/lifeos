@@ -30,12 +30,17 @@ describe('weigh-ins', () => {
     await expect(upsertWeighIn(db, userId, '2026-12-14', 25, NOW)).rejects.toBeInstanceOf(ValidationError);
   });
 
-  it('rejects a weigh-in more than 7 days ahead', async () => {
-    const now = new Date('2026-12-16T13:00:00Z');
-    const err = await upsertWeighIn(db, userId, '2026-12-24', 90, now).catch((e) => e);
+  it('accepts a weigh-in dated today and rejects one dated after today', async () => {
+    await upsertWeighIn(db, userId, '2026-12-16', 90, NOW);
+    const err = await upsertWeighIn(db, userId, '2026-12-17', 90, NOW).catch((e) => e);
     expect(err).toBeInstanceOf(ValidationError);
-    expect(err.fields.day).toBeDefined();
-    await upsertWeighIn(db, userId, '2026-12-23', 90, now);
+    expect(err.fields.day).toBe("A weigh-in can't be in the future.");
+  });
+
+  it('counts the 00:00 to 04:00 window as the previous log day', async () => {
+    const night = new Date('2026-12-16T23:00:00Z'); // Thu 01:00 local: the log day is still Wed
+    await upsertWeighIn(db, userId, '2026-12-16', 90, night);
+    await expect(upsertWeighIn(db, userId, '2026-12-17', 90, night)).rejects.toBeInstanceOf(ValidationError);
   });
 
   it('treats a malformed id as not found', async () => {

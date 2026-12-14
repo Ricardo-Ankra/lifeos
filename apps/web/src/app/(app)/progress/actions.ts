@@ -3,7 +3,6 @@
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import type { CarryState, EntryState } from '@/components/entry-state';
-import { logDayFor, weekStartOf } from '@/domain/dates';
 import { formatEnergy } from '@/domain/energy';
 import { NotFoundError, ValidationError } from '@/server/errors';
 import { getProfile } from '@/server/profile';
@@ -34,12 +33,17 @@ export async function removeWeighIn(form: FormData): Promise<void> {
   revalidateScreens();
 }
 
-export async function carryIntoNextWeek(): Promise<CarryState> {
+export async function carryIntoNextWeek(_previous: CarryState, form: FormData): Promise<CarryState> {
   const { userId } = await requireOwner();
+  const { weekStart } = readValues(form, ['weekStart']);
   const now = new Date();
   const db = getDb();
   try {
-    const { carried, dropped } = await carryShortfall(db, userId, weekStartOf(logDayFor(now)), now);
+    const { carried, dropped } = await carryShortfall(db, userId, weekStart, now);
+    if (carried === 0 && dropped === 0) {
+      revalidateScreens();
+      return { message: 'Nothing to carry.', error: null };
+    }
     const { energyUnit } = await getProfile(db, userId);
     revalidateScreens();
     const droppedNote =

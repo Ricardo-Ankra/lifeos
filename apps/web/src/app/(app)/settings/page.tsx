@@ -1,6 +1,6 @@
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
-import { localDay, weekStartOf } from '@/domain/dates';
+import { logDayFor, weekStartOf } from '@/domain/dates';
 import { currentWeight, defaultMacros, minOwnerFloor } from '@/domain/targets';
 import { getProfile } from '@/server/profile';
 import { loadWeekForecast } from '@/server/week';
@@ -9,7 +9,7 @@ import { SettingsForm, type SettingsDefaults } from './settings-form';
 
 async function loadDefaults(userId: string, now: Date): Promise<SettingsDefaults> {
   const db = getDb();
-  const today = localDay(now);
+  const today = logDayFor(now);
   const week = await loadWeekForecast(db, userId, weekStartOf(today), now);
   if (week.status !== 'ok') return { macros: null, floorKcal: null };
   const profile = await getProfile(db, userId);

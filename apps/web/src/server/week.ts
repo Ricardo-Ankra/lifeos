@@ -1,7 +1,7 @@
 import { and, eq, gte, lte } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { foodLog, manualWorkout, planWeek, weighIn } from '@/db/schema';
-import { addDays, ageOn, weekDays, type Day } from '@/domain/dates';
+import { addDays, ageOn, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
 import { baselineBurn, bmr, formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
 import { currentWeight, defaultMacros, safetyFloor, weeklyTargetDeficit } from '@/domain/targets';
@@ -154,6 +154,11 @@ export async function carryShortfall(
   now: Date,
 ): Promise<{ carried: number; dropped: number }> {
   checkWeekStart(weekStart);
+  // The button was drawn for one week; if the week has since closed (or has not begun),
+  // carrying would move a shortfall that no longer matches what the owner saw.
+  if (weekStart !== weekStartOf(logDayFor(now))) {
+    throw new ValidationError({ weekStart: 'That week has closed, so nothing was carried.' });
+  }
   const built = await build(db, userId, weekStart, now);
   if (built.status === 'incomplete') {
     throw new ValidationError({ profile: 'Complete your profile before carrying a shortfall.' });
@@ -161,6 +166,7 @@ export async function carryShortfall(
   const { carryable, dropped } = splitShortfall(built.forecast.shortfall, built.carryInKcal);
   const carried = Math.round(carryable);
   const droppedRounded = Math.round(dropped);
+  if (carried === 0 && droppedRounded === 0) return { carried: 0, dropped: 0 };
   const carryNote =
     droppedRounded > 0
       ? `${formatEnergy(droppedRounded, 'kcal')} from an earlier week could not be carried again and was dropped.`

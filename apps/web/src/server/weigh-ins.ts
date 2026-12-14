@@ -2,10 +2,10 @@ import { and, asc, eq, gte, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db/client';
 import { weighIn } from '@/db/schema';
-import type { Day } from '@/domain/dates';
+import { logDayFor, type Day } from '@/domain/dates';
 import type { WeighIn } from '@/domain/targets';
 import { NotFoundError, ValidationError, zodFields } from './errors';
-import { checkDay, checkId, dayString, dayTooFarAhead, FUTURE_DAY_MESSAGE, numberIn } from './schemas';
+import { checkDay, checkId, dayString, numberIn } from './schemas';
 
 export { NotFoundError, ValidationError } from './errors';
 
@@ -13,6 +13,8 @@ const weighInSchema = z.object({
   day: dayString,
   weightKg: numberIn(30, 300, 'Weight must be from 30 to 300 kg.'),
 });
+
+const FUTURE_WEIGH_IN_MESSAGE = "A weigh-in can't be in the future.";
 
 export async function upsertWeighIn(
   db: Db,
@@ -23,8 +25,8 @@ export async function upsertWeighIn(
 ): Promise<void> {
   const result = weighInSchema.safeParse({ day, weightKg });
   const fields = result.success ? {} : zodFields(result.error);
-  const futureDay = !('day' in fields) && dayTooFarAhead(day, now);
-  if (futureDay) Object.assign(fields, { day: FUTURE_DAY_MESSAGE });
+  const futureDay = !('day' in fields) && day > logDayFor(now);
+  if (futureDay) Object.assign(fields, { day: FUTURE_WEIGH_IN_MESSAGE });
   if (!result.success || futureDay) throw new ValidationError(fields);
   const data = result.data;
   await db

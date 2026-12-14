@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { addDays, localDay, weekStartOf, type Day } from '@/domain/dates';
+import { addDays, logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import { NotFoundError, ValidationError } from './errors';
 
 /** A number in [min, max] with one plain message for every way it can be wrong. */
@@ -19,7 +19,7 @@ export const dayString = z
 
 /** Throws-free check for the "no more than 7 days ahead" rule. */
 export function dayTooFarAhead(day: Day, now: Date): boolean {
-  return day > addDays(localDay(now), 7);
+  return day > addDays(logDayFor(now), 7);
 }
 
 export const FUTURE_DAY_MESSAGE = 'Choose a day no more than 7 days ahead.';

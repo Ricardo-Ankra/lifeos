@@ -59,6 +59,7 @@ export async function saveSettings(
     const { goalWarning } = await saveProfile(getDb(), userId, input, new Date());
     revalidatePath('/settings');
     revalidatePath('/today');
+    revalidatePath('/progress');
     return { errors: {}, saved: true, goalWarning, values };
   } catch (err) {
     if (err instanceof ValidationError) {

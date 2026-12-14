@@ -46,6 +46,9 @@ const profileSchema = z.object({
 });
 
 export async function getProfile(db: Db, userId: string): Promise<ProfileRow> {
+  // Read-only when the row exists, so viewing a page never writes.
+  const [existing] = await db.select().from(profile).where(eq(profile.userId, userId));
+  if (existing) return existing;
   await db.insert(profile).values({ userId }).onConflictDoNothing();
   const [row] = await db.select().from(profile).where(eq(profile.userId, userId));
   return row;

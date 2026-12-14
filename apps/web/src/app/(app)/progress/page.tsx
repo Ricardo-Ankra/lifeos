@@ -1,9 +1,9 @@
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
+import { DayWatch } from '@/components/day-watch';
 import { CarryButton, WeighInForm } from '@/components/entry-forms';
-import { carryOffer, dayFlagNotes, ForecastStrip } from '@/components/forecast-strip';
-import { signedDeficit } from '@/components/forecast-strip-lines';
+import { carryOffer, dayFlagNotes, ForecastStrip, pastWeekText } from '@/components/forecast-strip';
 import { ProfileGate } from '@/components/profile-gate';
 import { addDays, logDayFor, weekStartOf } from '@/domain/dates';
 import { sevenDayAverage } from '@/domain/targets';
@@ -34,6 +34,7 @@ export default async function ProgressPage() {
           {heading}
           <ProfileGate />
         </main>
+        <DayWatch renderedDay={today} />
         <BottomTabs active="progress" />
       </>
     );
@@ -71,7 +72,7 @@ export default async function ProgressPage() {
           </div>
         )}
         {carryNote && <p className="text-sm text-neutral-700">{carryNote}</p>}
-        {offer && <CarryButton amount={offer.label} />}
+        {offer && <CarryButton amount={offer.label} weekStart={weekStart} />}
 
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Weigh in</h2>
@@ -121,16 +122,7 @@ export default async function ProgressPage() {
               <li key={pastStarts[i]} className="rounded border border-neutral-300 p-3 text-sm">
                 <p className="font-medium">Week of {shortDay(pastStarts[i])}</p>
                 {result.status === 'ok' ? (
-                  <>
-                    <p>
-                      <span className="text-neutral-600">Final</span>{' '}
-                      {signedDeficit(result.forecast.soFar, unit)} of {signedDeficit(result.forecast.targetDeficit, unit)}
-                    </p>
-                    <p>
-                      <span className="text-neutral-600">Target</span>{' '}
-                      {signedDeficit(result.forecast.targetDeficit, unit)} {unit === 'kj' ? 'kJ' : 'kcal'}
-                    </p>
-                  </>
+                  <p>{pastWeekText(result.forecast, unit)}</p>
                 ) : (
                   <p className="text-neutral-600">No figures for this week.</p>
                 )}
@@ -139,6 +131,7 @@ export default async function ProgressPage() {
           </ul>
         </section>
       </main>
+      <DayWatch renderedDay={today} />
       <BottomTabs active="progress" />
     </>
   );
