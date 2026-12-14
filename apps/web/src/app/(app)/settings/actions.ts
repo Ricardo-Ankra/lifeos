@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { saveProfile, ValidationError, type ProfileInput } from '@/server/profile';
@@ -56,6 +57,8 @@ export async function saveSettings(
 
   try {
     const { goalWarning } = await saveProfile(getDb(), userId, input, new Date());
+    revalidatePath('/settings');
+    revalidatePath('/today');
     return { errors: {}, saved: true, goalWarning, values };
   } catch (err) {
     if (err instanceof ValidationError) {

@@ -50,7 +50,7 @@ export function SettingsForm({
     defaults.macros ? String(defaults.macros[key]) : PROFILE_FIRST;
 
   return (
-    <form action={action} key={state.values ? JSON.stringify(state.values) : 'initial'} className="flex flex-col gap-6">
+    <form action={action} noValidate key={state.values ? JSON.stringify(state.values) : 'initial'} className="flex flex-col gap-6">
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-lg font-semibold">Profile</legend>
         <label className="flex flex-col gap-1 text-sm">

@@ -24,6 +24,9 @@ test.describe('signed in', () => {
       page.getByText('That is more than 1% of your body weight a week. It may cost muscle; consider a smaller goal.'),
     ).toBeVisible();
 
+    // No reload: the defaults must refresh after the first save.
+    await expect(page.getByLabel('Protein (g)')).toHaveAttribute('placeholder', /^\d+$/);
+
     await page.getByLabel('Minimum daily intake (kcal)').fill('1000');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'cannot be below' })).toBeVisible();
