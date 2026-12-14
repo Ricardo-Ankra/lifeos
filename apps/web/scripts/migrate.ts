@@ -1,4 +1,8 @@
+import { loadEnvConfig } from '@next/env';
 import { openDb } from '../src/db/client';
+
+// Load .env.local etc. from apps/web; variables already set in the shell win.
+loadEnvConfig(process.cwd());
 
 async function main() {
   const handle = openDb();

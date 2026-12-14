@@ -14,6 +14,9 @@ export async function createOwner(
   password: string,
   name: string,
 ): Promise<{ userId: string }> {
+  if (password.length < 8) {
+    throw new Error('Password must be at least 8 characters.');
+  }
   const existing = await db.select({ id: user.id }).from(user).limit(1);
   if (existing.length > 0) {
     throw new Error('An account already exists; this app has a single owner.');

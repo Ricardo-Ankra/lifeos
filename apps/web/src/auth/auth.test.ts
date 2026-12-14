@@ -40,4 +40,11 @@ describe('single-owner auth', () => {
       auth.api.signInEmail({ body: { email: 'owner@example.test', password: 'wrong' } }),
     ).rejects.toThrow();
   });
+
+  it('rejects a short password', async () => {
+    const db = await createTestDb();
+    await expect(createOwner(db, 'owner@example.test', 'short', 'Owner')).rejects.toThrow(
+      'Password must be at least 8 characters.',
+    );
+  });
 });
