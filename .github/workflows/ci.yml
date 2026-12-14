@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The pnpm version comes from "packageManager" in the root package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter web lint
+
+      - run: pnpm test
+
+      # Fake, CI-only values. The build never connects to the database, but
+      # the app layout constructs the auth instance while pages are analysed,
+      # and that needs a DATABASE_URL to be set.
+      - run: pnpm build
+        env:
+          BETTER_AUTH_SECRET: ci-only-fake-secret-not-used-anywhere-else
+          BETTER_AUTH_URL: http://localhost:3000
+          DATABASE_URL: postgres://ci:ci@localhost:5432/ci
