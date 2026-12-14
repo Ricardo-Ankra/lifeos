@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { weekDays } from '@/domain/dates';
 import { computeWeekForecast, type DayInput, type WeekForecast } from '@/domain/forecast';
-import { carryOffer, dayFlagNotes, forecastStripLines, remainingText } from './forecast-strip-lines';
+import { carryOffer, dayFlagNotes, forecastStripLines, pastWeekText, remainingText } from './forecast-strip-lines';
 
 // Same input as the "matches the spec example strip" test in domain/forecast.test.ts.
 function specWeek(opts: { now: Date; floorKcal?: number; foodKcal?: number[] }): WeekForecast {
@@ -161,5 +161,34 @@ describe('remainingText', () => {
     expect(remainingText(-3, 'kcal')).toBe('about 0 kcal');
     expect(remainingText(-1, 'kj')).toBe('about 0 kJ');
     expect(remainingText(-5, 'kj')).toBe('over by about 20 kJ');
+  });
+});
+
+describe('pastWeekText', () => {
+  const pastWeek = () => specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
+  const withNeutral = (f: WeekForecast, n: number): WeekForecast => ({
+    ...f,
+    days: f.days.map((d, i) => ({ ...d, flags: i < n ? ['neutral' as const] : [] })),
+  });
+
+  it('shows the final figure alone when every day had food', () => {
+    expect(pastWeekText(withNeutral(pastWeek(), 0), 'kcal')).toBe('Final -6,830 of -7,700');
+  });
+
+  it('adds the number of days counted at target', () => {
+    expect(pastWeekText(withNeutral(pastWeek(), 3), 'kcal')).toBe('Final -6,830 of -7,700 (3 days counted at target)');
+  });
+
+  it('uses the singular for one day', () => {
+    expect(pastWeekText(withNeutral(pastWeek(), 1), 'kcal')).toBe('Final -6,830 of -7,700 (1 day counted at target)');
+  });
+
+  it('says no food was logged when all seven days were neutral', () => {
+    const empty = specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [] });
+    const allNeutral = {
+      ...withNeutral(empty, 7),
+      soFar: 7700,
+    };
+    expect(pastWeekText(allNeutral, 'kcal')).toBe('No food logged');
   });
 });

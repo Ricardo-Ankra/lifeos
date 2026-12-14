@@ -2,7 +2,7 @@ import type { EnergyUnit } from '@/domain/energy';
 import type { WeekForecast } from '@/domain/forecast';
 import { forecastStripLines } from './forecast-strip-lines';
 
-export { carryOffer, dayFlagNotes, remainingText, forecastStripLines, type StripLine } from './forecast-strip-lines';
+export { carryOffer, dayFlagNotes, pastWeekText, remainingText, forecastStripLines, type StripLine } from './forecast-strip-lines';
 
 /** The three-line week summary. `todayIndex` is -1 for a week with no today. */
 export function ForecastStrip({

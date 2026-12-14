@@ -30,7 +30,7 @@ test('weigh-ins show their 7-day averages, the strip and the trend', async ({ pa
   await expect(rows.nth(1)).toContainText('7-day average 89.5 kg');
   await expect(rows.nth(2)).toContainText('7-day average 90.0 kg');
   await expect(page.getByRole('img', { name: /Seven-day average weight/ })).toBeVisible();
-  await expect(page.getByText('Final')).toHaveCount(4);
+  await expect(page.getByText('No food logged')).toHaveCount(4);
 });
 
 test('rejects a weight out of range under the field', async ({ page }) => {

@@ -74,6 +74,18 @@ export function forecastStripLines(f: WeekForecast, unit: EnergyUnit, todayIndex
   ];
 }
 
+/**
+ * The result line for a finished week on Progress. Days with no food are counted at the
+ * target, so a week made only of those has no real final figure to show.
+ */
+export function pastWeekText(f: WeekForecast, unit: EnergyUnit): string {
+  const neutral = f.days.filter((d) => d.flags.includes('neutral')).length;
+  if (neutral === f.days.length) return 'No food logged';
+  const final = `Final ${signedDeficit(f.soFar, unit)} of ${signedDeficit(f.targetDeficit, unit)}`;
+  if (neutral === 0) return final;
+  return `${final} (${neutral} ${neutral === 1 ? 'day' : 'days'} counted at target)`;
+}
+
 /** Notes about days that were counted on assumptions, for Today and Progress. */
 export function dayFlagNotes(f: WeekForecast): string[] {
   const noFood = f.days.filter((d) => d.flags.includes('neutral')).length;
