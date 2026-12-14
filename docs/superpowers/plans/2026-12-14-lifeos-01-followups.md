@@ -4,7 +4,8 @@ Items found in review of plan 1 and deliberately left for later plans. Read this
 
 ## Before plan 3 shows the projection or adds offline actions
 - `forecast.projected` is inconsistent for today: once anything is logged today, the rest of today counts as zero intake, while empty future days count at the target. Fix before any screen shows `projected`.
-- No sign-out in the UI. When it lands, the service worker cache `lifeos-v1` must be cleared on sign-out.
+- No sign-out control exists yet (sign-in landed in plan 1b). When it lands, the service worker cache `lifeos-v1` must be cleared on sign-out.
+- Live sessions are not re-checked when `OWNER_EMAIL` changes: the old owner's session lasts until it expires (30 days). Revoke it by deleting the `session` rows or rotating `BETTER_AUTH_SECRET`.
 - Service worker: network-first has no timeout (slow connections wait before the cached copy shows); the cache is never pruned within its name and every query variant of /today and /progress becomes its own entry; no e2e test proves /api and redirects are never cached.
 - The carry action never resets an earlier carry back to 0 (it writes nothing when both carried and dropped are 0).
 

@@ -26,6 +26,11 @@ describe('Google-only owner auth', () => {
     expect(await gate(owner)).toBeUndefined();
   });
 
+  it('sends OAuth errors to the LifeOS sign-in page', async () => {
+    const db = await createTestDb();
+    expect(createAuth(db, SETTINGS).options.onAPIError?.errorURL).toBe('/sign-in');
+  });
+
   it('password sign-in is gone', async () => {
     const db = await createTestDb();
     const auth = createAuth(db, SETTINGS);

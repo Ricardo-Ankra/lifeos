@@ -33,7 +33,20 @@ test.describe('signed out', () => {
   });
 
   test('explains a cancelled sign-in and lets the owner retry', async ({ page }) => {
-    await page.goto('/sign-in?error=access_denied');
+    // Nothing leaves the machine: Google's host is answered with a stub page.
+    await page.route('https://accounts.google.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<p>stub</p>' }),
+    );
+    await page.goto('/sign-in');
+    await page.getByRole('button', { name: 'Continue with Google' }).click();
+    await page.waitForURL(/accounts\.google\.com/);
+    const state = new URL(page.url()).searchParams.get('state');
+    expect(state).toBeTruthy();
+    // Play Google's part: send the browser back to the real callback as if the owner pressed Cancel.
+    await page.goto(
+      `/api/auth/callback/google?error=access_denied&state=${encodeURIComponent(state!)}`,
+    );
+    await expect(page).toHaveURL(/\/sign-in\?error=access_denied(&|$)/);
     await expect(page.getByRole('alert')).toHaveText(
       "Google sign-in didn't work. Please try again.",
     );

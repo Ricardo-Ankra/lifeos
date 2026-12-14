@@ -32,6 +32,8 @@ export function authOptions(db: Db, settings: AuthSettings) {
     database: drizzleAdapter(db, { provider: 'pg' }),
     // Keep expected failures (a refused account and so on) out of test output only.
     logger: { disabled: Boolean(process.env.VITEST) },
+    // OAuth failures that ignore the per-request errorCallbackURL land on our page, not Better Auth's.
+    onAPIError: { errorURL: '/sign-in' },
     // LifeOS never uses Google's tokens, so they are stored encrypted.
     account: { encryptOAuthTokens: true },
     // Runs before every user creation, account link and OAuth sign-in; fails closed.
