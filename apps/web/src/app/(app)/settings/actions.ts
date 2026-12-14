@@ -1,0 +1,66 @@
+'use server';
+
+import { requireOwner } from '@/auth/session';
+import { getDb } from '@/db/client';
+import { saveProfile, ValidationError, type ProfileInput } from '@/server/profile';
+import type { SettingsFormValues, SettingsState } from './settings-state';
+
+const FIELD_NAMES = [
+  'sex',
+  'birthDate',
+  'heightCm',
+  'startWeightKg',
+  'goalKgPerWeek',
+  'proteinG',
+  'fatG',
+  'carbsG',
+  'ownerFloorKcal',
+  'energyUnit',
+] as const;
+
+function text(form: FormData, name: string): string {
+  const value = form.get(name);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** A required number: blank becomes NaN so validation reports it under the field. */
+function required(raw: string): number {
+  return raw === '' ? Number.NaN : Number(raw);
+}
+
+/** An optional number: blank means "use the default". */
+function optional(raw: string): number | null {
+  return raw === '' ? null : Number(raw);
+}
+
+export async function saveSettings(
+  _previous: SettingsState,
+  form: FormData,
+): Promise<SettingsState> {
+  const { userId } = await requireOwner();
+  const values: SettingsFormValues = {};
+  for (const name of FIELD_NAMES) values[name] = text(form, name);
+
+  const input = {
+    sex: values.sex,
+    birthDate: values.birthDate,
+    heightCm: required(values.heightCm),
+    startWeightKg: required(values.startWeightKg),
+    goalKgPerWeek: required(values.goalKgPerWeek),
+    ownerFloorKcal: optional(values.ownerFloorKcal),
+    proteinG: optional(values.proteinG),
+    fatG: optional(values.fatG),
+    carbsG: optional(values.carbsG),
+    energyUnit: values.energyUnit,
+  } as ProfileInput;
+
+  try {
+    const { goalWarning } = await saveProfile(getDb(), userId, input, new Date());
+    return { errors: {}, saved: true, goalWarning, values };
+  } catch (err) {
+    if (err instanceof ValidationError) {
+      return { errors: err.fields, saved: false, goalWarning: false, values };
+    }
+    throw err;
+  }
+}
