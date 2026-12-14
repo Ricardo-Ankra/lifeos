@@ -1,0 +1,104 @@
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db/client';
+import { planWeek } from '@/db/schema';
+import { addFoodEntry } from './food-log';
+import { saveProfile } from './profile';
+import { setup } from './test-helpers';
+import { upsertWeighIn } from './weigh-ins';
+import { addWorkout } from './workouts';
+import { carryShortfall, loadWeekForecast, ValidationError } from './week';
+
+const now = new Date('2026-12-16T13:00:00Z'); // Wednesday 15:00 local
+const WEEK = '2026-12-14';
+
+describe('week forecast', () => {
+  let db: Db;
+  let userId: string;
+  beforeEach(async () => ({ db, userId } = await setup()));
+
+  async function fillProfile() {
+    await saveProfile(
+      db,
+      userId,
+      {
+        sex: 'male',
+        birthDate: '1990-12-15',
+        heightCm: 180,
+        startWeightKg: 95,
+        goalKgPerWeek: 1.0,
+        ownerFloorKcal: null,
+        proteinG: null,
+        fatG: null,
+        carbsG: null,
+        energyUnit: 'kcal',
+      },
+      now,
+    );
+  }
+
+  it('reports missing profile fields', async () => {
+    const r = await loadWeekForecast(db, userId, WEEK, now);
+    expect(r).toEqual({ status: 'incomplete', missing: ['sex', 'birthDate', 'heightCm', 'weight'] });
+  });
+
+  it('builds a forecast from stored data', async () => {
+    await fillProfile();
+    await upsertWeighIn(db, userId, WEEK, 90);
+    await addFoodEntry(db, userId, { name: 'Day', value: 2000, unit: 'kcal', day: WEEK }, now);
+    await addWorkout(db, userId, { name: 'Run', kcal: 600, minutes: 60, day: WEEK }, now);
+    const r = await loadWeekForecast(db, userId, WEEK, now);
+    if (r.status !== 'ok') throw new Error('expected ok');
+    expect(r.bmrKcal).toBe(1855);
+    expect(r.forecast.days[0].burn).toBeCloseTo(2226 + 600 - 2226 / 24, 4);
+    expect(r.forecast.days[0].intake).toBe(2000);
+    expect(r.forecast.dailyTarget).toEqual({ intake: 1855, floorBinds: true });
+    expect(r.macros).toEqual({ proteinG: 180, fatG: 72, carbsG: Math.round((1855 - 720 - 648) / 4) });
+    expect(r.energyUnit).toBe('kcal');
+    expect(r.carryNote).toBeNull();
+  });
+
+  it('uses weigh-ins up to the week\'s Sunday only, else the start weight', async () => {
+    await fillProfile();
+    await upsertWeighIn(db, userId, '2026-12-21', 80); // Monday after the week
+    const start = await loadWeekForecast(db, userId, WEEK, now);
+    if (start.status !== 'ok') throw new Error('expected ok');
+    expect(start.bmrKcal).toBe(10 * 95 + 6.25 * 180 - 5 * 35 + 5);
+    await upsertWeighIn(db, userId, '2026-12-20', 85); // the week's Sunday
+    const sunday = await loadWeekForecast(db, userId, WEEK, now);
+    if (sunday.status !== 'ok') throw new Error('expected ok');
+    expect(sunday.bmrKcal).toBe(10 * 85 + 6.25 * 180 - 5 * 35 + 5);
+  });
+
+  it('carries a shortfall once and is idempotent', async () => {
+    await fillProfile();
+    await upsertWeighIn(db, userId, WEEK, 90);
+    const first = await carryShortfall(db, userId, WEEK, now);
+    expect(first.carried).toBeGreaterThan(0);
+    expect(first.dropped).toBe(0);
+    const second = await carryShortfall(db, userId, WEEK, now);
+    expect(second).toEqual(first);
+    const rows = await db.select().from(planWeek).where(eq(planWeek.userId, userId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ weekStart: '2026-12-21', carryInKcal: first.carried, carryNote: null });
+  });
+
+  it('drops what was already carried and says so', async () => {
+    await fillProfile();
+    await upsertWeighIn(db, userId, WEEK, 90);
+    await db.insert(planWeek).values({ userId, weekStart: WEEK, carryInKcal: 1500 });
+    const r = await carryShortfall(db, userId, WEEK, now);
+    expect(r.dropped).toBe(1500);
+    const [next] = await db.select().from(planWeek).where(eq(planWeek.weekStart, '2026-12-21'));
+    expect(next.carryNote).toBe(
+      '1,500 kcal from an earlier week could not be carried again and was dropped.',
+    );
+    const view = await loadWeekForecast(db, userId, '2026-12-21', now);
+    if (view.status !== 'ok') throw new Error('expected ok');
+    expect(view.carryNote).toBe(next.carryNote);
+  });
+
+  it('refuses to carry with an incomplete profile', async () => {
+    await expect(carryShortfall(db, userId, WEEK, now)).rejects.toBeInstanceOf(ValidationError);
+  });
+});
