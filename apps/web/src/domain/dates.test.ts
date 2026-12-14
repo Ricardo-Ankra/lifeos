@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { logDayFor, weekStartOf, weekDays, elapsedFraction, ageOn, addDays, localDay } from './dates';
+
+describe('logDayFor', () => {
+  it('keeps 23:59 on the same day', () => {
+    expect(logDayFor(new Date('2026-12-14T21:59:00Z'))).toBe('2026-12-14');
+  });
+  it('moves 00:30 and 03:59 to the previous day', () => {
+    expect(logDayFor(new Date('2026-12-14T22:30:00Z'))).toBe('2026-12-14');
+    expect(logDayFor(new Date('2026-12-15T01:59:00Z'))).toBe('2026-12-14');
+  });
+  it('starts the new day at 04:00', () => {
+    expect(logDayFor(new Date('2026-12-15T02:00:00Z'))).toBe('2026-12-15');
+  });
+  it('puts Monday 01:00 into the previous week', () => {
+    const day = logDayFor(new Date('2026-12-13T23:00:00Z')); // Mon 14 Dec 01:00 local
+    expect(day).toBe('2026-12-13');
+    expect(weekStartOf(day)).toBe('2026-12-07');
+  });
+});
+
+describe('weeks', () => {
+  it('finds the Monday', () => {
+    expect(weekStartOf('2026-12-14')).toBe('2026-12-14');
+    expect(weekStartOf('2026-12-20')).toBe('2026-12-14');
+  });
+  it('lists seven days across a month end', () => {
+    expect(weekDays('2026-12-28')).toEqual([
+      '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03',
+    ]);
+  });
+  it('adds days', () => {
+    expect(addDays('2026-02-28', 1)).toBe('2026-03-01');
+  });
+});
+
+describe('elapsedFraction', () => {
+  it('is 0.5 at local noon', () => {
+    expect(elapsedFraction(new Date('2026-12-17T10:00:00Z'), '2026-12-17')).toBe(0.5);
+  });
+  it('is clamped to 1 for the log day during the 00:00 to 04:00 window', () => {
+    expect(elapsedFraction(new Date('2026-12-17T23:00:00Z'), '2026-12-17')).toBe(1);
+  });
+  it('is 0 for a future day', () => {
+    expect(elapsedFraction(new Date('2026-12-17T10:00:00Z'), '2026-12-18')).toBe(0);
+  });
+});
+
+describe('ageOn and localDay', () => {
+  it('counts whole years', () => {
+    expect(ageOn('1990-12-15', '2026-12-14')).toBe(35);
+    expect(ageOn('1990-12-14', '2026-12-14')).toBe(36);
+  });
+  it('uses local midnight, not UTC', () => {
+    expect(localDay(new Date('2026-12-14T22:30:00Z'))).toBe('2026-12-15');
+  });
+});

@@ -1,0 +1,81 @@
+export type Day = string;
+
+const TIME_ZONE = 'Africa/Johannesburg';
+const DAY_MS = 86_400_000;
+const LOG_DAY_START_MINUTES = 4 * 60;
+
+const formatter = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TIME_ZONE,
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
+function localParts(instant: Date) {
+  const out: Record<string, number> = {};
+  for (const p of formatter.formatToParts(instant)) {
+    if (p.type !== 'literal') out[p.type] = Number(p.value);
+  }
+  return { year: out.year, month: out.month, day: out.day, hour: out.hour, minute: out.minute, second: out.second };
+}
+
+function pad(n: number, width = 2): string {
+  return String(n).padStart(width, '0');
+}
+
+function toUtcMs(day: Day): number {
+  const [y, m, d] = day.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+function fromUtcMs(ms: number): Day {
+  const dt = new Date(ms);
+  return `${pad(dt.getUTCFullYear(), 4)}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+}
+
+export function localDay(instant: Date): Day {
+  const p = localParts(instant);
+  return `${pad(p.year, 4)}-${pad(p.month)}-${pad(p.day)}`;
+}
+
+export function localMinutes(instant: Date): number {
+  const p = localParts(instant);
+  return p.hour * 60 + p.minute;
+}
+
+export function logDayFor(instant: Date): Day {
+  const day = localDay(instant);
+  return localMinutes(instant) < LOG_DAY_START_MINUTES ? addDays(day, -1) : day;
+}
+
+export function addDays(day: Day, n: number): Day {
+  return fromUtcMs(toUtcMs(day) + n * DAY_MS);
+}
+
+export function weekStartOf(day: Day): Day {
+  const dow = new Date(toUtcMs(day)).getUTCDay(); // 0 = Sunday
+  return addDays(day, -((dow + 6) % 7));
+}
+
+export function weekDays(weekStart: Day): Day[] {
+  return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+}
+
+export function elapsedFraction(now: Date, day: Day): number {
+  const p = localParts(now);
+  const localNowMs = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  const fraction = (localNowMs - toUtcMs(day)) / DAY_MS;
+  return Math.min(1, Math.max(0, fraction));
+}
+
+export function ageOn(birthDate: Day, day: Day): number {
+  const [by, bm, bd] = birthDate.split('-').map(Number);
+  const [y, m, d] = day.split('-').map(Number);
+  let age = y - by;
+  if (m < bm || (m === bm && d < bd)) age -= 1;
+  return age;
+}
