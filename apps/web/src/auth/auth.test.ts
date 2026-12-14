@@ -1,32 +1,37 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { closeTestDbs, createTestDb } from '@/db/test-db';
 import { createAuth } from './auth';
-import { createOwner } from './create-owner';
 
-describe('single-owner auth', () => {
+const SETTINGS = {
+  ownerEmail: 'owner@example.test',
+  googleClientId: 'test-client-id',
+  googleClientSecret: 'test-client-secret',
+};
+
+const oauthSource = {
+  method: 'oauth',
+  oauth: { providerId: 'google' },
+  action: 'create-user',
+} as never;
+
+describe('Google-only owner auth', () => {
   afterEach(closeTestDbs);
 
-  it('creates the owner, who can then sign in', async () => {
+  it('wires the owner gate into Better Auth', async () => {
     const db = await createTestDb();
-    const auth = createAuth(db);
-    await createOwner(db, 'owner@example.test', 'correct horse battery', 'Owner');
-    const res = await auth.api.signInEmail({
-      body: { email: 'owner@example.test', password: 'correct horse battery' },
-    });
-    expect(res.user.email).toBe('owner@example.test');
+    const gate = createAuth(db, SETTINGS).options.user.validateUserInfo;
+    const partner = { user: { email: 'partner@example.test' }, source: oauthSource } as never;
+    const owner = { user: { email: 'OWNER@example.test' }, source: oauthSource } as never;
+    expect(await gate(partner)).toMatchObject({ error: 'not_allowed' });
+    expect(await gate(owner)).toBeUndefined();
   });
 
-  it('refuses a second account', async () => {
+  it('password sign-in is gone', async () => {
     const db = await createTestDb();
-    await createOwner(db, 'owner@example.test', 'correct horse battery', 'Owner');
+    const auth = createAuth(db, SETTINGS);
     await expect(
-      createOwner(db, 'other@example.test', 'another password 1', 'Other'),
-    ).rejects.toThrow(/already exists/);
-  });
-
-  it('rejects public sign-up', async () => {
-    const db = await createTestDb();
-    const auth = createAuth(db);
+      auth.api.signInEmail({ body: { email: 'owner@example.test', password: 'whatever-123' } }),
+    ).rejects.toThrow();
     await expect(
       auth.api.signUpEmail({
         body: { email: 'x@example.test', password: 'some password 12', name: 'X' },
@@ -34,19 +39,34 @@ describe('single-owner auth', () => {
     ).rejects.toThrow();
   });
 
-  it('rejects a wrong password', async () => {
+  it('Google sign-in asks for the account chooser', async () => {
     const db = await createTestDb();
-    const auth = createAuth(db);
-    await createOwner(db, 'owner@example.test', 'correct horse battery', 'Owner');
+    const auth = createAuth(db, SETTINGS);
+    const res = await auth.api.signInSocial({
+      body: { provider: 'google', callbackURL: '/today', errorCallbackURL: '/sign-in' },
+    });
+    const url = new URL(res.url!);
+    expect(url.origin).toBe('https://accounts.google.com');
+    expect(url.searchParams.get('prompt')).toBe('select_account');
+    expect(url.searchParams.get('client_id')).toBe('test-client-id');
+    expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:3000/api/auth/callback/google');
+  });
+
+  it('without Google credentials, Google sign-in is refused', async () => {
+    const db = await createTestDb();
+    const auth = createAuth(db, { ownerEmail: 'owner@example.test' });
     await expect(
-      auth.api.signInEmail({ body: { email: 'owner@example.test', password: 'wrong' } }),
+      auth.api.signInSocial({
+        body: { provider: 'google', callbackURL: '/today', errorCallbackURL: '/sign-in' },
+      }),
     ).rejects.toThrow();
   });
 
-  it('rejects a short password', async () => {
+  it('sessions still last 30 days', async () => {
     const db = await createTestDb();
-    await expect(createOwner(db, 'owner@example.test', 'short', 'Owner')).rejects.toThrow(
-      'Password must be at least 8 characters.',
-    );
+    expect(createAuth(db, SETTINGS).options.session).toEqual({
+      expiresIn: 2592000,
+      updateAge: 86400,
+    });
   });
 });

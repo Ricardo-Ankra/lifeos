@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { PWA_STORAGE_STATE } from './global-setup-pwa';
+import { PWA_STORAGE_STATE } from './test-owner';
 import { setProfile } from './profile';
 
 test.use({ storageState: PWA_STORAGE_STATE });

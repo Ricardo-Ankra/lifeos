@@ -4,7 +4,8 @@ import { isPublicPath } from './public-paths';
 describe('isPublicPath', () => {
   it.each([
     '/sign-in',
-    '/api/auth/sign-in/email',
+    '/api/auth/sign-in/social',
+    '/api/auth/callback/google',
     '/icons/a.png',
     '/offline',
     '/manifest.webmanifest',

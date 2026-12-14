@@ -12,8 +12,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "e2e": "playwright test",
-    "e2e:pwa": "playwright test -c playwright.pwa.config.ts",
-    "owner:create": "tsx scripts/create-owner.ts"
+    "e2e:pwa": "playwright test -c playwright.pwa.config.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

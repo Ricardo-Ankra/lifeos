@@ -1,5 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
-import { E2E_SECRET, PWA_PGLITE_DIR, PWA_PORT } from './e2e/test-owner';
+import {
+  E2E_GOOGLE_CLIENT_ID,
+  E2E_GOOGLE_CLIENT_SECRET,
+  E2E_SECRET,
+  PWA_PGLITE_DIR,
+  PWA_PORT,
+  PWA_STORAGE_STATE,
+  TEST_OWNER,
+} from './e2e/test-owner';
 
 // The service worker only registers in a production build, so this run builds and starts
 // the app instead of using `next dev`. Run with `pnpm --filter web e2e:pwa`.
@@ -8,6 +16,10 @@ const env = {
   NEXT_DIST_DIR: '.next-pwa',
   PGLITE_DIR: PWA_PGLITE_DIR,
   E2E_PGLITE_DIR: PWA_PGLITE_DIR,
+  E2E_STORAGE_STATE: PWA_STORAGE_STATE,
+  GOOGLE_CLIENT_ID: E2E_GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET: E2E_GOOGLE_CLIENT_SECRET,
+  OWNER_EMAIL: TEST_OWNER.email,
   BETTER_AUTH_SECRET: E2E_SECRET,
   BETTER_AUTH_URL: `http://localhost:${PWA_PORT}`,
 };
@@ -15,7 +27,6 @@ const env = {
 export default defineConfig({
   testDir: './e2e',
   testMatch: /pwa\.spec\.ts/,
-  globalSetup: './e2e/global-setup-pwa.ts',
   workers: 1,
   fullyParallel: false,
   reporter: 'list',

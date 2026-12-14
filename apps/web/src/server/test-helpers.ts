@@ -3,7 +3,7 @@ import type { Db } from '@/db/client';
 import { user } from '@/db/schema';
 import { createTestDb } from '@/db/test-db';
 
-/** Inserts a user row directly (no password hashing); createOwner is covered in the auth tests. */
+/** Inserts a user row directly, as Google sign-in would. */
 export async function addUser(db: Db, email: string): Promise<string> {
   const id = randomUUID();
   await db.insert(user).values({ id, name: email, email, emailVerified: true });

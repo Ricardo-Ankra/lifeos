@@ -1,12 +1,19 @@
 import { defineConfig, devices } from '@playwright/test';
-import { E2E_PGLITE_DIR, E2E_PORT, E2E_SECRET } from './e2e/test-owner';
+import {
+  E2E_GOOGLE_CLIENT_ID,
+  E2E_GOOGLE_CLIENT_SECRET,
+  E2E_PGLITE_DIR,
+  E2E_PORT,
+  E2E_SECRET,
+  STORAGE_STATE,
+  TEST_OWNER,
+} from './e2e/test-owner';
 
 // A small phone, so layout problems show up.
 const PHONE = { width: 360, height: 780 };
 
 export default defineConfig({
   testDir: './e2e',
-  globalSetup: './e2e/global-setup.ts',
   workers: 1,
   fullyParallel: false,
   reporter: 'list',
@@ -37,6 +44,10 @@ export default defineConfig({
       NEXT_DIST_DIR: '.next-e2e',
       PGLITE_DIR: E2E_PGLITE_DIR,
       E2E_PGLITE_DIR,
+      E2E_STORAGE_STATE: STORAGE_STATE,
+      GOOGLE_CLIENT_ID: E2E_GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: E2E_GOOGLE_CLIENT_SECRET,
+      OWNER_EMAIL: TEST_OWNER.email,
       BETTER_AUTH_SECRET: E2E_SECRET,
       BETTER_AUTH_URL: `http://localhost:${E2E_PORT}`,
     },
