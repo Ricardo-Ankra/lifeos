@@ -1,3 +1,5 @@
+import { kcalToKj, type EnergyUnit } from '@/domain/energy';
+
 export type EntryState = {
   errors: Record<string, string>;
   /** What the owner typed when the save failed, so the form is not wiped. */
@@ -9,3 +11,12 @@ export type EntryState = {
 export const initialEntryState: EntryState = { errors: {}, values: null, saved: 0 };
 
 export type CarryState = { message: string | null; error: string | null };
+
+/** The value as the owner typed it; converted only if the unit has been changed since. */
+export function typedValue(
+  entry: { kcal: number; enteredUnit: EnergyUnit; enteredValue: number },
+  unit: EnergyUnit,
+): string {
+  if (entry.enteredUnit === unit) return String(entry.enteredValue);
+  return String(Math.round(unit === 'kj' ? kcalToKj(entry.kcal) : entry.kcal));
+}

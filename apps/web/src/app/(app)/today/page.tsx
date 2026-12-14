@@ -2,19 +2,23 @@ import Link from 'next/link';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
+import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
 import { AddFoodForm, AddWorkoutForm, FoodRow, WorkoutRow } from '@/components/entry-forms';
 import { dayFlagNotes, ForecastStrip, remainingText } from '@/components/forecast-strip';
 import { ProfileGate } from '@/components/profile-gate';
-import { logDayFor, weekStartOf } from '@/domain/dates';
+import { formatLogDay, logDayFor, weekStartOf } from '@/domain/dates';
 import { listFood } from '@/server/food-log';
 import { loadWeekForecast } from '@/server/week';
 import { listWorkouts } from '@/server/workouts';
 
-function Header() {
+function Header({ day }: { day: string }) {
   return (
     <header className="flex items-center justify-between">
-      <h1 className="text-2xl font-semibold">Today</h1>
+      <div>
+        <h1 className="text-2xl font-semibold">Today</h1>
+        <p className="text-sm text-neutral-600">{formatLogDay(day)}</p>
+      </div>
       <Link
         href="/settings"
         aria-label="Settings"
@@ -37,9 +41,10 @@ export default async function TodayPage() {
     return (
       <>
         <main className="flex flex-1 flex-col gap-4 p-4">
-          <Header />
+          <Header day={today} />
           <ProfileGate />
         </main>
+        <DayWatch renderedDay={today} />
         <BottomTabs active="today" />
       </>
     );
@@ -56,7 +61,7 @@ export default async function TodayPage() {
   return (
     <>
       <main className="flex flex-1 flex-col gap-5 p-4">
-        <Header />
+        <Header day={today} />
 
         <section aria-label="Balance" className="rounded border border-neutral-300 p-3">
           <dl className="grid grid-cols-3 gap-2 text-center">
@@ -141,6 +146,7 @@ export default async function TodayPage() {
           )}
         </section>
       </main>
+      <DayWatch renderedDay={today} />
       <BottomTabs active="today" />
     </>
   );

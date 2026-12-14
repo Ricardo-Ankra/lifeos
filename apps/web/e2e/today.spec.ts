@@ -6,6 +6,7 @@ test.use({ storageState: 'e2e/.auth/owner.json' });
 test('logs food and a workout, edits and deletes the food, and the balance follows', async ({ page }) => {
   await setProfile(page);
   await page.goto('/today');
+  await expect(page.getByText(/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) \d{1,2} [A-Z][a-z]{2}$/)).toBeVisible();
 
   const eaten = page.locator('dt:has-text("Eaten") + dd');
   const burnt = page.locator('dt:has-text("Burnt") + dd');

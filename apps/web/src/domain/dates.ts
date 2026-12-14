@@ -79,3 +79,23 @@ export function ageOn(birthDate: Day, day: Day): number {
   if (m < bm || (m === bm && d < bd)) age -= 1;
   return age;
 }
+
+/** True when the log day at `now` differs from the one a page was rendered for. */
+export function logDayHasChanged(renderedDay: Day, now: Date): boolean {
+  return logDayFor(now) !== renderedDay;
+}
+
+const dayNameFormatter = new Intl.DateTimeFormat('en-ZA', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+});
+
+/** "Sunday 13 Dec" for a 'YYYY-MM-DD' day. */
+export function formatLogDay(day: Day): string {
+  const parts = Object.fromEntries(
+    dayNameFormatter.formatToParts(new Date(toUtcMs(day))).map((p) => [p.type, p.value]),
+  );
+  return `${parts.weekday} ${parts.day} ${parts.month}`;
+}

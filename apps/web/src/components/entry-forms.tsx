@@ -3,8 +3,8 @@
 import { useActionState, useState, type ReactNode } from 'react';
 import { addFood, addWorkoutEntry, deleteFood, deleteWorkoutEntry, updateFood, updateWorkoutEntry } from '@/app/(app)/today/actions';
 import { carryIntoNextWeek, saveWeighIn } from '@/app/(app)/progress/actions';
-import { formatEnergy, kcalToKj, type EnergyUnit } from '@/domain/energy';
-import { initialEntryState, type CarryState, type EntryState } from './entry-state';
+import { formatEnergy, type EnergyUnit } from '@/domain/energy';
+import { initialEntryState, typedValue, type CarryState, type EntryState } from './entry-state';
 
 type EntryAction = (previous: EntryState, form: FormData) => Promise<EntryState>;
 type Initial = Record<string, string>;
@@ -65,6 +65,11 @@ function EntryForm({
       className="flex flex-col gap-3"
     >
       {extra}
+      {state.errors.form && (
+        <p role="alert" className="text-sm text-red-700">
+          {state.errors.form}
+        </p>
+      )}
       {children(field)}
       <div>
         <button type="submit" disabled={pending} className={buttonClass}>
@@ -117,16 +122,10 @@ function FoodFields({
 
 export function AddFoodForm({ unit, defaultDay }: { unit: EnergyUnit; defaultDay: string }) {
   return (
-    <EntryForm label="Add food" action={addFood} initial={{ day: defaultDay }} submitLabel="Add food">
+    <EntryForm key={defaultDay} label="Add food" action={addFood} initial={{ day: defaultDay }} submitLabel="Add food">
       {(field) => <FoodFields field={field} unit={unit} />}
     </EntryForm>
   );
-}
-
-/** The value as the owner typed it; converted only if the unit has been changed since. */
-function typedValue(entry: FoodEntry, unit: EnergyUnit): string {
-  if (entry.enteredUnit === unit) return String(entry.enteredValue);
-  return String(Math.round(unit === 'kj' ? kcalToKj(entry.kcal) : entry.kcal));
 }
 
 const optionalText = (n: number | null) => (n === null ? '' : String(n));
@@ -199,7 +198,7 @@ function WorkoutFields({
 
 export function AddWorkoutForm({ defaultDay }: { defaultDay: string }) {
   return (
-    <EntryForm label="Add workout" action={addWorkoutEntry} initial={{ day: defaultDay }} submitLabel="Add workout">
+    <EntryForm key={defaultDay} label="Add workout" action={addWorkoutEntry} initial={{ day: defaultDay }} submitLabel="Add workout">
       {(field) => <WorkoutFields field={field} />}
     </EntryForm>
   );
@@ -251,7 +250,7 @@ export function WorkoutRow({ entry, unit }: { entry: WorkoutEntry; unit: EnergyU
 
 export function WeighInForm({ defaultDay }: { defaultDay: string }) {
   return (
-    <EntryForm label="Add weigh-in" action={saveWeighIn} initial={{ day: defaultDay }} submitLabel="Save weigh-in">
+    <EntryForm key={defaultDay} label="Add weigh-in" action={saveWeighIn} initial={{ day: defaultDay }} submitLabel="Save weigh-in">
       {(field) => (
         <>
           {field('day', 'Day', dayProps)}
@@ -262,11 +261,15 @@ export function WeighInForm({ defaultDay }: { defaultDay: string }) {
   );
 }
 
-/** Carries this week's unreachable shortfall into next week. `amount` is the figure on the button. */
-export function CarryButton({ amount }: { amount: string }) {
-  const [state, action, pending] = useActionState<CarryState>(carryIntoNextWeek, { message: null, error: null });
+/**
+ * Carries this week's unreachable shortfall into next week. `amount` is the figure on the
+ * button; `weekStart` is the week it was drawn for, so a stale page cannot carry another week.
+ */
+export function CarryButton({ amount, weekStart }: { amount: string; weekStart: string }) {
+  const [state, action, pending] = useActionState(carryIntoNextWeek, { message: null, error: null } as CarryState);
   return (
     <form action={action} className="flex flex-col gap-2">
+      <input type="hidden" name="weekStart" value={weekStart} />
       <button type="submit" disabled={pending} className={buttonClass}>
         Carry {amount} into next week
       </button>

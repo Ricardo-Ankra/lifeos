@@ -1,6 +1,6 @@
 import { revalidatePath } from 'next/cache';
 import { initialEntryState, type EntryState } from '@/components/entry-state';
-import { ValidationError } from '@/server/errors';
+import { NotFoundError, ValidationError } from '@/server/errors';
 
 /** Plain helpers shared by the Today and Progress server actions (not a 'use server' file). */
 export function readValues(form: FormData, names: readonly string[]): Record<string, string> {
@@ -31,8 +31,14 @@ export function succeeded(previous: EntryState): EntryState {
   return { ...initialEntryState, saved: previous.saved + 1 };
 }
 
-/** Turns a ValidationError into form state; anything else is rethrown. */
+/**
+ * Turns a ValidationError into form state, and an entry that vanished (deleted elsewhere)
+ * into a form-level message; anything else is rethrown.
+ */
 export function failed(previous: EntryState, err: unknown, values: Record<string, string>): EntryState {
   if (err instanceof ValidationError) return { errors: err.fields, values, saved: previous.saved };
+  if (err instanceof NotFoundError) {
+    return { errors: { form: 'That entry no longer exists.' }, values, saved: previous.saved };
+  }
   throw err;
 }

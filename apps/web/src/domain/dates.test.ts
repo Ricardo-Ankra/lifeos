@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logDayFor, weekStartOf, weekDays, elapsedFraction, ageOn, addDays, localDay } from './dates';
+import { logDayFor, weekStartOf, weekDays, elapsedFraction, ageOn, addDays, localDay, logDayHasChanged, formatLogDay } from './dates';
 
 describe('logDayFor', () => {
   it('keeps 23:59 on the same day', () => {
@@ -53,5 +53,25 @@ describe('ageOn and localDay', () => {
   });
   it('uses local midnight, not UTC', () => {
     expect(localDay(new Date('2026-12-14T22:30:00Z'))).toBe('2026-12-15');
+  });
+});
+
+describe('logDayHasChanged', () => {
+  it('is false while the log day is the one the page was rendered for', () => {
+    expect(logDayHasChanged('2026-12-14', new Date('2026-12-14T10:00:00Z'))).toBe(false);
+    expect(logDayHasChanged('2026-12-14', new Date('2026-12-14T23:00:00Z'))).toBe(false); // 01:00 local, still the 14th
+  });
+  it('is true once 04:00 passes and the next log day starts', () => {
+    expect(logDayHasChanged('2026-12-14', new Date('2026-12-15T02:00:00Z'))).toBe(true);
+  });
+  it('is true when the page is stale by several days', () => {
+    expect(logDayHasChanged('2026-12-14', new Date('2026-12-20T10:00:00Z'))).toBe(true);
+  });
+});
+
+describe('formatLogDay', () => {
+  it('names the weekday, date and month', () => {
+    expect(formatLogDay('2026-12-13')).toBe('Sunday 13 Dec');
+    expect(formatLogDay('2026-12-14')).toBe('Monday 14 Dec');
   });
 });
