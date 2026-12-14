@@ -1,7 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import type { Db } from '@/db/client';
+import { getDb, type Db } from '@/db/client';
 
 export function createAuth(db: Db) {
   return betterAuth({
@@ -10,6 +9,13 @@ export function createAuth(db: Db) {
   });
 }
 
-// Schema-generation instance for the Better Auth CLI only. drizzle.mock() never
-// opens a connection; the app builds its real instance with createAuth(getDb()).
-export const auth = createAuth(drizzle.mock() as unknown as Db);
+let cached: ReturnType<typeof createAuth> | undefined;
+
+/**
+ * Lazy, cached app instance. Never build it at module load: `next build` imports
+ * route modules with no database configured.
+ */
+export function getAuth() {
+  cached ??= createAuth(getDb());
+  return cached;
+}

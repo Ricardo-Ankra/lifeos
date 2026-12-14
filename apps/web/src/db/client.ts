@@ -45,7 +45,7 @@ export function openDb(env: NodeJS.ProcessEnv = process.env): DbHandle {
       'No database configured: set DATABASE_URL (or PGLITE_DIR) when NODE_ENV is production.',
     );
   }
-  const dataDir = path.resolve(packageRoot, dir);
+  const dataDir = path.resolve(/*turbopackIgnore: true*/ packageRoot, dir);
   mkdirSync(path.dirname(dataDir), { recursive: true });
   const client = new PGlite(dataDir);
   const db = drizzlePglite(client, { schema });
