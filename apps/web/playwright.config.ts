@@ -20,7 +20,7 @@ export default defineConfig({
     },
     {
       name: 'chromium',
-      testIgnore: /profile-gate\.spec\.ts/,
+      testIgnore: /(profile-gate|pwa)\.spec\.ts/,
       dependencies: ['fresh'],
       use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } },
     },

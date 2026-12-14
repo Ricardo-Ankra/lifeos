@@ -8,8 +8,8 @@ import { E2E_PGLITE_DIR, TEST_OWNER } from '../e2e/test-owner';
 // database must be fully prepared and closed before the server opens it.
 async function main() {
   process.env.DATABASE_URL = '';
-  process.env.PGLITE_DIR = E2E_PGLITE_DIR;
-  rmSync(path.resolve(process.cwd(), E2E_PGLITE_DIR), { recursive: true, force: true });
+  process.env.PGLITE_DIR ||= E2E_PGLITE_DIR;
+  rmSync(path.resolve(process.cwd(), process.env.PGLITE_DIR), { recursive: true, force: true });
   const handle = openDb();
   try {
     await handle.migrate();

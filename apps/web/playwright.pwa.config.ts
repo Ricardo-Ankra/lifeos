@@ -1,0 +1,33 @@
+import { defineConfig, devices } from '@playwright/test';
+import { E2E_SECRET, PWA_PGLITE_DIR, PWA_PORT } from './e2e/test-owner';
+
+// The service worker only registers in a production build, so this run builds and starts
+// the app instead of using `next dev`. Run with `pnpm --filter web e2e:pwa`.
+const env = {
+  DATABASE_URL: '',
+  NEXT_DIST_DIR: '.next-pwa',
+  PGLITE_DIR: PWA_PGLITE_DIR,
+  BETTER_AUTH_SECRET: E2E_SECRET,
+  BETTER_AUTH_URL: `http://localhost:${PWA_PORT}`,
+};
+
+export default defineConfig({
+  testDir: './e2e',
+  testMatch: /pwa\.spec\.ts/,
+  globalSetup: './e2e/global-setup-pwa.ts',
+  workers: 1,
+  fullyParallel: false,
+  reporter: 'list',
+  use: {
+    baseURL: `http://localhost:${PWA_PORT}`,
+    viewport: { width: 390, height: 844 },
+  },
+  projects: [{ name: 'pwa', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } } }],
+  webServer: {
+    command: `pnpm exec tsx scripts/e2e-prepare.ts && pnpm exec next build && pnpm exec next start -p ${PWA_PORT}`,
+    url: `http://localhost:${PWA_PORT}/sign-in`,
+    reuseExistingServer: false,
+    timeout: 600_000,
+    env,
+  },
+});
