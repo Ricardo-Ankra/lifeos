@@ -1,0 +1,38 @@
+import { revalidatePath } from 'next/cache';
+import { initialEntryState, type EntryState } from '@/components/entry-state';
+import { ValidationError } from '@/server/errors';
+
+/** Plain helpers shared by the Today and Progress server actions (not a 'use server' file). */
+export function readValues(form: FormData, names: readonly string[]): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const name of names) {
+    const raw = form.get(name);
+    values[name] = typeof raw === 'string' ? raw.trim() : '';
+  }
+  return values;
+}
+
+/** A required number: blank becomes NaN so validation reports it under the field. */
+export function required(raw: string): number {
+  return raw === '' ? Number.NaN : Number(raw);
+}
+
+/** An optional number: blank means not given. */
+export function optional(raw: string): number | undefined {
+  return raw === '' ? undefined : Number(raw);
+}
+
+export function revalidateScreens(): void {
+  revalidatePath('/today');
+  revalidatePath('/progress');
+}
+
+export function succeeded(previous: EntryState): EntryState {
+  return { ...initialEntryState, saved: previous.saved + 1 };
+}
+
+/** Turns a ValidationError into form state; anything else is rethrown. */
+export function failed(previous: EntryState, err: unknown, values: Record<string, string>): EntryState {
+  if (err instanceof ValidationError) return { errors: err.fields, values, saved: previous.saved };
+  throw err;
+}

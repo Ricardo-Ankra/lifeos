@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { weekDays } from '@/domain/dates';
+import { computeWeekForecast, type DayInput, type WeekForecast } from '@/domain/forecast';
+import { dayFlagNotes, forecastStripLines } from './forecast-strip-lines';
+
+// Same input as the "matches the spec example strip" test in domain/forecast.test.ts.
+function specWeek(opts: { now: Date; floorKcal?: number; foodKcal?: number[] }): WeekForecast {
+  const weekStart = '2026-12-14';
+  const eaten = [2075, 2075, 2075, 2075, ...(opts.foodKcal ?? [])];
+  const days: DayInput[] = weekDays(weekStart).map((day, i) => ({
+    day,
+    food: i < eaten.length ? [{ kcal: eaten[i] }] : [],
+    planned: [],
+    exercise: [],
+  }));
+  return computeWeekForecast({
+    weekStart,
+    now: opts.now,
+    baselineKcal: 3050,
+    floorKcal: opts.floorKcal ?? 1600,
+    goalDeficitKcal: 7700,
+    carryInKcal: 0,
+    days,
+  });
+}
+
+const THURSDAY_END = new Date('2026-12-17T22:00:00Z'); // Fri 00:00 local: day 4 of 7 done
+
+describe('forecastStripLines', () => {
+  it('gives the three lines of the spec example', () => {
+    const lines = forecastStripLines(specWeek({ now: THURSDAY_END }), 'kcal', 3);
+    expect(lines).toEqual([
+      { label: 'This week', text: 'target -7,700 kcal   Day 4 of 7' },
+      { label: 'So far', text: '-3,900  (pace -4,400)   500 behind' },
+      { label: 'To finish', text: '-1,270 a day for 3 days   (eat about 1,780 kcal a day)' },
+    ]);
+  });
+
+  it('states the minimum and the shortfall when the floor binds', () => {
+    const lines = forecastStripLines(specWeek({ now: THURSDAY_END, floorKcal: 1900 }), 'kcal', 3);
+    expect(lines[2]).toEqual({
+      label: 'To finish',
+      text: 'eat 1,900 kcal a day (your minimum). That leaves 350 kcal short this week.',
+    });
+  });
+
+  it('says the week closes tonight on the last evening', () => {
+    // Sun 20:00 local: 6.83 days elapsed, under half a day left
+    const f = specWeek({ now: new Date('2026-12-20T18:00:00Z'), foodKcal: [2075, 2075] });
+    const lines = forecastStripLines(f, 'kcal', 6);
+    expect(lines[0].text).toBe('target -7,700 kcal   Day 7 of 7');
+    expect(lines[2]).toEqual({ label: 'To finish', text: 'The week closes tonight.' });
+  });
+
+  it('shows the final figure for a past week', () => {
+    const f = specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
+    const lines = forecastStripLines(f, 'kcal', -1);
+    expect(lines[0].text).toBe('target -7,700 kcal   Week done');
+    expect(lines[2]).toEqual({ label: 'Final', text: '-6,830 of -7,700' });
+  });
+
+  it('shows the same figures in kJ', () => {
+    const lines = forecastStripLines(specWeek({ now: THURSDAY_END }), 'kj', 3);
+    expect(lines[0].text).toBe('target -32,220 kJ   Day 4 of 7');
+    expect(lines[1].text).toBe('-16,320  (pace -18,410)   2,090 behind');
+    expect(lines[2].text).toBe('-5,300 a day for 3 days   (eat about 7,460 kJ a day)');
+  });
+
+  it('says ahead, with a plus sign for a surplus, and on pace', () => {
+    const eatMore = specWeek({ now: THURSDAY_END });
+    const ahead = { ...eatMore, soFar: 4900, gap: -500 };
+    expect(forecastStripLines(ahead, 'kcal', 3)[1].text).toBe('-4,900  (pace -4,400)   500 ahead');
+    const surplus = { ...eatMore, soFar: -200, gap: 4600 };
+    expect(forecastStripLines(surplus, 'kcal', 3)[1].text).toContain('+200');
+    const level = { ...eatMore, gap: 30 };
+    expect(forecastStripLines(level, 'kcal', 3)[1].text).toMatch(/on pace$/);
+  });
+
+  it('never prints a negative zero', () => {
+    const f = { ...specWeek({ now: THURSDAY_END }), soFar: 3, gap: 0 };
+    expect(forecastStripLines(f, 'kcal', 3)[1].text).toBe('0  (pace -4,400)   on pace');
+  });
+
+  it('rounds the days left to half a day', () => {
+    const f = { ...specWeek({ now: THURSDAY_END }), remainingDays: 2.4 };
+    expect(forecastStripLines(f, 'kcal', 3)[2].text).toContain('for 2.5 days');
+  });
+
+  it('reassures when the owner is ahead and needs no more deficit', () => {
+    const f = { ...specWeek({ now: THURSDAY_END }), soFar: 8000, gap: -3600, perDayNeeded: -100, recommendedIntake: 3150 };
+    expect(forecastStripLines(f, 'kcal', 3)[2]).toEqual({
+      label: 'To finish',
+      text: "Eat about 3,150 kcal a day and you'll still hit the target.",
+    });
+  });
+
+  it('labels a week that has not started', () => {
+    const f = specWeek({ now: new Date('2026-12-10T10:00:00Z') });
+    expect(forecastStripLines(f, 'kcal', -1)[0].text).toBe('target -7,700 kcal   Week ahead');
+  });
+});
+
+describe('dayFlagNotes', () => {
+  it('counts days with no food and days with unconfirmed meals', () => {
+    const f = specWeek({ now: new Date('2026-12-17T10:00:00Z') });
+    const flagged = {
+      ...f,
+      days: f.days.map((d, i) => ({
+        ...d,
+        flags: i === 0 ? (['neutral', 'unconfirmed'] as const).slice() : i === 1 ? (['neutral'] as const).slice() : [],
+      })),
+    };
+    expect(dayFlagNotes(flagged)).toEqual([
+      '2 days have no food logged and are counted at your target.',
+      "1 day has meals you haven't confirmed.",
+    ]);
+  });
+
+  it('says nothing when no day is flagged', () => {
+    const f = specWeek({ now: THURSDAY_END });
+    expect(dayFlagNotes({ ...f, days: f.days.map((d) => ({ ...d, flags: [] })) })).toEqual([]);
+  });
+
+  it('uses the singular for one day', () => {
+    const f = specWeek({ now: THURSDAY_END });
+    const one = { ...f, days: f.days.map((d, i) => ({ ...d, flags: i === 5 ? ['neutral' as const] : [] })) };
+    expect(dayFlagNotes(one)).toEqual(['1 day has no food logged and is counted at your target.']);
+  });
+});

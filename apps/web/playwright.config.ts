@@ -11,7 +11,20 @@ export default defineConfig({
     baseURL: `http://localhost:${E2E_PORT}`,
     viewport: { width: 390, height: 844 },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } } }],
+  projects: [
+    // Every spec shares one database per run. `fresh` goes first, while no profile exists.
+    {
+      name: 'fresh',
+      testMatch: /profile-gate\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } },
+    },
+    {
+      name: 'chromium',
+      testIgnore: /profile-gate\.spec\.ts/,
+      dependencies: ['fresh'],
+      use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } },
+    },
+  ],
   webServer: {
     command: `pnpm exec tsx scripts/e2e-prepare.ts && pnpm exec next dev -p ${E2E_PORT}`,
     url: `http://localhost:${E2E_PORT}/sign-in`,
