@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/client';
+import { closeTestDbs } from '@/db/test-db';
 import { logDayFor } from '@/domain/dates';
 import {
   addFoodEntry,
@@ -17,6 +18,7 @@ describe('food log', () => {
   let db: Db;
   let userId: string;
   beforeEach(async () => ({ db, userId } = await setup()));
+  afterEach(closeTestDbs);
 
   it('defaults the day to the previous day at 01:00 on a Monday', async () => {
     const { day } = await addFoodEntry(
@@ -62,6 +64,24 @@ describe('food log', () => {
     ).catch((e) => e);
     expect(Object.keys(err.fields).sort()).toEqual(['day', 'proteinG']);
     await addFoodEntry(db, userId, { name: 'X', value: 100, unit: 'kcal', day: '2026-12-23' }, now);
+  });
+
+  it('rejects updating an entry to a day 8 days ahead', async () => {
+    const { id, day } = await addFoodEntry(db, userId, { name: 'Toast', value: 300, unit: 'kcal' }, now);
+    const err = await updateFoodEntry(
+      db,
+      userId,
+      id,
+      { name: 'Toast', value: 300, unit: 'kcal', day: '2026-12-24' },
+      now,
+    ).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err.fields.day).toBeDefined();
+    expect((await listFood(db, userId, day))[0].day).toBe(day);
+  });
+
+  it('treats a malformed id as not found', async () => {
+    await expect(deleteFoodEntry(db, userId, 'not-a-uuid')).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('stores macros and updates the entry', async () => {

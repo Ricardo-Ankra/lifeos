@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/client';
+import { closeTestDbs } from '@/db/test-db';
 import { addOtherUser, setup } from './test-helpers';
 import {
   addWorkout,
@@ -16,6 +17,7 @@ describe('workouts', () => {
   let db: Db;
   let userId: string;
   beforeEach(async () => ({ db, userId } = await setup()));
+  afterEach(closeTestDbs);
 
   it('adds, edits and deletes a workout', async () => {
     const { id, day } = await addWorkout(db, userId, { name: 'Run', kcal: 600, minutes: 60 }, now);
@@ -36,6 +38,14 @@ describe('workouts', () => {
     ]) {
       await expect(addWorkout(db, userId, w, now)).rejects.toBeInstanceOf(ValidationError);
     }
+  });
+
+  it('rejects an update to a day 8 days ahead and a malformed id', async () => {
+    const { id } = await addWorkout(db, userId, { name: 'Run', kcal: 600, minutes: 60 }, now);
+    await expect(
+      updateWorkout(db, userId, id, { name: 'Run', kcal: 600, minutes: 60, day: '2026-12-24' }, now),
+    ).rejects.toBeInstanceOf(ValidationError);
+    await expect(deleteWorkout(db, userId, 'bad')).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('will not touch another user\'s workout', async () => {

@@ -4,8 +4,8 @@ import type { Db } from '@/db/client';
 import { weighIn } from '@/db/schema';
 import type { Day } from '@/domain/dates';
 import type { WeighIn } from '@/domain/targets';
-import { NotFoundError, parseInput } from './errors';
-import { dayString, numberIn } from './schemas';
+import { NotFoundError, ValidationError, zodFields } from './errors';
+import { checkDay, checkId, dayString, dayTooFarAhead, FUTURE_DAY_MESSAGE, numberIn } from './schemas';
 
 export { NotFoundError, ValidationError } from './errors';
 
@@ -19,8 +19,14 @@ export async function upsertWeighIn(
   userId: string,
   day: Day,
   weightKg: number,
+  now: Date = new Date(),
 ): Promise<void> {
-  const data = parseInput(weighInSchema, { day, weightKg });
+  const result = weighInSchema.safeParse({ day, weightKg });
+  const fields = result.success ? {} : zodFields(result.error);
+  const futureDay = !('day' in fields) && dayTooFarAhead(day, now);
+  if (futureDay) Object.assign(fields, { day: FUTURE_DAY_MESSAGE });
+  if (!result.success || futureDay) throw new ValidationError(fields);
+  const data = result.data;
   await db
     .insert(weighIn)
     .values({ userId, ...data })
@@ -31,6 +37,7 @@ export async function upsertWeighIn(
 }
 
 export async function deleteWeighIn(db: Db, userId: string, id: string): Promise<void> {
+  checkId(id, 'Weigh-in');
   const rows = await db
     .delete(weighIn)
     .where(and(eq(weighIn.id, id), eq(weighIn.userId, userId)))
@@ -44,6 +51,8 @@ export async function listWeighIns(
   fromDay: Day,
   toDay: Day,
 ): Promise<(WeighIn & { id: string })[]> {
+  checkDay(fromDay, 'fromDay');
+  checkDay(toDay, 'toDay');
   return db
     .select({ id: weighIn.id, day: weighIn.day, weightKg: weighIn.weightKg })
     .from(weighIn)

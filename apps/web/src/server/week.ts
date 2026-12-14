@@ -7,6 +7,7 @@ import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain
 import { currentWeight, defaultMacros, safetyFloor, weeklyTargetDeficit } from '@/domain/targets';
 import { ValidationError } from './errors';
 import { getProfile } from './profile';
+import { checkWeekStart } from './schemas';
 
 export { NotFoundError, ValidationError } from './errors';
 
@@ -128,7 +129,7 @@ export async function loadWeekForecast(
   weekStart: Day,
   now: Date,
 ): Promise<WeekResult> {
-  const built = await build(db, userId, weekStart, now);
+  const built = await build(db, userId, checkWeekStart(weekStart), now);
   if (built.status === 'incomplete') return built;
   return {
     status: 'ok',
@@ -150,6 +151,7 @@ export async function carryShortfall(
   weekStart: Day,
   now: Date,
 ): Promise<{ carried: number; dropped: number }> {
+  checkWeekStart(weekStart);
   const built = await build(db, userId, weekStart, now);
   if (built.status === 'incomplete') {
     throw new ValidationError({ profile: 'Complete your profile before carrying a shortfall.' });

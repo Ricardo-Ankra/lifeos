@@ -4,7 +4,7 @@ import type { Db } from '@/db/client';
 import { manualWorkout } from '@/db/schema';
 import { logDayFor, type Day } from '@/domain/dates';
 import { NotFoundError, ValidationError, zodFields } from './errors';
-import { dayString, dayTooFarAhead, FUTURE_DAY_MESSAGE, numberIn } from './schemas';
+import { checkDay, checkId, dayString, dayTooFarAhead, FUTURE_DAY_MESSAGE, numberIn } from './schemas';
 
 export { NotFoundError, ValidationError } from './errors';
 
@@ -23,11 +23,11 @@ const workoutSchema = z.object({
   day: dayString.optional(),
 });
 
-function prepare(input: WorkoutInput, now: Date | null) {
+function prepare(input: WorkoutInput, now: Date) {
   const result = workoutSchema.safeParse(input);
   const fields: Record<string, string> = result.success ? {} : zodFields(result.error);
   const data = result.success ? result.data : null;
-  if (!fields.day && input.day && now && dayTooFarAhead(input.day, now)) fields.day = FUTURE_DAY_MESSAGE;
+  if (!fields.day && input.day && dayTooFarAhead(input.day, now)) fields.day = FUTURE_DAY_MESSAGE;
   if (Object.keys(fields).length > 0 || !data) throw new ValidationError(fields);
   return data;
 }
@@ -52,8 +52,9 @@ export async function updateWorkout(
   userId: string,
   id: string,
   input: WorkoutInput & { day: Day },
-  now: Date,
+  now: Date = new Date(),
 ): Promise<void> {
+  checkId(id, 'Workout');
   const data = prepare(input, now);
   const rows = await db
     .update(manualWorkout)
@@ -64,6 +65,7 @@ export async function updateWorkout(
 }
 
 export async function deleteWorkout(db: Db, userId: string, id: string): Promise<void> {
+  checkId(id, 'Workout');
   const rows = await db
     .delete(manualWorkout)
     .where(and(eq(manualWorkout.id, id), eq(manualWorkout.userId, userId)))
@@ -72,6 +74,7 @@ export async function deleteWorkout(db: Db, userId: string, id: string): Promise
 }
 
 export async function listWorkouts(db: Db, userId: string, day: Day) {
+  checkDay(day);
   return db
     .select()
     .from(manualWorkout)

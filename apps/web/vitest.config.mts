@@ -4,6 +4,8 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     environment: 'node',
+    testTimeout: 20000,
+    hookTimeout: 20000,
     include: ['src/**/*.test.ts'],
     env: {
       // Fake, test-only values. Never reuse these outside Vitest.

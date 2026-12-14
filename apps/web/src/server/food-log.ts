@@ -5,7 +5,7 @@ import { foodLog } from '@/db/schema';
 import { logDayFor, type Day } from '@/domain/dates';
 import { kjToKcal, type EnergyUnit } from '@/domain/energy';
 import { NotFoundError, ValidationError, zodFields } from './errors';
-import { dayString, dayTooFarAhead, FUTURE_DAY_MESSAGE, macro } from './schemas';
+import { checkDay, checkId, dayString, dayTooFarAhead, FUTURE_DAY_MESSAGE, macro } from './schemas';
 
 export { NotFoundError, ValidationError } from './errors';
 
@@ -36,7 +36,7 @@ const foodSchema = z.object({
   day: dayString.optional(),
 });
 
-function prepare(input: FoodInput, now: Date | null) {
+function prepare(input: FoodInput, now: Date) {
   const result = foodSchema.safeParse(input);
   const fields: Record<string, string> = result.success ? {} : zodFields(result.error);
   const data = result.success ? result.data : null;
@@ -45,7 +45,7 @@ function prepare(input: FoodInput, now: Date | null) {
     const kcal = input.unit === 'kj' ? kjToKcal(input.value) : input.value;
     if (kcal > MAX_KCAL) fields.value = VALUE_MESSAGE;
   }
-  if (!fields.day && input.day && now && dayTooFarAhead(input.day, now)) {
+  if (!fields.day && input.day && dayTooFarAhead(input.day, now)) {
     fields.day = FUTURE_DAY_MESSAGE;
   }
   if (Object.keys(fields).length > 0 || !data) throw new ValidationError(fields);
@@ -81,9 +81,10 @@ export async function updateFoodEntry(
   userId: string,
   id: string,
   input: FoodInput & { day: Day },
-  now?: Date,
+  now: Date = new Date(),
 ): Promise<void> {
-  const { day, ...data } = prepare(input, now ?? null);
+  checkId(id, 'Food entry');
+  const { day, ...data } = prepare(input, now);
   const rows = await db
     .update(foodLog)
     .set({ ...data, day, updatedAt: new Date() })
@@ -93,6 +94,7 @@ export async function updateFoodEntry(
 }
 
 export async function deleteFoodEntry(db: Db, userId: string, id: string): Promise<void> {
+  checkId(id, 'Food entry');
   const rows = await db
     .delete(foodLog)
     .where(and(eq(foodLog.id, id), eq(foodLog.userId, userId)))
@@ -101,6 +103,7 @@ export async function deleteFoodEntry(db: Db, userId: string, id: string): Promi
 }
 
 export async function listFood(db: Db, userId: string, day: Day) {
+  checkDay(day);
   return db
     .select()
     .from(foodLog)

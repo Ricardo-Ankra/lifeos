@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/client';
+import { closeTestDbs } from '@/db/test-db';
 import { getProfile, saveProfile, ValidationError, type ProfileInput } from './profile';
 import { setup } from './test-helpers';
 
@@ -31,6 +32,7 @@ describe('profile', () => {
   let db: Db;
   let userId: string;
   beforeEach(async () => ({ db, userId } = await setup()));
+  afterEach(closeTestDbs);
 
   it('creates a default profile on first read', async () => {
     const p = await getProfile(db, userId);
@@ -87,7 +89,7 @@ describe('profile', () => {
 
   it('uses the latest weigh-in rather than the start weight for the floor check', async () => {
     const { upsertWeighIn } = await import('./weigh-ins');
-    await upsertWeighIn(db, userId, '2026-12-14', 90);
+    await upsertWeighIn(db, userId, '2026-12-14', 90, now);
     const f = await fieldsOf(
       saveProfile(db, userId, { ...full, startWeightKg: 60, ownerFloorKcal: 1600 }, now),
     );

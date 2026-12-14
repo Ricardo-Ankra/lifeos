@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/client';
+import { closeTestDbs } from '@/db/test-db';
 import { planWeek } from '@/db/schema';
 import { addFoodEntry } from './food-log';
 import { saveProfile } from './profile';
@@ -16,6 +17,7 @@ describe('week forecast', () => {
   let db: Db;
   let userId: string;
   beforeEach(async () => ({ db, userId } = await setup()));
+  afterEach(closeTestDbs);
 
   async function fillProfile() {
     await saveProfile(
@@ -44,7 +46,7 @@ describe('week forecast', () => {
 
   it('builds a forecast from stored data', async () => {
     await fillProfile();
-    await upsertWeighIn(db, userId, WEEK, 90);
+    await upsertWeighIn(db, userId, WEEK, 90, now);
     await addFoodEntry(db, userId, { name: 'Day', value: 2000, unit: 'kcal', day: WEEK }, now);
     await addWorkout(db, userId, { name: 'Run', kcal: 600, minutes: 60, day: WEEK }, now);
     const r = await loadWeekForecast(db, userId, WEEK, now);
@@ -60,11 +62,11 @@ describe('week forecast', () => {
 
   it('uses weigh-ins up to the week\'s Sunday only, else the start weight', async () => {
     await fillProfile();
-    await upsertWeighIn(db, userId, '2026-12-21', 80); // Monday after the week
+    await upsertWeighIn(db, userId, '2026-12-21', 80, now); // Monday after the week
     const start = await loadWeekForecast(db, userId, WEEK, now);
     if (start.status !== 'ok') throw new Error('expected ok');
     expect(start.bmrKcal).toBe(10 * 95 + 6.25 * 180 - 5 * 35 + 5);
-    await upsertWeighIn(db, userId, '2026-12-20', 85); // the week's Sunday
+    await upsertWeighIn(db, userId, '2026-12-20', 85, now); // the week's Sunday
     const sunday = await loadWeekForecast(db, userId, WEEK, now);
     if (sunday.status !== 'ok') throw new Error('expected ok');
     expect(sunday.bmrKcal).toBe(10 * 85 + 6.25 * 180 - 5 * 35 + 5);
@@ -72,7 +74,7 @@ describe('week forecast', () => {
 
   it('carries a shortfall once and is idempotent', async () => {
     await fillProfile();
-    await upsertWeighIn(db, userId, WEEK, 90);
+    await upsertWeighIn(db, userId, WEEK, 90, now);
     const first = await carryShortfall(db, userId, WEEK, now);
     expect(first.carried).toBeGreaterThan(0);
     expect(first.dropped).toBe(0);
@@ -85,7 +87,7 @@ describe('week forecast', () => {
 
   it('drops what was already carried and says so', async () => {
     await fillProfile();
-    await upsertWeighIn(db, userId, WEEK, 90);
+    await upsertWeighIn(db, userId, WEEK, 90, now);
     await db.insert(planWeek).values({ userId, weekStart: WEEK, carryInKcal: 1500 });
     const r = await carryShortfall(db, userId, WEEK, now);
     expect(r.dropped).toBe(1500);
@@ -96,6 +98,15 @@ describe('week forecast', () => {
     const view = await loadWeekForecast(db, userId, '2026-12-21', now);
     if (view.status !== 'ok') throw new Error('expected ok');
     expect(view.carryNote).toBe(next.carryNote);
+  });
+
+  it('rejects a weekStart that is not a Monday or not a date', async () => {
+    for (const bad of ['2026-12-16', '2026-13-40', 'monday']) {
+      const err = await loadWeekForecast(db, userId, bad, now).catch((e) => e);
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err.fields.weekStart).toBeDefined();
+    }
+    await expect(carryShortfall(db, userId, '2026-12-16', now)).rejects.toBeInstanceOf(ValidationError);
   });
 
   it('refuses to carry with an incomplete profile', async () => {

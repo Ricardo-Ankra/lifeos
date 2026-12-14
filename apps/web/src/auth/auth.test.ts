@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { createTestDb } from '@/db/test-db';
+import { afterEach, describe, expect, it } from 'vitest';
+import { closeTestDbs, createTestDb } from '@/db/test-db';
 import { createAuth } from './auth';
 import { createOwner } from './create-owner';
 
 describe('single-owner auth', () => {
+  afterEach(closeTestDbs);
+
   it('creates the owner, who can then sign in', async () => {
     const db = await createTestDb();
     const auth = createAuth(db);

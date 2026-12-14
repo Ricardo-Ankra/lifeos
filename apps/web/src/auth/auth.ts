@@ -5,6 +5,8 @@ import { getDb, type Db } from '@/db/client';
 export function createAuth(db: Db) {
   return betterAuth({
     database: drizzleAdapter(db, { provider: 'pg' }),
+    // Keep expected failures (wrong password and so on) out of test output only.
+    logger: { disabled: Boolean(process.env.VITEST) },
     emailAndPassword: { enabled: true, disableSignUp: true },
   });
 }

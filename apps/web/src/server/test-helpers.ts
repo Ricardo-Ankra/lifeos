@@ -1,18 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { createOwner } from '@/auth/create-owner';
 import type { Db } from '@/db/client';
-import { createTestDb } from '@/db/test-db';
 import { user } from '@/db/schema';
+import { createTestDb } from '@/db/test-db';
 
-/** Fresh database with the owner, plus a helper to add a second (foreign) user row. */
-export async function setup(): Promise<{ db: Db; userId: string }> {
-  const db = await createTestDb();
-  const { userId } = await createOwner(db, 'owner@example.test', 'correct horse battery', 'Owner');
-  return { db, userId };
-}
-
-export async function addOtherUser(db: Db): Promise<string> {
+/** Inserts a user row directly (no password hashing); createOwner is covered in the auth tests. */
+export async function addUser(db: Db, email: string): Promise<string> {
   const id = randomUUID();
-  await db.insert(user).values({ id, name: 'Other', email: 'other@example.test', emailVerified: true });
+  await db.insert(user).values({ id, name: email, email, emailVerified: true });
   return id;
 }
+
+/** Fresh database with one user. Pair with `afterEach(closeTestDbs)`. */
+export async function setup(): Promise<{ db: Db; userId: string }> {
+  const db = await createTestDb();
+  return { db, userId: await addUser(db, 'owner@example.test') };
+}
+
+export const addOtherUser = (db: Db) => addUser(db, 'other@example.test');

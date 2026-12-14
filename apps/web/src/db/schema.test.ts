@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { createTestDb } from './test-db';
+import { afterEach, describe, expect, it } from 'vitest';
+import { closeTestDbs, createTestDb } from './test-db';
 import { profile, user, weighIn } from './schema';
 
 describe('db schema', () => {
+  afterEach(closeTestDbs);
+
   it('applies migrations and enforces one weigh-in per day', async () => {
     const db = await createTestDb();
     const now = new Date();
