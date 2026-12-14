@@ -2,11 +2,10 @@ import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { CarryButton, WeighInForm } from '@/components/entry-forms';
-import { dayFlagNotes, ForecastStrip } from '@/components/forecast-strip';
+import { carryOffer, dayFlagNotes, ForecastStrip } from '@/components/forecast-strip';
 import { signedDeficit } from '@/components/forecast-strip-lines';
 import { ProfileGate } from '@/components/profile-gate';
 import { addDays, logDayFor, weekStartOf } from '@/domain/dates';
-import { formatEnergy } from '@/domain/energy';
 import { sevenDayAverage } from '@/domain/targets';
 import { loadWeekForecast } from '@/server/week';
 import { listWeighIns } from '@/server/weigh-ins';
@@ -40,10 +39,10 @@ export default async function ProgressPage() {
     );
   }
 
-  const { forecast, energyUnit: unit, carryNote } = week;
+  const { forecast, energyUnit: unit, carryNote, carryInKcal } = week;
   const todayIndex = forecast.days.findIndex((d) => d.status === 'today');
   const notes = dayFlagNotes(forecast);
-  const carryable = forecast.floorBinds && forecast.shortfall > 0;
+  const offer = carryOffer(forecast, carryInKcal, unit);
 
   // The average for the earliest listed day looks back 6 more days.
   const firstDay = addDays(today, -(TREND_DAYS - 1));
@@ -72,7 +71,7 @@ export default async function ProgressPage() {
           </div>
         )}
         {carryNote && <p className="text-sm text-neutral-700">{carryNote}</p>}
-        {carryable && <CarryButton amount={formatEnergy(forecast.shortfall, unit, 10).replace(/ (kcal|kJ)$/, '')} />}
+        {offer && <CarryButton amount={offer.label} />}
 
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Weigh in</h2>

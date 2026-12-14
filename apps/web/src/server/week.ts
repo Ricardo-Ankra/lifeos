@@ -22,9 +22,10 @@ export type WeekResult =
       macros: { proteinG: number; fatG: number; carbsG: number };
       energyUnit: EnergyUnit;
       carryNote: string | null;
+      carryInKcal: number;
     };
 
-type Built = Extract<WeekResult, { status: 'ok' }> & { carryInKcal: number };
+type Built = Extract<WeekResult, { status: 'ok' }>;
 
 async function build(
   db: Db,
@@ -138,6 +139,7 @@ export async function loadWeekForecast(
     macros: built.macros,
     energyUnit: built.energyUnit,
     carryNote: built.carryNote,
+    carryInKcal: built.carryInKcal,
   };
 }
 

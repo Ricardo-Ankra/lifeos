@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { weekDays } from '@/domain/dates';
 import { computeWeekForecast, type DayInput, type WeekForecast } from '@/domain/forecast';
-import { dayFlagNotes, forecastStripLines } from './forecast-strip-lines';
+import { carryOffer, dayFlagNotes, forecastStripLines, remainingText } from './forecast-strip-lines';
 
 // Same input as the "matches the spec example strip" test in domain/forecast.test.ts.
 function specWeek(opts: { now: Date; floorKcal?: number; foodKcal?: number[] }): WeekForecast {
@@ -24,11 +24,16 @@ function specWeek(opts: { now: Date; floorKcal?: number; foodKcal?: number[] }):
   });
 }
 
+/** Where today sits in the week, read from the forecast itself. */
+const todayIndexOf = (f: WeekForecast) => f.days.findIndex((d) => d.status === 'today');
+
 const THURSDAY_END = new Date('2026-12-17T22:00:00Z'); // Fri 00:00 local: day 4 of 7 done
 
 describe('forecastStripLines', () => {
   it('gives the three lines of the spec example', () => {
-    const lines = forecastStripLines(specWeek({ now: THURSDAY_END }), 'kcal', 3);
+    const f = specWeek({ now: THURSDAY_END });
+    expect(todayIndexOf(f)).toBe(3);
+    const lines = forecastStripLines(f, 'kcal', todayIndexOf(f));
     expect(lines).toEqual([
       { label: 'This week', text: 'target -7,700 kcal   Day 4 of 7' },
       { label: 'So far', text: '-3,900  (pace -4,400)   500 behind' },
@@ -74,6 +79,8 @@ describe('forecastStripLines', () => {
     expect(forecastStripLines(surplus, 'kcal', 3)[1].text).toContain('+200');
     const level = { ...eatMore, gap: 30 };
     expect(forecastStripLines(level, 'kcal', 3)[1].text).toMatch(/on pace$/);
+    expect(forecastStripLines({ ...eatMore, gap: -45 }, 'kcal', 3)[1].text).toMatch(/on pace$/);
+    expect(forecastStripLines({ ...eatMore, gap: -60 }, 'kcal', 3)[1].text).toMatch(/60 ahead$/);
   });
 
   it('never prints a negative zero', () => {
@@ -125,5 +132,34 @@ describe('dayFlagNotes', () => {
     const f = specWeek({ now: THURSDAY_END });
     const one = { ...f, days: f.days.map((d, i) => ({ ...d, flags: i === 5 ? ['neutral' as const] : [] })) };
     expect(dayFlagNotes(one)).toEqual(['1 day has no food logged and is counted at your target.']);
+  });
+});
+
+describe('carryOffer', () => {
+  const floored = () => specWeek({ now: THURSDAY_END, floorKcal: 1900 }); // shortfall 350
+
+  it('offers the whole shortfall when nothing was carried in', () => {
+    expect(carryOffer(floored(), 0, 'kcal')).toEqual({ label: '350', carriedKcal: 350 });
+  });
+
+  it('offers only what carryShortfall will carry when there is a carry-in', () => {
+    expect(carryOffer(floored(), 200, 'kcal')).toEqual({ label: '150', carriedKcal: 150 });
+  });
+
+  it('offers nothing when the carry-in already covers the shortfall, or the floor does not bind', () => {
+    expect(carryOffer(floored(), 350, 'kcal')).toBeNull();
+    expect(carryOffer(specWeek({ now: THURSDAY_END }), 0, 'kcal')).toBeNull();
+  });
+});
+
+describe('remainingText', () => {
+  it('is an estimate rounded to 10', () => {
+    expect(remainingText(1254, 'kcal')).toBe('about 1,250 kcal');
+  });
+  it('says over by only when the rounded figure is negative', () => {
+    expect(remainingText(-120, 'kcal')).toBe('over by about 120 kcal');
+    expect(remainingText(-3, 'kcal')).toBe('about 0 kcal');
+    expect(remainingText(-1, 'kj')).toBe('about 0 kJ');
+    expect(remainingText(-5, 'kj')).toBe('over by about 20 kJ');
   });
 });

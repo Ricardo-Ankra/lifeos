@@ -39,10 +39,12 @@ export async function carryIntoNextWeek(): Promise<CarryState> {
   const now = new Date();
   const db = getDb();
   try {
-    const { carried } = await carryShortfall(db, userId, weekStartOf(logDayFor(now)), now);
+    const { carried, dropped } = await carryShortfall(db, userId, weekStartOf(logDayFor(now)), now);
     const { energyUnit } = await getProfile(db, userId);
     revalidateScreens();
-    return { message: `Carried ${formatEnergy(carried, energyUnit, 10)} into next week.`, error: null };
+    const droppedNote =
+      dropped > 0 ? ` ${formatEnergy(dropped, energyUnit, 10)} could not be carried again and was dropped.` : '';
+    return { message: `Carried ${formatEnergy(carried, energyUnit, 10)} into next week.${droppedNote}`, error: null };
   } catch (err) {
     if (err instanceof ValidationError) return { message: null, error: Object.values(err.fields)[0] };
     throw err;

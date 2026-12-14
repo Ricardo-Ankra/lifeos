@@ -4,7 +4,7 @@ import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { EnergyText } from '@/components/energy-text';
 import { AddFoodForm, AddWorkoutForm, FoodRow, WorkoutRow } from '@/components/entry-forms';
-import { dayFlagNotes, ForecastStrip } from '@/components/forecast-strip';
+import { dayFlagNotes, ForecastStrip, remainingText } from '@/components/forecast-strip';
 import { ProfileGate } from '@/components/profile-gate';
 import { logDayFor, weekStartOf } from '@/domain/dates';
 import { listFood } from '@/server/food-log';
@@ -66,16 +66,12 @@ export default async function TodayPage() {
             </div>
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Burnt</dt>
-              <dd className="text-lg font-semibold"><EnergyText kcal={burnt} unit={unit} /></dd>
+              <dd className="text-lg font-semibold">about <EnergyText kcal={burnt} unit={unit} roundTo={10} /></dd>
             </div>
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Remaining</dt>
               <dd className="text-lg font-semibold">
-                {Math.round(remaining) < 0 ? (
-                  <>over by <EnergyText kcal={-remaining} unit={unit} /></>
-                ) : (
-                  <EnergyText kcal={remaining} unit={unit} />
-                )}
+                {remainingText(remaining, unit)}
               </dd>
             </div>
           </dl>

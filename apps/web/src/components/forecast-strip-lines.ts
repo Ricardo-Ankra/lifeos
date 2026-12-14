@@ -1,5 +1,5 @@
-import { formatEnergy, type EnergyUnit } from '@/domain/energy';
-import type { WeekForecast } from '@/domain/forecast';
+import { formatEnergy, kcalToKj, type EnergyUnit } from '@/domain/energy';
+import { splitShortfall, type WeekForecast } from '@/domain/forecast';
 
 export type StripLine = { label: string; text: string };
 
@@ -23,9 +23,8 @@ function withUnit(kcal: number, unit: EnergyUnit): string {
 
 function gapText(gap: number, unit: EnergyUnit): string {
   const n = figure(gap, unit);
-  if (gap < 0 && n !== '0') return `${n} ahead`;
   if (Math.abs(gap) < 50 || n === '0') return 'on pace';
-  return `${n} behind`;
+  return gap < 0 ? `${n} ahead` : `${n} behind`;
 }
 
 function daysText(remainingDays: number): string {
@@ -95,4 +94,28 @@ export function dayFlagNotes(f: WeekForecast): string[] {
     );
   }
   return notes;
+}
+
+/**
+ * What the carry button would move into next week: the shortfall less anything already
+ * carried in (the rest is dropped), matching `carryShortfall`. `label` is the figure
+ * rounded to 10 in the owner's unit, or null when there is nothing worth carrying.
+ */
+export function carryOffer(
+  f: WeekForecast,
+  carryInKcal: number,
+  unit: EnergyUnit,
+): { label: string; carriedKcal: number } | null {
+  if (!f.floorBinds || f.shortfall <= 0) return null;
+  const carriedKcal = Math.round(splitShortfall(f.shortfall, carryInKcal).carryable);
+  const label = figure(carriedKcal, unit);
+  return label === '0' ? null : { label, carriedKcal };
+}
+
+/** Remaining intake as an estimate. The sign is decided on the rounded figure in the owner's unit. */
+export function remainingText(remainingKcal: number, unit: EnergyUnit): string {
+  const inUnit = unit === 'kj' ? kcalToKj(remainingKcal) : remainingKcal;
+  const rounded = Math.round(inUnit / 10) * 10;
+  if (rounded < 0) return `over by about ${formatEnergy(-remainingKcal, unit, 10)}`;
+  return `about ${formatEnergy(Math.max(0, remainingKcal), unit, 10)}`;
 }

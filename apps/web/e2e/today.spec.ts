@@ -26,7 +26,7 @@ test('logs food and a workout, edits and deletes the food, and the balance follo
   await addWorkout.getByLabel('Minutes').fill('45');
   await addWorkout.getByRole('button', { name: 'Add workout' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Run' })).toBeVisible();
-  await expect(burnt).toHaveText(/^[\d,]+ kcal$/);
+  await expect(burnt).toHaveText(/^about [\d,]+ kcal$/);
   await expect(burnt).not.toHaveText(burntBefore);
 
   await page.getByRole('button', { name: 'Edit Oats' }).click();
