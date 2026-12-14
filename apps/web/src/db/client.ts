@@ -31,6 +31,8 @@ const DEFAULT_PGLITE_DIR = '.data/pglite';
 export function openDb(env: NodeJS.ProcessEnv = process.env): DbHandle {
   if (env.DATABASE_URL) {
     const pool = new Pool({ connectionString: env.DATABASE_URL });
+    // An idle connection dropped by the server (Neon does this) must not crash the process.
+    pool.on('error', (err) => console.error('pg pool error', err));
     const db = drizzlePg(pool, { schema });
     return {
       db,
