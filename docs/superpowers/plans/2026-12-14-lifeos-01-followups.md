@@ -20,7 +20,6 @@ Items found in review of plan 1 and deliberately left for later plans. Read this
 - `DayWatch` may refresh twice when the app returns on a new day.
 - A `NotFoundError` on update shows the message but does not revalidate, so the vanished row stays listed until the next refresh.
 - Session refresh happens only in server actions and /api/auth routes; a view-only phone keeps the 30-day expiry from sign-in.
-- Sign-in shows the credential error for rate-limit and network errors; a signed-in visitor is not redirected away from /sign-in.
 - Settings polish: errors sit inside labels without `aria-describedby`; focus is lost after a save; `SettingsFormValues` is loosely typed.
 - Tests: several assert only `toThrow()` or `instanceOf`; no age-boundary tests; 29 February and past-day `elapsedFraction` cases; e2e checks for Burnt and empty food are weak.
 - Tidy-ups: inline 1.2 and 1,500/1,200 constants; duplicated Day parsing in dates.ts; `updatedAt` has no `$onUpdate`; duplicate `packageManager` in apps/web; no root lint script.

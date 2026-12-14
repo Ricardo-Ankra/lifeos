@@ -29,22 +29,20 @@ CI (`.github/workflows/ci.yml`) runs on every push and pull request: frozen inst
 
 ## Deploy
 
-These are steps for the owner. None of them have been done yet. Each one creates an outside resource or publishes code, so do them one at a time.
+The GitHub repository, the Vercel project (root directory `apps/web`) and the Neon database already exist, and the migrations have run. Production is at `https://lifeos-peach-chi.vercel.app`. Google is the only way to sign in, and only the Google account named in `OWNER_EMAIL` is let in. What is left for the owner:
 
-1. Create a private GitHub repository named `lifeos` and push `main` to it. Check that CI goes green.
-2. Install the Vercel CLI and run `vercel link` from the repository root. Create a new project and set its root directory to `apps/web`.
-3. Add Neon Postgres to the project through the Vercel Marketplace (`vercel integration add neon`). This sets `DATABASE_URL` in all environments.
-4. Pull the environment into the web app: `vercel env pull apps/web/.env.local`.
-5. Add `BETTER_AUTH_SECRET` (a new random value) for both Production and Preview, and `BETTER_AUTH_URL` (the production URL) for Production only, for example with `vercel env add`. Preview URLs differ for every deploy, so a preview needs its own `BETTER_AUTH_URL` or is used signed out.
-6. Run the migrations against Neon: `pnpm --filter web db:migrate`.
-7. Create the owner account. Give `OWNER_EMAIL` and `OWNER_PASSWORD` only in the shell for that one command, so they are never saved to a file:
+1. Create a Google OAuth client (Google Cloud console, APIs and Services, Credentials, Create credentials, OAuth client ID, type Web application). Add both authorised redirect URIs:
+   - `https://lifeos-peach-chi.vercel.app/api/auth/callback/google`
+   - `http://localhost:3000/api/auth/callback/google`
+2. In the Vercel dashboard, add these environment variables for Production: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the client above, and `OWNER_EMAIL` set to your own Google address (for example `you@example.com`). Setting them in the dashboard keeps the secret and your address out of chat and out of the repository.
+3. Push `main`. Vercel deploys it to production.
+4. On your phone, open the production address, tap Continue with Google, and choose Add to Home Screen. LifeOS should open standalone at Today.
 
-   ```bash
-   OWNER_EMAIL=you@example.com OWNER_PASSWORD='choose-a-long-password' pnpm --filter web owner:create
-   ```
+If `OWNER_EMAIL` or the Google settings are missing, nobody can sign in and the server log says which variable is absent.
 
-8. Connect the GitHub repository to the Vercel project so that pushes to `main` deploy to production.
-9. On your phone, open the production URL, sign in, and choose Add to Home Screen. LifeOS should open standalone at Today.
+### Trying Google sign-in locally
+
+Put `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `OWNER_EMAIL` in `apps/web/.env.local`, then open `http://localhost:3000`. Leave `DATABASE_URL` blank in that file so development never touches the live database.
 
 ## Documents
 

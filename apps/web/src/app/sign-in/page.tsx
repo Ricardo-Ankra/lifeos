@@ -1,69 +1,33 @@
-'use client';
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { getAuth } from '@/auth/auth';
+import { GoogleSignInButton } from '@/components/google-sign-in-button';
+import { signInErrorMessage } from './messages';
 
-import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
-import { authClient } from '@/auth/auth-client';
+export default async function SignInPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string | string[] }>;
+}) {
+  // headers() first: it keeps the page dynamic, so `next build` never opens a database.
+  const requestHeaders = await headers();
+  const session = await getAuth().api.getSession({ headers: requestHeaders });
+  if (session) redirect('/today');
 
-export default function SignInPage() {
-  const router = useRouter();
-  const [error, setError] = useState(false);
-  const [pending, setPending] = useState(false);
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setPending(true);
-    setError(false);
-    const { error: signInError } = await authClient.signIn.email({
-      email: String(form.get('email') ?? ''),
-      password: String(form.get('password') ?? ''),
-    });
-    setPending(false);
-    if (signInError) {
-      setError(true);
-      return;
-    }
-    router.push('/today');
-    router.refresh();
-  }
+  const { error } = await searchParams;
+  const message = signInErrorMessage(Array.isArray(error) ? error[0] : error);
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 p-6">
-      <h1 className="text-2xl font-semibold">Sign in</h1>
-      <form onSubmit={onSubmit} className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1 text-sm">
-          Email
-          <input
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            className="rounded border border-neutral-400 px-3 py-2 text-base"
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Password
-          <input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            className="rounded border border-neutral-400 px-3 py-2 text-base"
-          />
-        </label>
-        {error && (
+      <h1 className="text-2xl font-semibold">LifeOS</h1>
+      <div className="flex flex-col gap-4">
+        {message && (
           <p role="alert" className="text-sm text-red-700">
-            That email and password don&apos;t match.
+            {message}
           </p>
         )}
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded bg-neutral-900 px-3 py-2 text-base text-white disabled:opacity-60"
-        >
-          Sign in
-        </button>
-      </form>
+        <GoogleSignInButton />
+      </div>
     </main>
   );
 }
