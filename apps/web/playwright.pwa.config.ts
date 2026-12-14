@@ -7,6 +7,7 @@ const env = {
   DATABASE_URL: '',
   NEXT_DIST_DIR: '.next-pwa',
   PGLITE_DIR: PWA_PGLITE_DIR,
+  E2E_PGLITE_DIR: PWA_PGLITE_DIR,
   BETTER_AUTH_SECRET: E2E_SECRET,
   BETTER_AUTH_URL: `http://localhost:${PWA_PORT}`,
 };
@@ -20,9 +21,9 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${PWA_PORT}`,
-    viewport: { width: 390, height: 844 },
   },
-  projects: [{ name: 'pwa', use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } } }],
+  // A small phone, so layout problems show up.
+  projects: [{ name: 'pwa', use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 780 } } }],
   webServer: {
     command: `pnpm exec tsx scripts/e2e-prepare.ts && pnpm exec next build && pnpm exec next start -p ${PWA_PORT}`,
     url: `http://localhost:${PWA_PORT}/sign-in`,

@@ -35,7 +35,7 @@ These are steps for the owner. None of them have been done yet. Each one creates
 2. Install the Vercel CLI and run `vercel link` from the repository root. Create a new project and set its root directory to `apps/web`.
 3. Add Neon Postgres to the project through the Vercel Marketplace (`vercel integration add neon`). This sets `DATABASE_URL` in all environments.
 4. Pull the environment into the web app: `vercel env pull apps/web/.env.local`.
-5. Add `BETTER_AUTH_SECRET` (a new random value) and `BETTER_AUTH_URL` (the production URL) for both Production and Preview, for example with `vercel env add`.
+5. Add `BETTER_AUTH_SECRET` (a new random value) for both Production and Preview, and `BETTER_AUTH_URL` (the production URL) for Production only, for example with `vercel env add`. Preview URLs differ for every deploy, so a preview needs its own `BETTER_AUTH_URL` or is used signed out.
 6. Run the migrations against Neon: `pnpm --filter web db:migrate`.
 7. Create the owner account. Give `OWNER_EMAIL` and `OWNER_PASSWORD` only in the shell for that one command, so they are never saved to a file:
 
