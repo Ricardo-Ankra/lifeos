@@ -71,7 +71,7 @@ The owner picked A on 2026-12-14.
 
 - Next.js (current stable, App Router), TypeScript in strict mode, deployed on Vercel.
 - Postgres on Neon through the Vercel Marketplace. Drizzle for schema and migrations.
-- Sign-in: Better Auth with a single account (email and password, plus passkey if simple). No public sign-up.
+- Sign-in: Better Auth with a single account, Google sign-in only, limited to the owner's Google address (see `2026-12-14-lifeos-google-sign-in-design.md`). No public sign-up.
 - AI: AI SDK through the Vercel AI Gateway, using a Claude model. Structured output (schemas) for parsing and matching.
 - PWA: web manifest and service worker. Today's plan, today's log and the shopping list are readable offline. Only three actions queue offline: confirm or skip a planned meal, and tick a shopping line. Queued actions are idempotent and resolve by last write wins. Everything else needs a connection.
 - AI models: a smaller, cheaper Claude model for parsing and matching; a larger one for the cheat-meal helper.
