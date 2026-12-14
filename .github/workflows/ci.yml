@@ -24,11 +24,7 @@ jobs:
 
       - run: pnpm test
 
-      # Fake, CI-only values. The build never connects to the database, but
-      # the app layout constructs the auth instance while pages are analysed,
-      # and that needs a DATABASE_URL to be set.
+      # Fake, CI-only secret. The build needs no database and never connects to one.
       - run: pnpm build
         env:
           BETTER_AUTH_SECRET: ci-only-fake-secret-not-used-anywhere-else
-          BETTER_AUTH_URL: http://localhost:3000
-          DATABASE_URL: postgres://ci:ci@localhost:5432/ci
