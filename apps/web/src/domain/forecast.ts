@@ -92,7 +92,7 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
     const status: DayResult['status'] = d.day < today ? 'past' : d.day === today ? 'today' : 'future';
     const flags: DayFlag[] = [];
     const fullBurn = baselineKcal + netExercise(d);
-    const hasAnything = d.food.length > 0 || d.planned.length > 0;
+    const hasAnything = d.food.length > 0 || livePlanned(d).length > 0;
     let intake: number;
     let burn: number;
     let fullDayIntake: number;

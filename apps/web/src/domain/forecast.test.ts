@@ -159,6 +159,82 @@ describe('computeWeekForecast', () => {
   });
 });
 
+describe('computeWeekForecast: emptiness and exercise', () => {
+  const WED_3PM = new Date('2026-12-16T13:00:00Z');
+  const WED_930AM = new Date('2026-12-16T07:30:00Z');
+  const MON_10AM = new Date('2026-12-14T08:00:00Z');
+  const netOneHourRun = 600 - 3050 / 24;
+
+  it('treats a past day with only skipped planned meals as empty: neutral and flagged', () => {
+    const f = computeWeekForecast(
+      week({ now: WED_3PM, planned: { '2026-12-14': [['lunch', 600, 'skipped'], ['dinner', 700, 'skipped']] } }),
+    );
+    expect(f.days[0].intake).toBe(1950);
+    expect(f.days[0].flags).toEqual(['neutral']);
+  });
+
+  it('counts a future day with only skipped planned meals at the daily target', () => {
+    const f = computeWeekForecast(
+      week({ now: MON_10AM, planned: { '2026-12-15': [['lunch', 600, 'skipped']] } }),
+    );
+    expect(f.days[1].intake).toBe(1950);
+    expect(f.projected).toBeCloseTo(7700, 4);
+  });
+
+  it('sums food, planned meals and exercise on a future day', () => {
+    const f = computeWeekForecast(
+      week({
+        now: MON_10AM,
+        food: { '2026-12-15': [500] },
+        planned: { '2026-12-15': [['dinner', 700], ['snack', 100, 'skipped']] },
+        exercise: { '2026-12-15': [[600, 1]] },
+      }),
+    );
+    const tue = f.days[1];
+    expect(tue.status).toBe('future');
+    expect(tue.intake).toBe(1200);
+    expect(tue.burn).toBeCloseTo(3050 + netOneHourRun, 6);
+    expect(f.projected).toBeCloseTo(6 * 1100 + (3050 + netOneHourRun - 1200), 4);
+  });
+
+  it("projects today's full day with every live planned meal, before and after slot time", () => {
+    const planned: Overrides['planned'] = {
+      '2026-12-16': [['breakfast', 400], ['lunch', 600], ['dinner', 700], ['snack', 50, 'skipped']],
+    };
+    const wanted = 6 * 1100 + (3050 - 1700);
+    const before = computeWeekForecast(week({ now: WED_930AM, planned }));
+    const after = computeWeekForecast(week({ now: WED_3PM, planned }));
+    expect(before.days[2].intake).toBe(400);
+    expect(after.days[2].intake).toBe(1000);
+    expect(before.projected).toBeCloseTo(wanted, 4);
+    expect(after.projected).toBeCloseTo(wanted, 4);
+  });
+
+  it("projects today at the daily target when only skipped meals exist", () => {
+    const f = computeWeekForecast(
+      week({ now: WED_3PM, planned: { '2026-12-16': [['dinner', 700, 'skipped']] } }),
+    );
+    expect(f.projected).toBeCloseTo(7700, 4);
+  });
+
+  it('sums food and unconfirmed planned meals on a past day and flags it', () => {
+    const f = computeWeekForecast(
+      week({
+        now: WED_3PM,
+        food: { '2026-12-14': [500] },
+        planned: { '2026-12-14': [['lunch', 600]] },
+      }),
+    );
+    expect(f.days[0].intake).toBe(1100);
+    expect(f.days[0].flags).toEqual(['unconfirmed']);
+  });
+
+  it('adds net exercise logged today to the burn so far', () => {
+    const f = computeWeekForecast(week({ now: WED_3PM, exercise: { '2026-12-16': [[600, 1]] } }));
+    expect(f.days[2].burn).toBeCloseTo((3050 * 15) / 24 + netOneHourRun, 6);
+  });
+});
+
 describe('splitShortfall', () => {
   it('drops the carried-in part first', () => {
     expect(splitShortfall(350, 200)).toEqual({ carryable: 150, dropped: 200 });
