@@ -18,7 +18,14 @@ export * from './auth-schema';
 
 export const sexEnum = pgEnum('sex', ['male', 'female']);
 export const energyUnitEnum = pgEnum('energy_unit', ['kcal', 'kj']);
-export const foodSourceEnum = pgEnum('food_source', ['manual', 'planned', 'text', 'cheat']);
+export const foodSourceEnum = pgEnum('food_source', ['manual', 'planned', 'text', 'cheat', 'recipe']);
+export const ingredientStateEnum = pgEnum('ingredient_state', ['raw', 'cooked', 'na']);
+export const ingredientKindEnum = pgEnum('ingredient_kind', ['generic', 'packaged']);
+export const nutritionSourceEnum = pgEnum('nutrition_source', ['usda', 'estimate', 'label']);
+
+export type IngredientState = (typeof ingredientStateEnum.enumValues)[number];
+export type IngredientKind = (typeof ingredientKindEnum.enumValues)[number];
+export type NutritionSource = (typeof nutritionSourceEnum.enumValues)[number];
 
 const userId = () =>
   text('user_id')
@@ -69,6 +76,62 @@ export const planWeek = pgTable(
   (t) => [unique('plan_week_user_week_unique').on(t.userId, t.weekStart)],
 );
 
+export const ingredient = pgTable(
+  'ingredient',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: userId(),
+    name: text('name').notNull(),
+    normName: text('norm_name').notNull(),
+    state: ingredientStateEnum('state').notNull(),
+    kind: ingredientKindEnum('kind').notNull(),
+    // Nutrition per 100 g.
+    kcal: doublePrecision('kcal').notNull(),
+    proteinG: doublePrecision('protein_g').notNull(),
+    carbsG: doublePrecision('carbs_g').notNull(),
+    fatG: doublePrecision('fat_g').notNull(),
+    source: nutritionSourceEnum('source').notNull(),
+    usdaFdcId: integer('usda_fdc_id'),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('ingredient_user_name_state_unique').on(t.userId, t.normName, t.state)],
+);
+
+export const recipe = pgTable(
+  'recipe',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: userId(),
+    name: text('name').notNull(),
+    portions: integer('portions').notNull(),
+    ingredientText: text('ingredient_text').notNull(),
+    notes: text('notes'),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('recipe_user_idx').on(t.userId)],
+);
+
+export const recipeLine = pgTable(
+  'recipe_line',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    recipeId: uuid('recipe_id')
+      .notNull()
+      .references(() => recipe.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    sourceText: text('source_text').notNull(),
+    name: text('name').notNull(),
+    state: ingredientStateEnum('state').notNull(),
+    quantity: doublePrecision('quantity'),
+    unit: text('unit'),
+    grams: doublePrecision('grams'),
+    ingredientId: uuid('ingredient_id').references(() => ingredient.id, { onDelete: 'set null' }),
+  },
+  (t) => [index('recipe_line_recipe_idx').on(t.recipeId)],
+);
+
 export const foodLog = pgTable(
   'food_log',
   {
@@ -87,6 +150,7 @@ export const foodLog = pgTable(
     enteredValue: doublePrecision('entered_value').notNull(),
     isEstimate: boolean('is_estimate').notNull().default(false),
     sourceNote: text('source_note'),
+    recipeId: uuid('recipe_id').references(() => recipe.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -114,6 +178,9 @@ export const schema = {
   profile,
   weighIn,
   planWeek,
+  ingredient,
+  recipe,
+  recipeLine,
   foodLog,
   manualWorkout,
 };
