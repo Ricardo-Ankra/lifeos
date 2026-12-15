@@ -2,14 +2,23 @@
 
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
-import type { EntryState } from '@/components/entry-state';
-import { NotFoundError } from '@/server/errors';
-import { addFoodEntry, deleteFoodEntry, updateFoodEntry } from '@/server/food-log';
+import { initialEntryState, type EntryState } from '@/components/entry-state';
+import type { NutritionSource } from '@/db/schema';
+import type { Per100g } from '@/domain/nutrition';
+import { NotFoundError, ValidationError } from '@/server/errors';
+import { addFoodEntry, deleteFoodEntry, logRecipe, logTyped, updateFoodEntry, type TypedLineInput } from '@/server/food-log';
+import { applyLabel, applyMatch, getIngredients, per100gOf, type LabelInput, type LineTarget, type MatchChoice } from '@/server/ingredients';
+import { MealAiUnavailableError } from '@/server/meal-ai';
+import { getMealServices } from '@/server/meal-services';
 import { getProfile } from '@/server/profile';
 import { addWorkout, deleteWorkout, updateWorkout } from '@/server/workouts';
+import { workOut, type WorkedLine } from '@/server/work-out';
 import { failed, optional, readValues, required, revalidateScreens, succeeded } from '../form-fields';
 
 const FOOD_FIELDS = ['name', 'value', 'proteinG', 'carbsG', 'fatG', 'day'] as const;
+const RECIPE_FIELDS = ['recipeId', 'portions', 'day'] as const;
+const AI_UNAVAILABLE = "Couldn't work that out right now. Your text is kept, so try again in a moment.";
+const TRY_AGAIN = "Couldn't do that right now. Try again in a moment.";
 const WORKOUT_FIELDS = ['name', 'kcal', 'minutes', 'day'] as const;
 
 async function foodInput(userId: string, values: Record<string, string>) {
@@ -99,4 +108,71 @@ export async function deleteWorkoutEntry(form: FormData): Promise<void> {
     if (!(err instanceof NotFoundError)) throw err;
   }
   revalidateScreens();
+}
+
+export async function logRecipeAction(previous: EntryState, form: FormData): Promise<EntryState> {
+  const { userId } = await requireOwner();
+  const values = readValues(form, RECIPE_FIELDS);
+  try {
+    await logRecipe(
+      getDb(),
+      userId,
+      { recipeId: values.recipeId, portions: required(values.portions), day: values.day || undefined },
+      new Date(),
+    );
+  } catch (err) {
+    return failed(previous, err, values);
+  }
+  revalidateScreens();
+  return succeeded(previous);
+}
+
+/** Works typed food out into lines. The typed text always stays in the field, so errors carry no values. */
+export async function workOutTypedAction(text: string): Promise<{ lines: WorkedLine[] } | { error: string; field?: 'text' }> {
+  const { userId } = await requireOwner();
+  try {
+    return { lines: await workOut(getDb(), userId, typeof text === 'string' ? text : '', getMealServices()) };
+  } catch (err) {
+    if (err instanceof MealAiUnavailableError) return { error: AI_UNAVAILABLE };
+    if (err instanceof ValidationError) return { error: err.fields.text ?? Object.values(err.fields)[0] ?? TRY_AGAIN, field: 'text' };
+    throw err;
+  }
+}
+
+export type TypedIngredient = { id: string; name: string; source: NutritionSource; per100g: Per100g };
+export type TypedFixResult = { ingredient: TypedIngredient } | { errors: Record<string, string> };
+
+/** Runs one fix on a typed line and returns the ingredient it now points at. */
+async function typedFix(fix: (userId: string) => Promise<string>): Promise<TypedFixResult> {
+  const { userId } = await requireOwner();
+  try {
+    const id = await fix(userId);
+    const row = (await getIngredients(getDb(), userId, [id])).get(id);
+    if (!row) return { errors: { form: TRY_AGAIN } };
+    return { ingredient: { id: row.id, name: row.name, source: row.source, per100g: per100gOf(row) } };
+  } catch (err) {
+    if (err instanceof ValidationError) return { errors: err.fields };
+    console.error(`Typed line fix failed: ${err instanceof Error ? `${err.name}: ${err.message}` : typeof err}`);
+    return { errors: { form: TRY_AGAIN } };
+  }
+}
+
+export async function matchTypedLineAction(target: LineTarget, choice: MatchChoice): Promise<TypedFixResult> {
+  return typedFix((userId) => applyMatch(getDb(), userId, target, choice, getMealServices()));
+}
+
+export async function labelTypedLineAction(target: LineTarget, input: LabelInput): Promise<TypedFixResult> {
+  return typedFix((userId) => applyLabel(getDb(), userId, target, input));
+}
+
+export async function logTypedAction(input: { text: string; lines: TypedLineInput[]; day?: string }): Promise<EntryState> {
+  const { userId } = await requireOwner();
+  try {
+    await logTyped(getDb(), userId, input, new Date());
+  } catch (err) {
+    if (err instanceof ValidationError) return { errors: err.fields, values: null, saved: 0 };
+    throw err;
+  }
+  revalidateScreens();
+  return { ...initialEntryState, saved: 1 };
 }

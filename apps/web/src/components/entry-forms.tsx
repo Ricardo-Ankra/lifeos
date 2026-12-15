@@ -7,16 +7,16 @@ import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { initialEntryState, typedValue, type CarryState, type EntryState } from './entry-state';
 import { CloseIcon, RunIcon, TrashIcon } from './icons';
 import { MoreDetail } from './more-detail';
-import { darkButton, dangerButton, errorText, fieldLabel, input, primaryButton } from './ui';
+import { darkButton, dangerButton, errorText, fieldLabel, input, noteText, primaryButton } from './ui';
 
 type EntryAction = (previous: EntryState, form: FormData) => Promise<EntryState>;
-type Initial = Record<string, string>;
-type FieldFn = (name: string, text: string, props?: Record<string, string | number>) => ReactNode;
+export type Initial = Record<string, string>;
+export type FieldFn = (name: string, text: string, props?: Record<string, string | number>) => ReactNode;
 /** True when any of these fields has an error, or a typed value other than the day. */
 type ShowsFn = (names: string[]) => boolean;
 
 /** One form: submits to `action`, keeps what was typed on error, resets itself on success. */
-function EntryForm({
+export function EntryForm({
   label,
   action,
   initial,
@@ -31,7 +31,7 @@ function EntryForm({
   submitLabel: string;
   onDone?: () => void;
   extra?: ReactNode;
-  children: (field: FieldFn, shows: ShowsFn) => ReactNode;
+  children: (field: FieldFn, shows: ShowsFn, values: Initial) => ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(async (previous: EntryState, form: FormData) => {
     const next = await action(previous, form);
@@ -75,7 +75,7 @@ function EntryForm({
           {state.errors.form}
         </p>
       )}
-      {children(field, shows)}
+      {children(field, shows, values)}
       <button type="submit" disabled={pending} className={`${primaryButton} w-full`}>
         {pending ? 'Saving' : submitLabel}
       </button>
@@ -97,6 +97,8 @@ export type FoodEntry = {
   fatG: number | null;
   day: string;
   loggedAt: string;
+  isEstimate: boolean;
+  sourceNote: string | null;
 };
 
 export type WorkoutEntry = { id: string; name: string; kcal: number; minutes: number; day: string; loggedAt: string };
@@ -151,6 +153,8 @@ function EntryLine({
   kcal,
   unit,
   burnt,
+  estimate = false,
+  note = null,
   onOpen,
 }: {
   name: string;
@@ -158,6 +162,8 @@ function EntryLine({
   kcal: number;
   unit: EnergyUnit;
   burnt: boolean;
+  estimate?: boolean;
+  note?: string | null;
   onOpen: () => void;
 }) {
   const [figure, unitName] = splitEnergy(kcal, unit);
@@ -178,7 +184,13 @@ function EntryLine({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[0.9375rem] leading-5 font-bold">{name}</span>
-        <span className="block text-xs leading-4 font-semibold text-muted">{detail}</span>
+        <span className="block text-xs leading-4 font-semibold text-muted">
+          {detail}
+          {estimate && (
+            <span className="ml-2 rounded-full bg-sunken px-2 py-0.5 text-xs font-bold text-muted">estimate</span>
+          )}
+        </span>
+        {note && <span className={`block ${noteText}`}>{note}</span>}
       </span>
       <span className={`shrink-0 text-right text-[0.9375rem] font-bold ${burnt ? 'text-mint-ink' : ''}`}>
         {figure}
@@ -247,7 +259,16 @@ export function FoodRow({ entry, unit }: { entry: FoodEntry; unit: EnergyUnit })
           </EntryForm>
         </EditPanel>
       ) : (
-        <EntryLine name={entry.name} detail={time} kcal={entry.kcal} unit={unit} burnt={false} onOpen={() => setEditing(true)} />
+        <EntryLine
+          name={entry.name}
+          detail={time}
+          kcal={entry.kcal}
+          unit={unit}
+          burnt={false}
+          estimate={entry.isEstimate}
+          note={entry.sourceNote}
+          onOpen={() => setEditing(true)}
+        />
       )}
     </li>
   );
@@ -256,7 +277,7 @@ export function FoodRow({ entry, unit }: { entry: FoodEntry; unit: EnergyUnit })
 function WorkoutFields({ field, shows }: { field: FieldFn; shows: ShowsFn }) {
   return (
     <>
-      {field('name', 'Name', { type: 'text', autoComplete: 'off', enterKeyHint: 'next' })}
+      {field('name', 'Name', { type: 'text', autoComplete: 'off', enterKeyHint: 'next', 'data-autofocus': '' })}
       <div className="grid grid-cols-2 gap-2">
         {field('kcal', 'Energy burnt (kcal)', numberProps)}
         {field('minutes', 'Minutes', { type: 'number', inputMode: 'numeric', step: 1, enterKeyHint: 'done' })}

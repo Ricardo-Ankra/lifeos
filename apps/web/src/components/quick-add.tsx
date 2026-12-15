@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { EnergyUnit } from '@/domain/energy';
-import { AddFoodForm, AddWorkoutForm } from './entry-forms';
+import { AddWorkoutForm } from './entry-forms';
+import { FoodPanel, type RecipeOption } from './food-panel';
 import { CloseIcon, PlusIcon } from './icons';
 import { panel, primaryPair, secondaryPair, sectionTitle } from './ui';
 
@@ -10,16 +11,16 @@ type Open = 'food' | 'workout' | null;
 
 /**
  * The two quick actions under the balance. Each opens its form in place, right below,
- * with the name field ready to type into; tapping it again closes it.
+ * with its first field ready to type into; tapping it again closes it.
  */
-export function QuickAdd({ unit, defaultDay }: { unit: EnergyUnit; defaultDay: string }) {
+export function QuickAdd({ unit, defaultDay, recipes }: { unit: EnergyUnit; defaultDay: string; recipes: RecipeOption[] }) {
   const [open, setOpen] = useState<Open>(null);
   const foodRef = useRef<HTMLDivElement>(null);
   const workoutRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const box = open === 'food' ? foodRef.current : open === 'workout' ? workoutRef.current : null;
-    box?.querySelector<HTMLInputElement>('input[name="name"]')?.focus({ preventScroll: true });
+    box?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
     box?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [open]);
 
@@ -70,7 +71,7 @@ export function QuickAdd({ unit, defaultDay }: { unit: EnergyUnit; defaultDay: s
           Add workout
         </button>
       </div>
-      {sheet('food', 'Add food', foodRef, <AddFoodForm unit={unit} defaultDay={defaultDay} />)}
+      {sheet('food', 'Add food', foodRef, <FoodPanel unit={unit} defaultDay={defaultDay} recipes={recipes} />)}
       {sheet('workout', 'Add workout', workoutRef, <AddWorkoutForm defaultDay={defaultDay} />)}
     </div>
   );

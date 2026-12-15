@@ -13,6 +13,7 @@ import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/
 import { formatLogDay, logDayFor, weekStartOf } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import { listFood } from '@/server/food-log';
+import { listRecipes } from '@/server/recipes';
 import { loadWeekForecast } from '@/server/week';
 import { listWorkouts } from '@/server/workouts';
 
@@ -100,7 +101,11 @@ export default async function TodayPage() {
 
   const { forecast, energyUnit: unit } = week;
   const todayIndex = forecast.days.findIndex((d) => d.status === 'today');
-  const [food, workouts] = await Promise.all([listFood(db, userId, today), listWorkouts(db, userId, today)]);
+  const [food, workouts, recipes] = await Promise.all([
+    listFood(db, userId, today),
+    listWorkouts(db, userId, today),
+    listRecipes(db, userId),
+  ]);
   const eaten = food.reduce((sum, f) => sum + f.kcal, 0);
   const burnt = forecast.days[todayIndex].burn;
   const remaining = forecast.dailyTarget.intake - eaten;
@@ -122,7 +127,7 @@ export default async function TodayPage() {
           <WeekPill forecast={forecast} unit={unit} todayIndex={todayIndex} />
         </div>
 
-        <QuickAdd unit={unit} defaultDay={today} />
+        <QuickAdd unit={unit} defaultDay={today} recipes={recipes} />
 
         <ForecastStrip forecast={forecast} unit={unit} todayIndex={todayIndex} />
 
@@ -160,6 +165,8 @@ export default async function TodayPage() {
                       fatG: e.f.fatG,
                       day: e.f.day,
                       loggedAt: e.f.loggedAt.toISOString(),
+                      isEstimate: e.f.isEstimate,
+                      sourceNote: e.f.sourceNote,
                     }}
                   />
                 ) : (
