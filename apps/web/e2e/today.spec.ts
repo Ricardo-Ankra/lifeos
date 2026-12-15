@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { setProfile } from './profile';
 
 test.use({ storageState: 'e2e/.auth/owner.json' });
@@ -87,21 +87,32 @@ test('logs typed food', async ({ page }) => {
   await expect(eaten).toHaveText('0 kcal');
 });
 
-test('logs a saved meal', async ({ page }) => {
-  await setProfile(page);
+/** Builds a one-portion meal through the Meals form. */
+async function buildMeal(page: Page, name: string, text: string) {
   await page.goto('/meals/new');
-  await page.getByLabel('Name').fill('Chicken wrap');
+  await page.getByLabel('Name').fill(name);
   await page.getByLabel('Makes').fill('1');
-  await page.getByLabel('Ingredients').fill('200 g chicken breast, 50 g tortilla wrap');
+  await page.getByLabel('Ingredients').fill(text);
   await page.getByRole('button', { name: 'Work it out' }).click();
   await expect(page).toHaveURL(/\/meals\/[0-9a-f-]{36}$/);
+}
+
+test('logs a saved meal, which then comes first in the list', async ({ page }) => {
+  await setProfile(page);
+  await buildMeal(page, 'Chicken wrap', '200 g chicken breast, 50 g tortilla wrap');
+  await buildMeal(page, 'Egg on toast', '2 egg, 50 g bread');
 
   await page.goto('/today');
   const eaten = page.locator('dt:has-text("Eaten") + dd');
   await expect(eaten).toHaveText('0 kcal');
   await page.getByRole('button', { name: 'Add food', expanded: false }).click();
   const saved = page.getByRole('form', { name: 'Log a saved meal' });
-  await saved.getByLabel('Meal').selectOption({ label: 'Chicken wrap' });
+  const meal = saved.getByRole('combobox');
+  // Nothing logged yet: the newest edited comes first and is chosen, with its energy per portion.
+  await expect(meal.locator('option').first()).toHaveText('Egg on toast · 269 kcal per portion');
+  await expect(meal.locator('option:checked')).toHaveText('Egg on toast · 269 kcal per portion');
+
+  await meal.selectOption({ label: 'Chicken wrap · 337 kcal per portion' });
   await saved.getByLabel('Portions').fill('1.5');
   await saved.getByRole('button', { name: 'Log meal' }).click();
 
@@ -109,8 +120,30 @@ test('logs a saved meal', async ({ page }) => {
   const entry = page.getByRole('listitem').filter({ hasText: 'Chicken wrap, 1.5 portions' });
   await expect(entry).toBeVisible();
   await expect(entry.getByText('estimate', { exact: true })).toBeVisible();
+  // Logging it moves it to the top, chosen for next time.
+  await expect(meal.locator('option').first()).toHaveText('Chicken wrap · 337 kcal per portion');
+  await expect(meal.locator('option:checked')).toHaveText('Chicken wrap · 337 kcal per portion');
 
   await page.getByRole('button', { name: /^Edit Chicken wrap, 1.5 portions/ }).click();
   await page.getByRole('button', { name: 'Delete Chicken wrap, 1.5 portions' }).click();
   await expect(eaten).toHaveText('0 kcal');
+});
+
+test('filters saved meals by name once there are more than 8', async ({ page }) => {
+  await setProfile(page);
+  for (let i = 1; i <= 9; i++) await buildMeal(page, `Batch meal ${i}`, '100 g basmati rice');
+
+  await page.goto('/today');
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  const saved = page.getByRole('form', { name: 'Log a saved meal' });
+  const find = saved.getByRole('searchbox', { name: 'Find a meal' });
+  await find.fill('batch meal 7');
+  const options = saved.getByRole('combobox').locator('option');
+  await expect(options).toHaveCount(1);
+  await expect(saved.getByRole('combobox').locator('option:checked')).toHaveText(/^Batch meal 7 · /);
+  await find.fill('nothing called this');
+  await expect(options).toHaveCount(0);
+  await expect(saved.getByText('No meal matches “nothing called this”.')).toBeVisible();
+  await find.fill('');
+  await expect(options).not.toHaveCount(0);
 });

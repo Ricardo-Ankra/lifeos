@@ -4,34 +4,26 @@ import Link from 'next/link';
 import type { EnergyUnit } from '@/domain/energy';
 import { logRecipeAction } from '@/app/(app)/today/actions';
 import { AddFoodForm, EntryForm } from './entry-forms';
+import { MealPicker, type RecipeOption } from './meal-picker';
 import { MoreDetail } from './more-detail';
 import { TypedFood } from './typed-food';
-import { fieldLabel, input, noteText, secondaryButton, sectionTitle } from './ui';
+import { noteText, secondaryButton, sectionTitle } from './ui';
 
-export type RecipeOption = { id: string; name: string; perPortionKcal: number; hasEstimate: boolean };
+export type { RecipeOption } from './meal-picker';
 
-/** Logs a saved meal: pick it, choose portions, done. */
-function SavedMealForm({ recipes, defaultDay }: { recipes: RecipeOption[]; defaultDay: string }) {
+/** Logs a saved meal: pick it (most recently logged first), choose portions, done. */
+function SavedMealForm({ recipes, unit, defaultDay }: { recipes: RecipeOption[]; unit: EnergyUnit; defaultDay: string }) {
   return (
     <EntryForm
       key={defaultDay}
       label="Log a saved meal"
       action={logRecipeAction}
-      initial={{ recipeId: recipes[0].id, portions: '1', day: defaultDay }}
+      initial={{ portions: '1', day: defaultDay }}
       submitLabel="Log meal"
     >
       {(field, shows, values) => (
         <>
-          <label className={fieldLabel}>
-            Meal
-            <select name="recipeId" defaultValue={values.recipeId} className={input}>
-              {recipes.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <MealPicker recipes={recipes} unit={unit} initialId={values.recipeId} />
           {field('portions', 'Portions', { type: 'number', inputMode: 'decimal', step: 0.5, enterKeyHint: 'done' })}
           <MoreDetail summary="Another day" open={shows(['day'])}>
             {field('day', 'Day', { type: 'date' })}
@@ -59,7 +51,7 @@ export function FoodPanel({
       <section aria-label="Saved meals" className="flex flex-col gap-3">
         <h3 className={sectionTitle}>Log a saved meal</h3>
         {recipes.length > 0 ? (
-          <SavedMealForm recipes={recipes} defaultDay={defaultDay} />
+          <SavedMealForm recipes={recipes} unit={unit} defaultDay={defaultDay} />
         ) : (
           <>
             <p className={noteText}>You have no saved meals yet.</p>

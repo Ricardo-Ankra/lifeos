@@ -104,7 +104,7 @@ export default async function TodayPage() {
   const [food, workouts, recipes] = await Promise.all([
     listFood(db, userId, today),
     listWorkouts(db, userId, today),
-    listRecipes(db, userId),
+    listRecipes(db, userId, 'logged'),
   ]);
   const eaten = food.reduce((sum, f) => sum + f.kcal, 0);
   const burnt = forecast.days[todayIndex].burn;

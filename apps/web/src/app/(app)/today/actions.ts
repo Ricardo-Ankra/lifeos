@@ -113,6 +113,8 @@ export async function deleteWorkoutEntry(form: FormData): Promise<void> {
 export async function logRecipeAction(previous: EntryState, form: FormData): Promise<EntryState> {
   const { userId } = await requireOwner();
   const values = readValues(form, RECIPE_FIELDS);
+  // A filter that matches nothing leaves no meal to send.
+  if (values.recipeId === '') return { errors: { form: 'Choose a meal.' }, values, saved: previous.saved };
   try {
     await logRecipe(
       getDb(),
