@@ -1,0 +1,230 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import type { Db } from '@/db/client';
+import { ingredient, recipe, recipeLine } from '@/db/schema';
+import { closeTestDbs } from '@/db/test-db';
+import {
+  applyLabel,
+  applyMatch,
+  createIngredient,
+  deleteIfUnused,
+  getIngredients,
+  listSavedRefs,
+  searchFoods,
+} from './ingredients';
+import { NotFoundError, ValidationError } from './errors';
+import { createFakeMealAi } from './meal-ai-fake';
+import type { MealServices } from './meal-services';
+import { addOtherUser, setup } from './test-helpers';
+import { createFakeUsdaClient, FAKE_USDA_FOODS } from './usda-fake';
+
+const services: MealServices = { ai: createFakeMealAi(), usda: createFakeUsdaClient() };
+const per100g = { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 };
+const BREAD_FDC = 9000007;
+
+describe('ingredients', () => {
+  let db: Db;
+  let userId: string;
+  beforeEach(async () => ({ db, userId } = await setup()));
+  afterEach(closeTestDbs);
+
+  const make = (name: string, state: 'raw' | 'cooked' | 'na' = 'raw', owner = userId) =>
+    createIngredient(db, owner, { name, state, kind: 'generic', per100g, source: 'estimate' });
+
+  it('createIngredient returns the existing row on a unique conflict', async () => {
+    const first = await make('Chicken breast');
+    const again = await createIngredient(db, userId, {
+      name: ' chicken  breast ',
+      state: 'raw',
+      kind: 'generic',
+      per100g: { ...per100g, kcal: 500 },
+      source: 'label',
+    });
+    expect(again.id).toBe(first.id);
+    expect(again.kcal).toBe(100);
+    expect(await db.select().from(ingredient)).toHaveLength(1);
+  });
+
+  it('listSavedRefs and getIngredients only see the owner', async () => {
+    const mine = await make('Rice');
+    const other = await addOtherUser(db);
+    const theirs = await make('Beans', 'raw', other);
+    expect(await listSavedRefs(db, userId)).toEqual([{ id: mine.id, name: 'Rice', state: 'raw' }]);
+    const map = await getIngredients(db, userId, [mine.id, theirs.id]);
+    expect([...map.keys()]).toEqual([mine.id]);
+    expect((await getIngredients(db, userId, [])).size).toBe(0);
+  });
+
+  it('searchFoods lists saved matches first, then USDA', async () => {
+    const saved = await make('Basmati rice, home brand');
+    const found = await searchFoods(db, userId, 'rice', services);
+    expect(found[0]).toMatchObject({ kind: 'saved', id: saved.id });
+    expect(found.slice(1).every((f) => f.kind === 'usda')).toBe(true);
+    expect(found.some((f) => f.kind === 'usda')).toBe(true);
+  });
+
+  it('searchFoods gives saved only when USDA is unavailable', async () => {
+    await make('Rice');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const down: MealServices = {
+      ai: services.ai,
+      usda: {
+        search: async () => {
+          throw new Error('boom');
+        },
+        get: async () => null,
+      },
+    };
+    expect(await searchFoods(db, userId, 'rice', down)).toHaveLength(1);
+    expect(error).toHaveBeenCalled();
+    expect(await searchFoods(db, userId, 'rice', { ai: services.ai, usda: null })).toHaveLength(1);
+    error.mockRestore();
+  });
+
+  it('applyMatch usda overwrites in place', async () => {
+    const row = await make('Bread');
+    const id = await applyMatch(
+      db,
+      userId,
+      { ingredientId: row.id, name: 'Bread', state: 'raw' },
+      { kind: 'usda', fdcId: BREAD_FDC },
+      services,
+    );
+    expect(id).toBe(row.id);
+    const [after] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+    expect(after).toMatchObject({ kcal: 252, source: 'usda', kind: 'generic', usdaFdcId: BREAD_FDC });
+    expect(await db.select().from(ingredient)).toHaveLength(1);
+  });
+
+  it('applyMatch usda creates an ingredient when the line has none', async () => {
+    const id = await applyMatch(
+      db,
+      userId,
+      { ingredientId: null, name: 'Bread', state: 'raw' },
+      { kind: 'usda', fdcId: BREAD_FDC },
+      services,
+    );
+    const [row] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+    expect(row).toMatchObject({ name: 'Bread', source: 'usda', kcal: FAKE_USDA_FOODS[6].per100g.kcal });
+  });
+
+  it('applyMatch usda with no USDA or an unknown food is Food not found', async () => {
+    const target = { ingredientId: null, name: 'Bread', state: 'raw' as const };
+    await expect(
+      applyMatch(db, userId, target, { kind: 'usda', fdcId: BREAD_FDC }, { ai: services.ai, usda: null }),
+    ).rejects.toEqual(new NotFoundError('Food'));
+    await expect(applyMatch(db, userId, target, { kind: 'usda', fdcId: 1 }, services)).rejects.toEqual(
+      new NotFoundError('Food'),
+    );
+  });
+
+  it('applyMatch saved returns that id', async () => {
+    const row = await make('Rice');
+    const id = await applyMatch(
+      db,
+      userId,
+      { ingredientId: null, name: 'Rice', state: 'raw' },
+      { kind: 'saved', id: row.id },
+      services,
+    );
+    expect(id).toBe(row.id);
+  });
+
+  it("applyMatch rejects another owner's id", async () => {
+    const other = await addOtherUser(db);
+    const theirs = await make('Rice', 'raw', other);
+    await expect(
+      applyMatch(db, userId, { ingredientId: null, name: 'Rice', state: 'raw' }, { kind: 'saved', id: theirs.id }, services),
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      applyMatch(db, userId, { ingredientId: null, name: 'Rice', state: 'raw' }, { kind: 'saved', id: 'nope' }, services),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('label values in kJ', async () => {
+    const id = await applyLabel(
+      db,
+      userId,
+      { ingredientId: null, name: 'Sweet chilli sauce', state: 'na' },
+      { value: 1046, unit: 'kj', proteinG: 5, carbsG: 40, fatG: 8 },
+    );
+    const [row] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+    expect(row.kcal).toBeCloseTo(250, 0);
+    expect(Math.abs(row.kcal - 250)).toBeLessThan(0.1);
+    expect(row).toMatchObject({ source: 'label', kind: 'packaged', name: 'Sweet chilli sauce (pack)' });
+  });
+
+  it('label updates a non-USDA ingredient in place', async () => {
+    const row = await make('Wrap');
+    const id = await applyLabel(
+      db,
+      userId,
+      { ingredientId: row.id, name: 'Wrap', state: 'raw' },
+      { value: 300, unit: 'kcal', proteinG: 8, carbsG: 50, fatG: 6 },
+    );
+    expect(id).toBe(row.id);
+    const [after] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+    expect(after).toMatchObject({ kcal: 300, source: 'label', kind: 'packaged', name: 'Wrap' });
+  });
+
+  it('label on a USDA food makes a separate pack ingredient', async () => {
+    const bread = await applyMatch(
+      db,
+      userId,
+      { ingredientId: null, name: 'bread', state: 'raw' },
+      { kind: 'usda', fdcId: BREAD_FDC },
+      services,
+    );
+    const id = await applyLabel(
+      db,
+      userId,
+      { ingredientId: bread, name: 'bread', state: 'raw' },
+      { value: 240, unit: 'kcal', proteinG: 9, carbsG: 44, fatG: 3 },
+    );
+    expect(id).not.toBe(bread);
+    const [orig] = await db.select().from(ingredient).where(eq(ingredient.id, bread));
+    expect(orig).toMatchObject({ source: 'usda', kcal: 252 });
+    const [pack] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+    expect(pack).toMatchObject({ name: 'bread (pack)', source: 'label', kcal: 240 });
+  });
+
+  it('label rejects bad values by field', async () => {
+    const target = { ingredientId: null, name: 'X', state: 'na' as const };
+    const err = await applyLabel(db, userId, target, {
+      value: 0,
+      unit: 'kcal',
+      proteinG: 101,
+      carbsG: -1,
+      fatG: 1,
+    }).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(Object.keys(err.fields).sort()).toEqual(['carbsG', 'proteinG', 'value']);
+    const totals = await applyLabel(db, userId, target, {
+      value: 400,
+      unit: 'kcal',
+      proteinG: 50,
+      carbsG: 50,
+      fatG: 50,
+    }).catch((e) => e);
+    expect(Object.keys(totals.fields)).toEqual(['value']);
+    expect(await db.select().from(ingredient)).toHaveLength(0);
+  });
+
+  it('deleteIfUnused keeps a used ingredient and removes an unused one', async () => {
+    const used = await make('Rice');
+    const unused = await make('Beans');
+    const [r] = await db.insert(recipe).values({ userId, name: 'R', portions: 1, ingredientText: 'rice' }).returning();
+    await db.insert(recipeLine).values({
+      recipeId: r.id,
+      position: 0,
+      sourceText: 'rice',
+      name: 'Rice',
+      state: 'raw',
+      ingredientId: used.id,
+    });
+    await deleteIfUnused(db, userId, used.id);
+    await deleteIfUnused(db, userId, unused.id);
+    const left = await db.select().from(ingredient);
+    expect(left.map((i) => i.id)).toEqual([used.id]);
+  });
+});

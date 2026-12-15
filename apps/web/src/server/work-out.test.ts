@@ -1,0 +1,210 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db/client';
+import { ingredient } from '@/db/schema';
+import { closeTestDbs } from '@/db/test-db';
+import { createIngredient } from './ingredients';
+import { ValidationError } from './errors';
+import { MealAiUnavailableError, type MealAi, type ParsedLine, type Resolution } from './meal-ai';
+import { createFakeMealAi } from './meal-ai-fake';
+import type { MealServices } from './meal-services';
+import { addOtherUser, setup } from './test-helpers';
+import { UsdaUnavailableError, type UsdaClient } from './usda';
+import { createFakeUsdaClient } from './usda-fake';
+import { workOut } from './work-out';
+
+const fake: MealServices = { ai: createFakeMealAi(), usda: createFakeUsdaClient() };
+const per100g = { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 };
+
+function line(over: Partial<ParsedLine>): ParsedLine {
+  return {
+    text: 'x',
+    name: 'x',
+    state: 'raw',
+    quantity: null,
+    unit: null,
+    grams: 100,
+    kind: 'generic',
+    savedId: null,
+    search: null,
+    ...over,
+  };
+}
+
+function stubAi(lines: ParsedLine[], resolve: MealAi['resolve'] = async () => []): MealServices {
+  return { ai: { parse: async () => lines, resolve }, usda: createFakeUsdaClient() };
+}
+
+describe('workOut', () => {
+  let db: Db;
+  let userId: string;
+  beforeEach(async () => ({ db, userId } = await setup()));
+  afterEach(closeTestDbs);
+
+  const rows = () => db.select().from(ingredient);
+
+  it('reuses a saved ingredient with no lookup', async () => {
+    const saved = await createIngredient(db, userId, {
+      name: 'chicken breast',
+      state: 'raw',
+      kind: 'generic',
+      per100g,
+      source: 'label',
+    });
+    const services: MealServices = {
+      ai: {
+        parse: fake.ai.parse,
+        resolve: async () => {
+          throw new Error('resolve must not be called');
+        },
+      },
+      usda: fake.usda,
+    };
+    const lines = await workOut(db, userId, '200 g chicken breast', services);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].ingredient?.id).toBe(saved.id);
+    expect(lines[0].grams).toBe(200);
+  });
+
+  it('a new generic food comes from USDA', async () => {
+    const [l] = await workOut(db, userId, '100 g basmati rice', fake);
+    expect(l.ingredient).toMatchObject({ source: 'usda' });
+    expect(l.ingredient?.per100g.kcal).toBe(365);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('a packaged food gets an estimate', async () => {
+    const [l] = await workOut(db, userId, '40 g sweet chilli sauce', fake);
+    expect(l.ingredient?.source).toBe('estimate');
+    expect(l.ingredient?.per100g.kcal).toBe(250);
+  });
+
+  it('USDA down gives an estimate and logs once', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const err of [new UsdaUnavailableError(), new TypeError('weird')]) {
+      const usda: UsdaClient = {
+        search: async () => {
+          throw err;
+        },
+        get: async () => null,
+      };
+      const [l] = await workOut(db, userId, '100 g basmati rice', { ai: fake.ai, usda });
+      expect(l.ingredient?.source).toBe('estimate');
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(String(error.mock.calls[0][0])).not.toContain('basmati');
+      error.mockClear();
+      await db.delete(ingredient);
+    }
+    error.mockRestore();
+  });
+
+  it('with no USDA configured it estimates', async () => {
+    const [l] = await workOut(db, userId, '100 g basmati rice', { ai: fake.ai, usda: null });
+    expect(l.ingredient?.source).toBe('estimate');
+  });
+
+  it('AI parse down throws and saves nothing', async () => {
+    const ai: MealAi = {
+      parse: async () => {
+        throw new MealAiUnavailableError();
+      },
+      resolve: async () => [],
+    };
+    await expect(workOut(db, userId, '100 g rice', { ai, usda: fake.usda })).rejects.toBeInstanceOf(
+      MealAiUnavailableError,
+    );
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('AI resolve down throws and saves nothing', async () => {
+    const services = stubAi([line({ name: 'a', text: 'a' }), line({ name: 'b', text: 'b' })], async () => {
+      throw new MealAiUnavailableError();
+    });
+    await expect(workOut(db, userId, 'a, b', services)).rejects.toBeInstanceOf(MealAiUnavailableError);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('rejects out-of-range AI numbers', async () => {
+    const services = stubAi(
+      [
+        line({ name: 'zero', grams: 0 }),
+        line({ name: 'neg', grams: -5 }),
+        line({ name: 'huge', grams: 50_000, kind: 'packaged' }),
+      ],
+      async (items): Promise<Resolution[]> =>
+        items.map((i) => ({ key: i.key, fdcId: null, estimate: { kcal: 2000, proteinG: 1, carbsG: 1, fatG: 1 } })),
+    );
+    const out = await workOut(db, userId, 'a, b, c', services);
+    expect(out.map((l) => l.grams)).toEqual([null, null, null]);
+    expect(out.every((l) => l.ingredient === null)).toBe(true);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('ignores an unknown savedId', async () => {
+    const other = await addOtherUser(db);
+    const theirs = await createIngredient(db, other, {
+      name: 'rice',
+      state: 'raw',
+      kind: 'generic',
+      per100g,
+      source: 'label',
+    });
+    const services = stubAi([line({ name: 'basmati rice', savedId: theirs.id, search: 'basmati rice' })], (i) =>
+      fake.ai.resolve(i),
+    );
+    const [l] = await workOut(db, userId, 'rice', services);
+    expect(l.ingredient?.id).not.toBe(theirs.id);
+    expect(l.ingredient?.source).toBe('usda');
+  });
+
+  it('ignores a made-up fdcId and an unknown resolution key', async () => {
+    const services = stubAi([line({ name: 'rice', search: 'rice' })], async (items) => [
+      { key: 999, fdcId: null, estimate: { kcal: 100, proteinG: 1, carbsG: 1, fatG: 1 } },
+      { key: items[0].key, fdcId: 12345, estimate: null },
+    ]);
+    const [l] = await workOut(db, userId, 'rice', services);
+    expect(l.ingredient).toBeNull();
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('one ingredient for a repeated new food', async () => {
+    const out = await workOut(db, userId, '2 egg, 2 egg', fake);
+    expect(out).toHaveLength(2);
+    expect(out[0].ingredient?.id).toBe(out[1].ingredient?.id);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('raw and cooked stay apart', async () => {
+    const out = await workOut(db, userId, '100 g basmati rice, 150 g cooked rice', fake);
+    expect(out[0].ingredient?.id).not.toBe(out[1].ingredient?.id);
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it('kept entries win with no lookup', async () => {
+    const saved = await createIngredient(db, userId, {
+      name: 'thing',
+      state: 'raw',
+      kind: 'generic',
+      per100g,
+      source: 'label',
+    });
+    const kept = new Map([['100 g basmati rice', { grams: 75, ingredientId: saved.id }]]);
+    const [l] = await workOut(db, userId, '100 g basmati rice', fake, kept);
+    expect(l.ingredient?.id).toBe(saved.id);
+    expect(l.grams).toBe(75);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('enforces the limits on text', async () => {
+    for (const text of ['   ', 'a'.repeat(2001)]) {
+      const err = await workOut(db, userId, text, fake).catch((e) => e);
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(Object.keys(err.fields)).toEqual(['text']);
+    }
+    const many = stubAi(Array.from({ length: 41 }, (_, i) => line({ name: `f${i}` })));
+    const err = await workOut(db, userId, 'lots', many).catch((e) => e);
+    expect(err.fields.text).toBe('Keep it to 40 ingredients.');
+    const none = stubAi([]);
+    const err0 = await workOut(db, userId, 'hm', none).catch((e) => e);
+    expect(err0.fields.text).toBe("Couldn't find any ingredients in that.");
+  });
+});
