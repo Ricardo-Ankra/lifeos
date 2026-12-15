@@ -166,7 +166,12 @@ test('confirms a planned meal in one tap', async ({ page }) => {
   await buildMeal(page, MEAL, '50 g bread');
   await removePlannedSnacks(page, MEAL);
 
-  // Snacks has no slot time, so the forecast never counts it before it is confirmed.
+  // Snacks has no slot time, so by day the forecast does not count it before it is confirmed.
+  // Between 00:00 and 04:00 the log day is still yesterday, so every planned slot counts at once.
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Johannesburg', hour: '2-digit', hourCycle: 'h23' }).format(new Date()),
+  );
+  const dayIsOver = hour < 4;
   await page.goto('/week');
   const snacks = page.getByRole('region', { name: 'Snacks' });
   await snacks.getByRole('button', { name: 'Add to Snacks' }).click();
@@ -182,12 +187,18 @@ test('confirms a planned meal in one tap', async ({ page }) => {
 
   await page.goto('/today');
   const eaten = page.locator('dt:has-text("Eaten") + dd');
-  await expect(eaten).toHaveText('0 kcal');
+  const beforeConfirm = () => (dayIsOver ? energy : '0 kcal');
   const planned = page.getByRole('region', { name: 'Planned' });
   const row = planned.getByRole('listitem').filter({ hasText: MEAL });
   await expect(row).toBeVisible();
   const energy = (await row.getByText(/^[\d,]+ kcal$/).innerText()).trim();
-  await expect(page.getByText(`Planned later: ${energy}`)).toBeVisible();
+  await expect(eaten).toHaveText(beforeConfirm());
+  if (dayIsOver) {
+    await expect(page.getByText('Includes snacks, planned and not yet confirmed.')).toBeVisible();
+    await expect(page.getByText(/^Planned later:/)).toHaveCount(0);
+  } else {
+    await expect(page.getByText(`Planned later: ${energy}`)).toBeVisible();
+  }
 
   await row.getByRole('button', { name: 'Confirm' }).click();
   await expect(row.getByText('Logged', { exact: true })).toBeVisible();
@@ -197,7 +208,7 @@ test('confirms a planned meal in one tap', async ({ page }) => {
 
   await row.getByRole('button', { name: 'Undo' }).click();
   await expect(row.getByText('Logged', { exact: true })).toHaveCount(0);
-  await expect(eaten).toHaveText('0 kcal');
+  await expect(eaten).toHaveText(beforeConfirm());
 
   await row.getByRole('button', { name: `More for ${MEAL}` }).click();
   await row.getByRole('button', { name: 'Skip' }).click();
