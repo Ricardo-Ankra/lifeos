@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { ChartIcon, HomeIcon } from './icons';
+import { BowlIcon, ChartIcon, HomeIcon } from './icons';
 
-export type TabId = 'today' | 'progress';
+export type TabId = 'today' | 'meals' | 'progress';
 
 const TABS: { id: TabId; href: string; label: string; Icon: typeof HomeIcon }[] = [
   { id: 'today', href: '/today', label: 'Today', Icon: HomeIcon },
+  { id: 'meals', href: '/meals', label: 'Meals', Icon: BowlIcon },
   { id: 'progress', href: '/progress', label: 'Progress', Icon: ChartIcon },
 ];
 

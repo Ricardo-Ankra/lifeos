@@ -105,3 +105,11 @@ export function ChevronIcon(props: IconProps) {
     </Svg>
   );
 }
+
+export function BowlIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3 11h18a9 9 0 0 1-9 9 9 9 0 0 1-9-9zM8 20h8M9 7c0-1.2 1-1.4 1-2.5M14 7c0-1.2 1-1.4 1-2.5" />
+    </Svg>
+  );
+}

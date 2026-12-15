@@ -103,7 +103,7 @@ export type WorkoutEntry = { id: string; name: string; kcal: number; minutes: nu
 const energyLabel = (unit: EnergyUnit) => `Energy (${unit === 'kj' ? 'kJ' : 'kcal'})`;
 
 /** Fields most entries never need, folded away so the save button stays in reach. */
-function MoreDetail({ summary, open, children }: { summary: string; open: boolean; children: ReactNode }) {
+export function MoreDetail({ summary, open, children }: { summary: string; open: boolean; children: ReactNode }) {
   return (
     <details open={open} className="group -mt-1">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-bold text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
