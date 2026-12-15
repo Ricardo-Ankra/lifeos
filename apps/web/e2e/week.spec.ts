@@ -46,6 +46,14 @@ async function plan(page: Page, slotName: string, days: RegExp[]) {
     MEAL,
   );
   await meal.selectOption(value);
+  // Each day chip is a full tap target at 360 px: the checkbox covers the whole chip.
+  const chips = form.getByRole('group', { name: 'Days' }).getByRole('checkbox');
+  await expect(chips).toHaveCount(7);
+  for (const chip of await chips.all()) {
+    const box = await chip.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+  }
   for (const day of days) await form.getByRole('checkbox', { name: day }).check();
   await form.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(form).toHaveCount(0);

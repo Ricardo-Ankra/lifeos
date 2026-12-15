@@ -169,7 +169,7 @@ function AddPlanForm({
       <EaterChips eaters={eaters} ticked={(id) => listed('eaterIds', id) ?? true} error={state.errors.eaterIds} />
       <fieldset className="flex flex-col gap-2">
         <legend className="pb-1.5 text-sm font-semibold text-muted">Days</legend>
-        <div className="grid grid-cols-7 gap-1">
+        <div className="grid grid-cols-4 gap-2">
           {days.map((day) => (
             <Chip
               key={day}
