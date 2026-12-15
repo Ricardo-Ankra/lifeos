@@ -30,7 +30,7 @@ const saved: SavedRef[] = [{ id: 'abc', name: 'Basmati rice', state: 'raw' }];
 
 describe('gateway meal AI', () => {
   it('uses the documented default model id', () => {
-    expect(MEAL_AI_MODEL).toBe('anthropic/claude-haiku-5.5');
+    expect(MEAL_AI_MODEL).toBe('google/gemini-2.5-flash-lite');
   });
 
   it("gateway parse returns the model's lines", async () => {

@@ -47,7 +47,7 @@ Copy `apps/web/.env.example` to `apps/web/.env.local`. It also carries `BETTER_A
 
 ### Meal AI and USDA locally
 
-Local dev uses built-in fakes for the meal AI and for USDA lookups, unless `AI_GATEWAY_API_KEY` is set in `apps/web/.env.local`. With that key set, the meal builder calls the real AI Gateway with the model `anthropic/claude-haiku-5.5`. `USDA_API_KEY` in the same file gives real USDA lookups. Without it, no USDA lookups happen and every ingredient is an AI estimate, labelled as one. `LIFEOS_FAKE_AI=1` forces the fakes and is what the end-to-end tests use. Keep `DATABASE_URL` blank here too.
+Local dev uses built-in fakes for the meal AI and for USDA lookups, unless `AI_GATEWAY_API_KEY` is set in `apps/web/.env.local`. With that key set, the meal builder calls the real AI Gateway with the model `google/gemini-2.5-flash-lite`, which the AI Gateway free tier covers. `USDA_API_KEY` in the same file gives real USDA lookups. Without it, no USDA lookups happen and every ingredient is an AI estimate, labelled as one. `LIFEOS_FAKE_AI=1` forces the fakes and is what the end-to-end tests use. Keep `DATABASE_URL` blank here too.
 
 ## Documents
 

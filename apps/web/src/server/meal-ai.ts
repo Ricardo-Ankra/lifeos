@@ -3,7 +3,8 @@ import { z } from 'zod';
 import type { Per100g } from '@/domain/nutrition';
 import type { IngredientKind, IngredientState } from '@/db/schema';
 
-export const MEAL_AI_MODEL = 'anthropic/claude-haiku-5.5';
+// On the AI Gateway free tier; anthropic/claude-haiku-5.5 needs paid credit.
+export const MEAL_AI_MODEL = 'google/gemini-2.5-flash-lite';
 
 export type SavedRef = { id: string; name: string; state: IngredientState };
 
