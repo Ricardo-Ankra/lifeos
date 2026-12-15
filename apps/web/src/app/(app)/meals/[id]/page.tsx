@@ -10,6 +10,7 @@ import { RecipeLines } from '@/components/meals/recipe-lines';
 import { RecipeForm } from '@/components/meals/recipe-form';
 import { noteText, pagePad, pageTitle, quietButton } from '@/components/ui';
 import { NotFoundError, ValidationError } from '@/server/errors';
+import { countPlanItemsForRecipe } from '@/server/plan';
 import { getProfile } from '@/server/profile';
 import { getRecipe, type RecipeView } from '@/server/recipes';
 
@@ -30,7 +31,10 @@ export default async function MealPage({
     if (err instanceof NotFoundError || err instanceof ValidationError) notFound();
     throw err;
   }
-  const { energyUnit: unit } = await getProfile(db, userId);
+  const [{ energyUnit: unit }, planned] = await Promise.all([
+    getProfile(db, userId),
+    countPlanItemsForRecipe(db, userId, recipe.id),
+  ]);
   const editing = edit === '1';
 
   return (
@@ -72,7 +76,7 @@ export default async function MealPage({
               unit={unit}
             />
             {recipe.notes && <p className={noteText}>{recipe.notes}</p>}
-            <RecipeActions id={recipe.id} />
+            <RecipeActions id={recipe.id} planned={planned} />
           </>
         )}
       </main>

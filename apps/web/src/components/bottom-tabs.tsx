@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { BowlIcon, ChartIcon, HomeIcon } from './icons';
+import { BowlIcon, CalendarIcon, ChartIcon, HomeIcon } from './icons';
 
-export type TabId = 'today' | 'meals' | 'progress';
+export type TabId = 'today' | 'week' | 'meals' | 'progress';
 
 const TABS: { id: TabId; href: string; label: string; Icon: typeof HomeIcon }[] = [
   { id: 'today', href: '/today', label: 'Today', Icon: HomeIcon },
+  { id: 'week', href: '/week', label: 'Week', Icon: CalendarIcon },
   { id: 'meals', href: '/meals', label: 'Meals', Icon: BowlIcon },
   { id: 'progress', href: '/progress', label: 'Progress', Icon: ChartIcon },
 ];
@@ -15,7 +16,7 @@ export function BottomTabs({ active }: { active: TabId }) {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="mx-auto flex max-w-md justify-around px-10">
+      <ul className="mx-auto flex max-w-md justify-around px-4">
         {TABS.map(({ id, href, label, Icon }) => {
           const current = id === active;
           return (

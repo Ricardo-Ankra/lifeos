@@ -8,7 +8,7 @@ import { SLOTS, type PlanStatus } from '@/domain/plan';
 import { ensureOwnerEater, type EaterView } from './eaters';
 import { NotFoundError, ValidationError } from './errors';
 import { recipeNutrition } from './recipes';
-import { checkDay, checkId } from './schemas';
+import { checkDay, checkId, checkWeekStart } from './schemas';
 
 export type { PlanStatus } from '@/domain/plan';
 
@@ -296,6 +296,16 @@ export async function countPlanItemsForRecipe(db: Db, userId: string, recipeId: 
     .select({ n: sql<number>`count(*)::int` })
     .from(planItem)
     .where(and(eq(planItem.userId, userId), eq(planItem.recipeId, recipeId)));
+  return n;
+}
+
+/** How many meals are planned in a week. Any Monday, inside the planning window or not. */
+export async function countPlanItemsInWeek(db: Db, userId: string, weekStart: Day): Promise<number> {
+  const start = checkWeekStart(weekStart);
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(planItem)
+    .where(and(eq(planItem.userId, userId), gte(planItem.day, start), lte(planItem.day, addDays(start, 6))));
   return n;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logDayFor, weekStartOf, weekDays, elapsedFraction, ageOn, addDays, localDay, logDayHasChanged, formatLogDay } from './dates';
+import { logDayFor, weekStartOf, weekDays, elapsedFraction, ageOn, addDays, localDay, logDayHasChanged, formatLogDay, formatWeekRange, formatLongDay, formatShortWeekday } from './dates';
 
 describe('logDayFor', () => {
   it('keeps 23:59 on the same day', () => {
@@ -73,5 +73,20 @@ describe('formatLogDay', () => {
   it('names the weekday, date and month', () => {
     expect(formatLogDay('2026-12-13')).toBe('Sunday 13 Dec');
     expect(formatLogDay('2026-12-14')).toBe('Monday 14 Dec');
+  });
+});
+
+describe('week labels', () => {
+  it('names a week by its first and last day', () => {
+    expect(formatWeekRange('2026-12-14')).toBe('14 to 20 Dec');
+    expect(formatWeekRange('2026-11-30')).toBe('30 Nov to 6 Dec');
+    expect(formatWeekRange('2026-12-28')).toBe('28 Dec to 3 Jan');
+  });
+
+  it('names a day in full and by its short weekday', () => {
+    expect(formatLongDay('2026-12-15')).toBe('Tuesday 15 December');
+    expect(formatLongDay('2027-01-03')).toBe('Sunday 3 January');
+    expect(formatShortWeekday('2026-12-15')).toBe('Tue');
+    expect(formatShortWeekday('2026-12-20')).toBe('Sun');
   });
 });

@@ -99,3 +99,37 @@ export function formatLogDay(day: Day): string {
   );
   return `${parts.weekday} ${parts.day} ${parts.month}`;
 }
+
+const dayMonthFormatter = new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const longDayFormatter = new Intl.DateTimeFormat('en-ZA', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+});
+const shortWeekdayFormatter = new Intl.DateTimeFormat('en-ZA', { weekday: 'short', timeZone: 'UTC' });
+
+/** Named parts of a day; the day number without the leading zero en-ZA sometimes adds. */
+function partsOf(formatter: Intl.DateTimeFormat, day: Day): Record<string, string> {
+  const parts = Object.fromEntries(formatter.formatToParts(new Date(toUtcMs(day))).map((p) => [p.type, p.value]));
+  return { ...parts, day: String(Number(parts.day)) };
+}
+
+/** "14 to 20 Dec", or "28 Dec to 3 Jan" when the week spans two months. */
+export function formatWeekRange(weekStart: Day): string {
+  const first = partsOf(dayMonthFormatter, weekStart);
+  const last = partsOf(dayMonthFormatter, addDays(weekStart, 6));
+  const head = first.month === last.month ? first.day : `${first.day} ${first.month}`;
+  return `${head} to ${last.day} ${last.month}`;
+}
+
+/** "Tuesday 15 December". */
+export function formatLongDay(day: Day): string {
+  const p = partsOf(longDayFormatter, day);
+  return `${p.weekday} ${p.day} ${p.month}`;
+}
+
+/** "Tue". */
+export function formatShortWeekday(day: Day): string {
+  return shortWeekdayFormatter.format(new Date(toUtcMs(day))).replace('.', '');
+}

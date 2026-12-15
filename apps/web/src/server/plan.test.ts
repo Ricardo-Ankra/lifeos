@@ -9,12 +9,14 @@ import {
   checkPlanWeek,
   copyLastWeek,
   countPlanItemsForRecipe,
+  countPlanItemsInWeek,
   loadWeekPlan,
   ownerPlannedForForecast,
   removePlanItem,
   setPlanItemEaters,
 } from './plan';
-import { setup } from './test-helpers';
+import { ValidationError } from './errors';
+import { addOtherUser, setup } from './test-helpers';
 
 afterEach(closeTestDbs);
 
@@ -236,6 +238,19 @@ describe('copying a week', () => {
       .returning({ id: planItem.id });
     await db.insert(planItemEater).values({ planItemId: src.id, eaterId: owner.id });
     expect(await copyLastWeek(db, userId, '2026-12-14', nowFar)).toBe(1);
+  });
+
+  it('counts the meals in a week, also outside the window, so the page knows when to offer a copy', async () => {
+    const { db, userId, owner } = await world();
+    const otherId = await addOtherUser(db);
+    const r = await makeRecipe(db, userId, 'Stew', 500);
+    await addPlanItems(db, userId, { recipeId: r, slot: 'lunch', days: ['2026-12-14', '2026-12-20'], eaterIds: [owner.id] }, NOW);
+    await addPlanItems(db, userId, { recipeId: r, slot: 'lunch', days: ['2026-12-21'], eaterIds: [owner.id] }, NOW);
+    expect(await countPlanItemsInWeek(db, userId, WEEK)).toBe(2);
+    expect(await countPlanItemsInWeek(db, userId, '2026-12-07')).toBe(0);
+    expect(await countPlanItemsInWeek(db, userId, '2025-12-01')).toBe(0);
+    expect(await countPlanItemsInWeek(db, otherId, WEEK)).toBe(0);
+    await expect(countPlanItemsInWeek(db, userId, '2026-12-15')).rejects.toBeInstanceOf(ValidationError);
   });
 });
 
