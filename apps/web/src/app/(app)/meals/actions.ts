@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { initialEntryState, type EntryState } from '@/components/entry-state';
-import { NotFoundError, ValidationError } from '@/server/errors';
+import { logUnexpected, NotFoundError, ValidationError } from '@/server/errors';
 import { searchFoods, type FoodChoice, type LabelInput, type MatchChoice } from '@/server/ingredients';
 import { MealAiUnavailableError } from '@/server/meal-ai';
 import { getMealServices } from '@/server/meal-services';
@@ -22,6 +22,7 @@ import { readValues, required, revalidateScreens } from '../form-fields';
 const RECIPE_FIELDS = ['id', 'name', 'portions', 'text', 'notes'] as const;
 const AI_UNAVAILABLE = "Couldn't work that out right now. Your text is kept, so try again in a moment.";
 const CHANGED = 'That meal changed. Refresh and try again.';
+const TRY_AGAIN = "Couldn't do that right now. Try again in a moment.";
 
 export async function saveRecipeAction(previous: EntryState, form: FormData): Promise<EntryState> {
   const { userId } = await requireOwner();
@@ -41,7 +42,9 @@ export async function saveRecipeAction(previous: EntryState, form: FormData): Pr
       return { errors: { form: AI_UNAVAILABLE }, values, saved: previous.saved };
     }
     if (err instanceof NotFoundError) return { errors: { form: CHANGED }, values, saved: previous.saved };
-    throw err;
+    // Anything else (a dropped connection, say) still keeps the form and its text.
+    logUnexpected('Saving a meal', err);
+    return { errors: { form: AI_UNAVAILABLE }, values, saved: previous.saved };
   }
   revalidateScreens();
   redirect(`/meals/${id}`);
@@ -55,8 +58,8 @@ async function lineChange(change: (userId: string) => Promise<void>): Promise<En
   } catch (err) {
     if (err instanceof ValidationError) return { errors: err.fields, values: null, saved: 0 };
     if (err instanceof NotFoundError) return { errors: { form: CHANGED }, values: null, saved: 0 };
-    console.error(`Line change failed: ${err instanceof Error ? `${err.name}: ${err.message}` : typeof err}`);
-    return { errors: { form: "Couldn't do that right now. Try again in a moment." }, values: null, saved: 0 };
+    logUnexpected('Line change', err);
+    return { errors: { form: TRY_AGAIN }, values: null, saved: 0 };
   }
   revalidateScreens();
   return initialEntryState;

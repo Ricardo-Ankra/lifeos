@@ -5,7 +5,7 @@ import { getDb } from '@/db/client';
 import { initialEntryState, type EntryState } from '@/components/entry-state';
 import type { NutritionSource } from '@/db/schema';
 import type { Per100g } from '@/domain/nutrition';
-import { NotFoundError, ValidationError } from '@/server/errors';
+import { logUnexpected, NotFoundError, ValidationError } from '@/server/errors';
 import { addFoodEntry, deleteFoodEntry, logRecipe, logTyped, updateFoodEntry, type TypedLineInput } from '@/server/food-log';
 import { applyLabel, applyMatch, getIngredients, per100gOf, type LabelInput, type LineTarget, type MatchChoice } from '@/server/ingredients';
 import { MealAiUnavailableError } from '@/server/meal-ai';
@@ -125,11 +125,6 @@ export async function logRecipeAction(previous: EntryState, form: FormData): Pro
   }
   revalidateScreens();
   return succeeded(previous);
-}
-
-/** One log line with the error's name and message only, never the owner's text. */
-function logUnexpected(what: string, err: unknown): void {
-  console.error(`${what} failed: ${err instanceof Error ? `${err.name}: ${err.message}` : typeof err}`);
 }
 
 /** Works typed food out into lines. The typed text always stays in the field, so errors carry no values. */
