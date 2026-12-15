@@ -176,6 +176,8 @@ test('shows portions for the household', async ({ page }) => {
   await household.getByRole('button', { name: 'Edit Sam' }).click();
   await household.getByRole('button', { name: 'Delete' }).click();
   await household.getByRole('button', { name: 'Remove for good' }).click();
+  // The row is in edit mode until the removal is saved, so wait for it to go.
+  await expect(household.getByRole('button', { name: 'Remove for good' })).toHaveCount(0);
   await expect(household.getByText('Sam', { exact: true })).toHaveCount(0);
 });
 
