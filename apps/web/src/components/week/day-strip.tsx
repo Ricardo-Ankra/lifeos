@@ -27,7 +27,7 @@ export function DayStrip({
 }) {
   return (
     <nav aria-label="Days">
-      <ol className="grid grid-cols-7 gap-1">
+      <ol className="grid grid-cols-7 gap-px">
         {days.map(({ day, kcal }) => {
           const current = day === selected;
           const energy = kcal === null ? null : formatEnergy(kcal, unit);

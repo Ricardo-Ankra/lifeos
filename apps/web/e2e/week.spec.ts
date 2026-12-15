@@ -77,6 +77,13 @@ test('plans a meal on two days and copies the week', async ({ page }) => {
 
   // Monday is chosen in a week that does not hold today.
   await expect(dayLinks(page).nth(0)).toHaveAttribute('aria-current', 'date');
+  // Each day in the strip is a full tap target at 360 px.
+  await expect(dayLinks(page)).toHaveCount(7);
+  for (const link of await dayLinks(page).all()) {
+    const box = await link.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+  }
 
   // The forecast strip is headed with the week's dates and projects the week from the plan.
   const strip = page.getByRole('region', { name: 'Week forecast' });
