@@ -76,11 +76,11 @@ Route `/week`, showing the week that contains today's log day. `/week?start=YYYY
 A seven-column grid does not fit 360 px, so the phone layout is a day strip plus one day at a time (builder's call; the owner can override):
 
 ```
-‹  15 to 21 Dec  ›                       [Copy last week]
+‹  14 to 20 Dec  ›                       [Copy last week]
  Mon   Tue   Wed   Thu   Fri   Sat   Sun
  1,820 1,760 ·     ·     ·     ·     ·        (owner's planned kcal; · = nothing planned)
  ───────────────────────────────────────
- Tuesday 16 December       1,760 of 1,850 kcal
+ Tuesday 15 December       1,760 of 1,850 kcal
  P 142 g · C 160 g · F 58 g
 
  Breakfast                                  +
