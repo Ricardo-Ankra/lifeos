@@ -40,4 +40,43 @@ test.describe('signed in', () => {
     await expect(page.getByLabel('Minimum daily intake (kcal)')).toHaveValue('');
     await expect(page.getByLabel('Minimum daily intake (kcal)')).toHaveAttribute('placeholder', /^\d+$/);
   });
+  test('manages the household', async ({ page }) => {
+    await page.goto('/settings');
+    const household = page.getByRole('region', { name: 'Household' });
+    await expect(household.getByText('You', { exact: true })).toBeVisible();
+    await expect(household.getByText('1.0 portion')).toBeVisible();
+
+    await household.getByRole('button', { name: 'Add someone' }).click();
+    await household.getByLabel('Name').fill('Sam');
+    await household.getByLabel('Portion').fill('0.8');
+    await household.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(household.getByText('Sam', { exact: true })).toBeVisible();
+    await expect(household.getByText('0.8 portion')).toBeVisible();
+
+    await household.getByRole('button', { name: 'Add someone' }).click();
+    await household.getByLabel('Name').fill('sam');
+    await household.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(household.getByText('You already have someone with that name.')).toBeVisible();
+    await household.getByRole('button', { name: 'Cancel' }).click();
+
+    await household.getByRole('button', { name: 'Edit Sam' }).click();
+    await household.getByLabel('Portion').fill('0.7');
+    await household.getByRole('button', { name: 'Save' }).click();
+    await expect(household.getByText('0.7 portion')).toBeVisible();
+
+    await household.getByRole('button', { name: 'Edit You' }).click();
+    await household.getByLabel('Portion').fill('1.2');
+    await household.getByRole('button', { name: 'Save' }).click();
+    await expect(household.getByText('1.2 portion')).toBeVisible();
+    await household.getByRole('button', { name: 'Edit You' }).click();
+    await household.getByLabel('Portion').fill('1.0');
+    await household.getByRole('button', { name: 'Save' }).click();
+    await expect(household.getByText('1.0 portion')).toBeVisible();
+
+    await household.getByRole('button', { name: 'Edit Sam' }).click();
+    await household.getByRole('button', { name: 'Delete' }).click();
+    await expect(household.getByText('Remove Sam?')).toBeVisible();
+    await household.getByRole('button', { name: 'Remove for good' }).click();
+    await expect(household.getByText('Sam', { exact: true })).toHaveCount(0);
+  });
 });

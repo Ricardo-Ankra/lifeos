@@ -5,9 +5,11 @@ import { BackIcon } from '@/components/icons';
 import { pagePad, pageTitle } from '@/components/ui';
 import { logDayFor, weekStartOf } from '@/domain/dates';
 import { currentWeight, defaultMacros, minOwnerFloor } from '@/domain/targets';
+import { eaterDeleteImpact, listEaters } from '@/server/eaters';
 import { getProfile } from '@/server/profile';
 import { loadWeekForecast } from '@/server/week';
 import { listWeighIns } from '@/server/weigh-ins';
+import { Household } from './household';
 import { SettingsForm, type SettingsDefaults } from './settings-form';
 
 async function loadDefaults(userId: string, now: Date): Promise<SettingsDefaults> {
@@ -29,6 +31,9 @@ export default async function SettingsPage() {
   const { userId } = await requireOwner();
   const profile = await getProfile(getDb(), userId);
   const defaults = await loadDefaults(userId, new Date());
+  const eaters = await listEaters(getDb(), userId);
+  const impacts: Record<string, { planItems: number; removed: number }> = {};
+  for (const e of eaters) if (!e.isOwner) impacts[e.id] = await eaterDeleteImpact(getDb(), userId, e.id);
   const initial = {
     sex: profile.sex ?? '',
     birthDate: profile.birthDate ?? '',
@@ -54,6 +59,7 @@ export default async function SettingsPage() {
         <h1 className={pageTitle}>Settings</h1>
       </header>
       <SettingsForm initial={initial} defaults={defaults} />
+      <Household eaters={eaters} impacts={impacts} />
     </main>
   );
 }

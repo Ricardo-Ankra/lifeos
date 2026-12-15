@@ -26,6 +26,7 @@ export function revalidateScreens(): void {
   revalidatePath('/today');
   revalidatePath('/progress');
   revalidatePath('/meals', 'layout');
+  revalidatePath('/week');
 }
 
 export function succeeded(previous: EntryState): EntryState {
