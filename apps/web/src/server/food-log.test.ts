@@ -6,7 +6,7 @@ import { typedValue } from '@/components/entry-state';
 import { createIngredient } from './ingredients';
 import { createFakeMealAi } from './meal-ai-fake';
 import type { MealServices } from './meal-services';
-import { deleteRecipe, saveRecipe } from './recipes';
+import { deleteRecipe, getRecipe, saveRecipe } from './recipes';
 import { createFakeUsdaClient } from './usda-fake';
 import {
   addFoodEntry,
@@ -153,13 +153,38 @@ describe('logging from recipes and typed food', () => {
     expect(row?.name).toBe('Chicken rice');
   });
 
-  it('rejects 0.25, 0 and 10.5 portions', async () => {
+  it('logs 0.3 and 1.2 portions', async () => {
     const recipeId = await makeRecipe();
-    for (const portions of [0.25, 0, 10.5]) {
+    for (const portions of [0.3, 1.2]) {
+      const { id, day } = await logRecipe(db, userId, { recipeId, portions }, now);
+      const row = (await listFood(db, userId, day)).find((r) => r.id === id);
+      expect(row?.kcal).toBeCloseTo(338.5 * portions, 5);
+    }
+  });
+
+  it('rejects 0.25, 0, 0.05 and 10.1 portions', async () => {
+    const recipeId = await makeRecipe();
+    for (const portions of [0.25, 0, 0.05, 10.1]) {
       const err = await logRecipe(db, userId, { recipeId, portions }, now).catch((e) => e);
       expect(err).toBeInstanceOf(ValidationError);
-      expect(err.fields.portions).toBe('Choose 0.5 to 10 portions, in halves.');
+      expect(err.fields.portions).toBe('Choose 0.1 to 10 portions.');
     }
+  });
+
+  it('refuses a recipe log above 10,000 kcal', async () => {
+    const big = await saveRecipe(
+      db,
+      userId,
+      null,
+      { name: 'Big', portions: 1, text: '600 g chicken breast, 400 g basmati rice' },
+      services,
+    );
+    const per = (await getRecipe(db, userId, big)).perPortion.kcal;
+    expect(per).toBeGreaterThan(1428.6);
+    const err = await logRecipe(db, userId, { recipeId: big, portions: Math.ceil(10_000 / per) + 1 }, now).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err.fields.portions).toBe('That is more than one entry can hold. Log fewer portions.');
+    expect(await listFood(db, userId, logDayFor(now))).toEqual([]);
   });
 
   it("will not log another owner's recipe", async () => {
@@ -278,6 +303,15 @@ describe('logging from recipes and typed food', () => {
     ).catch((e) => e);
     expect(err).toBeInstanceOf(ValidationError);
     expect(err.fields.form).toBe('Something changed. Work it out again.');
+  });
+
+  it('refuses typed food above 10,000 kcal', async () => {
+    const oil = await food('oil', 900);
+    const line = { name: 'oil', grams: 4000, ingredientId: oil.id };
+    const err = await logTyped(db, userId, { text: 'oil', lines: [line, line, line] }, now).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err.fields.form).toBe('That is more than one entry can hold. Split it into smaller entries.');
+    expect(await listFood(db, userId, logDayFor(now))).toEqual([]);
   });
 
   it('validates typed food input', async () => {

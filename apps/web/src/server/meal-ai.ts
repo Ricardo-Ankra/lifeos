@@ -1,5 +1,6 @@
 import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
+import { describeError } from './errors';
 import type { Per100g } from '@/domain/nutrition';
 import type { IngredientKind, IngredientState } from '@/db/schema';
 
@@ -111,9 +112,7 @@ export function resolvePrompt(items: ResolveItem[]): string {
 }
 
 function fail(call: 'parse' | 'resolve', err: unknown): MealAiUnavailableError {
-  const name = err instanceof Error ? err.name : typeof err;
-  const message = err instanceof Error ? err.message : String(err);
-  console.error(`meal AI ${call} failed: ${name}: ${message}`);
+  console.error(`meal AI ${call} failed: ${describeError(err)}`);
   return new MealAiUnavailableError(undefined, { cause: err });
 }
 

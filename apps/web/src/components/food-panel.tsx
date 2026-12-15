@@ -24,7 +24,7 @@ function SavedMealForm({ recipes, unit, defaultDay }: { recipes: RecipeOption[];
       {(field, shows, values) => (
         <>
           <MealPicker recipes={recipes} unit={unit} initialId={values.recipeId} />
-          {field('portions', 'Portions', { type: 'number', inputMode: 'decimal', step: 0.5, enterKeyHint: 'done' })}
+          {field('portions', 'Portions', { type: 'number', inputMode: 'decimal', step: 0.1, min: 0.1, enterKeyHint: 'done' })}
           <MoreDetail summary="Another day" open={shows(['day'])}>
             {field('day', 'Day', { type: 'date' })}
           </MoreDetail>

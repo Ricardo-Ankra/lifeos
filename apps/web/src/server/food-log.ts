@@ -134,7 +134,14 @@ function resolveDay(given: Day | undefined, now: Date): Day {
 /** What the edit form shows for a worked-out entry: kcal to one decimal, never 337.40000000000003. */
 const oneDecimal = (kcal: number) => Math.round(kcal * 10) / 10;
 
-const PORTIONS_MESSAGE = 'Choose 0.5 to 10 portions, in halves.';
+const PORTIONS_MESSAGE = 'Choose 0.1 to 10 portions.';
+const TOO_BIG_RECIPE_MESSAGE = 'That is more than one entry can hold. Log fewer portions.';
+const TOO_BIG_TYPED_MESSAGE = 'That is more than one entry can hold. Split it into smaller entries.';
+const MAX_MACRO_G = 1000;
+
+/** The food edit form cannot hold a total above these limits, so the loggers refuse it. */
+const tooBigToEdit = (n: { kcal: number; proteinG: number; carbsG: number; fatG: number }) =>
+  n.kcal > MAX_KCAL || n.proteinG > MAX_MACRO_G || n.carbsG > MAX_MACRO_G || n.fatG > MAX_MACRO_G;
 
 export async function logRecipe(
   db: Db,
@@ -144,7 +151,7 @@ export async function logRecipe(
 ): Promise<{ id: string; day: Day }> {
   const { portions } = input;
   const fields: Record<string, string> = {};
-  if (!(Number.isFinite(portions) && portions >= 0.5 && portions <= 10 && Number.isInteger(portions * 2))) {
+  if (!(Number.isFinite(portions) && portions >= 0.1 && portions <= 10 && Math.abs(portions * 10 - Math.round(portions * 10)) < 1e-9)) {
     fields.portions = PORTIONS_MESSAGE;
   }
   if (input.day !== undefined) {
@@ -156,6 +163,7 @@ export async function logRecipe(
   const recipe = await getRecipe(db, userId, input.recipeId);
   const day = input.day ?? logDayFor(now);
   const eaten = times(recipe.perPortion, portions);
+  if (tooBigToEdit(eaten)) throw new ValidationError({ portions: TOO_BIG_RECIPE_MESSAGE });
   const name = (portions === 1 ? recipe.name : `${recipe.name}, ${String(portions)} portions`).slice(0, 200);
   const note = estimateNote([
     ...recipe.estimated.map((n) => ({ name: n, source: 'estimate' as const })),
@@ -210,6 +218,7 @@ export async function logTyped(
   if (resolved.some((r) => !r.row)) throw new ValidationError({ form: STALE_MESSAGE });
   const rows = resolved.flatMap((r) => (r.row ? [{ name: r.line.name, grams: r.line.grams, row: r.row }] : []));
   const total = addUp(rows.map((r) => forGrams(per100gOf(r.row), r.grams)));
+  if (tooBigToEdit(total)) throw new ValidationError({ form: TOO_BIG_TYPED_MESSAGE });
   const items = rows.map((r) => ({ name: r.name, source: r.row.source }));
   const [entry] = await db
     .insert(foodLog)

@@ -69,7 +69,6 @@ describe('gateway meal AI', () => {
     expect((parseErr as Error).cause).toBe(original);
     expect(spy).toHaveBeenCalledTimes(1);
     expect(String(spy.mock.calls[0][0])).toContain('parse');
-    expect(String(spy.mock.calls[0][0])).toContain('network down');
     expect(String(spy.mock.calls[0][0])).not.toContain('rice');
 
     const item = { key: 0, name: 'rice', state: 'raw' as const, kind: 'generic' as const, candidates: [] };
@@ -77,6 +76,22 @@ describe('gateway meal AI', () => {
     expect(resolveErr).toBeInstanceOf(MealAiUnavailableError);
     expect((resolveErr as Error).cause).toBe(original);
     expect(String(spy.mock.calls[1][0])).toContain('resolve');
+    spy.mockRestore();
+  });
+
+  it('a failed call logs no owner text', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw new Error('2 eggs and toast');
+      },
+    });
+    await createGatewayMealAi({ model })
+      .parse('2 eggs and toast', [])
+      .catch(() => undefined);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(String(spy.mock.calls[0][0])).not.toContain('2 eggs');
+    expect(String(spy.mock.calls[0][0])).toBe('meal AI parse failed: Error');
     spy.mockRestore();
   });
 
