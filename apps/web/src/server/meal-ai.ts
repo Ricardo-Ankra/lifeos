@@ -36,8 +36,8 @@ export interface MealAi {
 
 /** The AI could not be reached or gave an answer that could not be used. */
 export class MealAiUnavailableError extends Error {
-  constructor(message = 'The meal AI is unavailable.') {
-    super(message);
+  constructor(message = 'The meal AI is unavailable.', options?: { cause?: unknown }) {
+    super(message, options);
     this.name = 'MealAiUnavailableError';
   }
 }
@@ -109,6 +109,13 @@ export function resolvePrompt(items: ResolveItem[]): string {
   return `Items:\n${JSON.stringify(items)}`;
 }
 
+function fail(call: 'parse' | 'resolve', err: unknown): MealAiUnavailableError {
+  const name = err instanceof Error ? err.name : typeof err;
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`meal AI ${call} failed: ${name}: ${message}`);
+  return new MealAiUnavailableError(undefined, { cause: err });
+}
+
 export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: number } = {}): MealAi {
   const model = opts.model ?? MEAL_AI_MODEL;
   const timeoutMs = opts.timeoutMs ?? 20_000;
@@ -124,11 +131,12 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
           abortSignal: AbortSignal.timeout(timeoutMs),
         });
         return output.lines;
-      } catch {
-        throw new MealAiUnavailableError();
+      } catch (err) {
+        throw fail('parse', err);
       }
     },
     async resolve(items) {
+      if (items.length === 0) return [];
       try {
         const { output } = await generateText({
           model,
@@ -138,8 +146,8 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
           abortSignal: AbortSignal.timeout(timeoutMs),
         });
         return output.resolutions;
-      } catch {
-        throw new MealAiUnavailableError();
+      } catch (err) {
+        throw fail('resolve', err);
       }
     },
   };

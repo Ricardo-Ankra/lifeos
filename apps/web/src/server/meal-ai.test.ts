@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import {
   MEAL_AI_MODEL,
@@ -55,20 +55,47 @@ describe('gateway meal AI', () => {
     expect(parsePrompt('x', saved)).toContain('Basmati rice');
   });
 
-  it('gateway errors become MealAiUnavailableError', async () => {
+  it('gateway errors become MealAiUnavailableError and keep the cause', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const original = new Error('network down');
     const model = new MockLanguageModelV4({
       doGenerate: async () => {
-        throw new Error('network down');
+        throw original;
       },
     });
     const ai = createGatewayMealAi({ model });
-    await expect(ai.parse('rice', [])).rejects.toBeInstanceOf(MealAiUnavailableError);
-    await expect(ai.resolve([])).rejects.toBeInstanceOf(MealAiUnavailableError);
+    const parseErr = await ai.parse('rice', []).catch((e: unknown) => e);
+    expect(parseErr).toBeInstanceOf(MealAiUnavailableError);
+    expect((parseErr as Error).cause).toBe(original);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(String(spy.mock.calls[0][0])).toContain('parse');
+    expect(String(spy.mock.calls[0][0])).toContain('network down');
+    expect(String(spy.mock.calls[0][0])).not.toContain('rice');
+
+    const item = { key: 0, name: 'rice', state: 'raw' as const, kind: 'generic' as const, candidates: [] };
+    const resolveErr = await ai.resolve([item]).catch((e: unknown) => e);
+    expect(resolveErr).toBeInstanceOf(MealAiUnavailableError);
+    expect((resolveErr as Error).cause).toBe(original);
+    expect(String(spy.mock.calls[1][0])).toContain('resolve');
+    spy.mockRestore();
+  });
+
+  it('resolve with no items returns nothing without calling the model', async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw new Error('should not be called');
+      },
+    });
+    expect(await createGatewayMealAi({ model }).resolve([])).toEqual([]);
+    expect(model.doGenerateCalls).toHaveLength(0);
   });
 
   it('a reply that does not match the schema becomes MealAiUnavailableError', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const ai = createGatewayMealAi({ model: modelReturning({ nope: true }) });
     await expect(ai.parse('rice', [])).rejects.toBeInstanceOf(MealAiUnavailableError);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
   });
 
   it('gateway resolve returns resolutions', async () => {
