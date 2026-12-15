@@ -17,7 +17,7 @@
 - Unit and e2e tests never call the real AI or USDA. Vitest uses fakes or `MockLanguageModelV4` from `ai/test`; Playwright sets `LIFEOS_FAKE_AI=1`.
 - Env vars: `AI_GATEWAY_API_KEY` (local only; Vercel deployments authenticate to the Gateway by OIDC), `USDA_API_KEY`, `LIFEOS_FAKE_AI`. Never commit values.
 - USDA data types `Foundation` and `SR Legacy` only. Branded is never requested.
-- Limits: ingredient text 1 to 2,000 characters; at most 40 lines; grams per line above 0 and at most 5,000; per 100 g: kcal above 0 and at most 900, each macro 0 to 100 g, macros together at most 100 g; recipe name 1 to 100 characters; recipe portions a whole number 1 to 50; notes at most 1,000 characters; logged portions 0.5 to 10 in steps of 0.5.
+- Limits: ingredient text 1 to 2,000 characters; at most 40 lines; grams per line above 0 and at most 5,000; per 100 g: kcal 0 to 950, each macro 0 to 100 g, macros together at most 102 g; recipe name 1 to 100 characters; recipe portions a whole number 1 to 50; notes at most 1,000 characters; logged portions 0.5 to 10 in steps of 0.5.
 - Source badges read exactly `USDA`, `estimate`, `label`, and `needs fixing`.
 - The AI-unavailable message is exactly: "Couldn't work that out right now. Your text is kept, so try again in a moment."
 - Log entries copy their numbers at logging time. Nothing in this plan recalculates an existing `food_log` row.

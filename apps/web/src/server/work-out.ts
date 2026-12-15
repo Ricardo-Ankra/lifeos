@@ -59,7 +59,8 @@ function worked(line: ParsedLine, grams: number | null, row: IngredientRow | nul
 async function searchCandidates(services: MealServices, group: Group): Promise<UsdaCandidate[]> {
   if (group.kind !== 'generic' || !services.usda) return [];
   try {
-    return await services.usda.search(group.search?.trim() || group.name);
+    const found = await services.usda.search(group.search?.trim() || group.name);
+    return found.filter((c) => per100gProblem(c.per100g) === null);
   } catch (err) {
     console.error(`USDA search failed: ${err instanceof Error ? err.name : typeof err}`);
     return [];
@@ -101,7 +102,7 @@ export async function workOut(
     groupOf.push(null);
     if (keptEntry) {
       matched[i] = keptEntry.ingredientId ? (byId.get(keptEntry.ingredientId) ?? null) : null;
-    } else if (name) {
+    } else if (normaliseName(name)) {
       const saved = line.savedId && refIds.has(line.savedId) ? byId.get(line.savedId) : undefined;
       matched[i] = saved ?? (await findByName(db, userId, name, line.state));
       if (!matched[i]) {

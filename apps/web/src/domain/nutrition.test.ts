@@ -22,8 +22,14 @@ describe('nutrition maths', () => {
   });
   it('checks per 100 g limits', () => {
     expect(per100gProblem({ kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 })).toBeNull();
-    expect(per100gProblem({ kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 })).not.toBeNull();
-    expect(per100gProblem({ kcal: 901, proteinG: 0, carbsG: 0, fatG: 100 })).not.toBeNull();
+    expect(per100gProblem({ kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 })).toBeNull();
+    expect(per100gProblem({ kcal: 950, proteinG: 0, carbsG: 0, fatG: 100 })).toBeNull();
+    expect(per100gProblem({ kcal: 951, proteinG: 0, carbsG: 0, fatG: 100 })).not.toBeNull();
+    expect(per100gProblem({ kcal: 400, proteinG: 51, carbsG: 51, fatG: 0 })).toBeNull();
+    expect(per100gProblem({ kcal: 400, proteinG: 51, carbsG: 51, fatG: 1 })).not.toBeNull();
+    expect(per100gProblem({ kcal: -1, proteinG: 0, carbsG: 0, fatG: 0 })).not.toBeNull();
+    expect(per100gProblem({ kcal: Number.NaN, proteinG: 0, carbsG: 0, fatG: 0 })).not.toBeNull();
+    expect(per100gProblem({ kcal: 1000, proteinG: 0, carbsG: 0, fatG: 100 })).not.toBeNull();
     expect(per100gProblem({ kcal: 400, proteinG: 60, carbsG: 50, fatG: 0 })).not.toBeNull();
     expect(per100gProblem({ kcal: 100, proteinG: -1, carbsG: 0, fatG: 0 })).not.toBeNull();
     expect(per100gProblem({ kcal: 100, proteinG: 101, carbsG: 0, fatG: 0 })).not.toBeNull();

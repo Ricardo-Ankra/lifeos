@@ -26,7 +26,10 @@ describe('ingredients', () => {
   let db: Db;
   let userId: string;
   beforeEach(async () => ({ db, userId } = await setup()));
-  afterEach(closeTestDbs);
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await closeTestDbs();
+  });
 
   const make = (name: string, state: 'raw' | 'cooked' | 'na' = 'raw', owner = userId) =>
     createIngredient(db, owner, { name, state, kind: 'generic', per100g, source: 'estimate' });
@@ -78,7 +81,6 @@ describe('ingredients', () => {
     expect(await searchFoods(db, userId, 'rice', down)).toHaveLength(1);
     expect(error).toHaveBeenCalled();
     expect(await searchFoods(db, userId, 'rice', { ai: services.ai, usda: null })).toHaveLength(1);
-    error.mockRestore();
   });
 
   it('applyMatch usda overwrites in place', async () => {
@@ -191,7 +193,7 @@ describe('ingredients', () => {
   it('label rejects bad values by field', async () => {
     const target = { ingredientId: null, name: 'X', state: 'na' as const };
     const err = await applyLabel(db, userId, target, {
-      value: 0,
+      value: 951,
       unit: 'kcal',
       proteinG: 101,
       carbsG: -1,
@@ -208,6 +210,54 @@ describe('ingredients', () => {
     }).catch((e) => e);
     expect(Object.keys(totals.fields)).toEqual(['value']);
     expect(await db.select().from(ingredient)).toHaveLength(0);
+  });
+
+  const stubUsda = (foods: { fdcId: number; description: string; per100g: typeof per100g }[]): MealServices => ({
+    ai: services.ai,
+    usda: { search: async () => foods, get: async (id) => foods.find((f) => f.fdcId === id) ?? null },
+  });
+  const lard = { fdcId: 1, description: 'Lard', per100g: { kcal: 960, proteinG: 0, carbsG: 0, fatG: 100 } };
+  const salt = { fdcId: 2, description: 'Salt, table', per100g: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 } };
+
+  it('searchFoods drops USDA foods that fail the limits but keeps 0 kcal ones', async () => {
+    const found = await searchFoods(db, userId, 'salt', stubUsda([lard, salt]));
+    expect(found.map((f) => f.name)).toEqual(['Salt, table']);
+  });
+
+  it('applyMatch rejects a USDA food that fails the limits', async () => {
+    const err = await applyMatch(
+      db,
+      userId,
+      { ingredientId: null, name: 'Lard', state: 'raw' },
+      { kind: 'usda', fdcId: 1 },
+      stubUsda([lard]),
+    ).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err.fields).toEqual({ form: "That food's figures look wrong. Choose another." });
+    expect(await db.select().from(ingredient)).toHaveLength(0);
+  });
+
+  it('applyMatch accepts a 0 kcal USDA food', async () => {
+    const id = await applyMatch(
+      db,
+      userId,
+      { ingredientId: null, name: 'Salt', state: 'na' },
+      { kind: 'usda', fdcId: 2 },
+      stubUsda([salt]),
+    );
+    const [row] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+    expect(row.kcal).toBe(0);
+  });
+
+  it('label energy message speaks in kJ when the owner typed kJ', async () => {
+    const err = await applyLabel(
+      db,
+      userId,
+      { ingredientId: null, name: 'X', state: 'na' },
+      { value: 4000, unit: 'kj', proteinG: 1, carbsG: 1, fatG: 1 },
+    ).catch((e) => e);
+    expect(err.fields.value).toContain('kJ');
+    expect(err.fields.value).not.toContain('kcal');
   });
 
   it('deleteIfUnused keeps a used ingredient and removes an unused one', async () => {

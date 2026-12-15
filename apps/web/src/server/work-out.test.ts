@@ -4,7 +4,7 @@ import { ingredient } from '@/db/schema';
 import { closeTestDbs } from '@/db/test-db';
 import { createIngredient } from './ingredients';
 import { ValidationError } from './errors';
-import { MealAiUnavailableError, type MealAi, type ParsedLine, type Resolution } from './meal-ai';
+import { MealAiUnavailableError, type MealAi, type ParsedLine, type Resolution, type ResolveItem } from './meal-ai';
 import { createFakeMealAi } from './meal-ai-fake';
 import type { MealServices } from './meal-services';
 import { addOtherUser, setup } from './test-helpers';
@@ -38,7 +38,10 @@ describe('workOut', () => {
   let db: Db;
   let userId: string;
   beforeEach(async () => ({ db, userId } = await setup()));
-  afterEach(closeTestDbs);
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await closeTestDbs();
+  });
 
   const rows = () => db.select().from(ingredient);
 
@@ -94,7 +97,6 @@ describe('workOut', () => {
       error.mockClear();
       await db.delete(ingredient);
     }
-    error.mockRestore();
   });
 
   it('with no USDA configured it estimates', async () => {
@@ -192,6 +194,34 @@ describe('workOut', () => {
     expect(l.ingredient?.id).toBe(saved.id);
     expect(l.grams).toBe(75);
     expect(await rows()).toHaveLength(1);
+  });
+
+  it('drops USDA candidates that fail the limits before the AI sees them, and accepts 0 kcal', async () => {
+    const lard = { fdcId: 1, description: 'Lard', per100g: { kcal: 960, proteinG: 0, carbsG: 0, fatG: 100 } };
+    const salt = { fdcId: 2, description: 'Salt, table', per100g: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 } };
+    let seen: number[] = [];
+    const services: MealServices = {
+      ai: {
+        parse: async () => [line({ name: 'salt', search: 'salt' })],
+        resolve: async (items) => {
+          seen = items[0].candidates.map((c) => c.fdcId);
+          return [{ key: items[0].key, fdcId: 1, estimate: null }];
+        },
+      },
+      usda: { search: async () => [lard, salt], get: async () => null },
+    };
+    const [dropped] = await workOut(db, userId, 'salt', services);
+    expect(seen).toEqual([2]);
+    expect(dropped.ingredient).toBeNull();
+    const accept = { ...services, ai: { ...services.ai, resolve: async (i: ResolveItem[]) => [{ key: i[0].key, fdcId: 2, estimate: null }] } };
+    const [ok] = await workOut(db, userId, 'salt', accept);
+    expect(ok.ingredient).toMatchObject({ source: 'usda', per100g: { kcal: 0 } });
+  });
+
+  it('treats a name that normalises to empty as no ingredient', async () => {
+    const [l] = await workOut(db, userId, 'x', stubAi([line({ name: ' ., ' })]));
+    expect(l.ingredient).toBeNull();
+    expect(await rows()).toHaveLength(0);
   });
 
   it('enforces the limits on text', async () => {

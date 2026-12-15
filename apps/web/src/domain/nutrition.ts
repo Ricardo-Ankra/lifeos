@@ -40,17 +40,26 @@ export function normaliseName(name: string): string {
   return name.toLowerCase().trim().replace(/\s+/g, ' ').replace(/[.,;:]+$/, '').trim();
 }
 
+/** Per 100 g limits. Real foods reach 0 kcal (salt, water) and about 902 kcal (lard); rounding can push macros slightly past 100 g. */
+export const MAX_KCAL_PER_100G = 950;
+export const MAX_MACRO_G = 100;
+export const MAX_MACROS_TOTAL_G = 102;
+
 export function per100gProblem(p: Per100g): string | null {
-  if (!(p.kcal > 0)) return 'Calories per 100 g must be above 0.';
-  if (p.kcal > 900) return 'Calories per 100 g cannot be more than 900.';
+  if (!(Number.isFinite(p.kcal) && p.kcal >= 0)) return 'Calories per 100 g cannot be negative.';
+  if (p.kcal > MAX_KCAL_PER_100G) return `Calories per 100 g cannot be more than ${MAX_KCAL_PER_100G}.`;
   const macros: [string, number][] = [
     ['Protein', p.proteinG],
     ['Carbs', p.carbsG],
     ['Fat', p.fatG],
   ];
   for (const [label, g] of macros) {
-    if (!(g >= 0 && g <= 100)) return `${label} per 100 g must be between 0 and 100 g.`;
+    if (!(Number.isFinite(g) && g >= 0 && g <= MAX_MACRO_G)) {
+      return `${label} per 100 g must be between 0 and ${MAX_MACRO_G} g.`;
+    }
   }
-  if (p.proteinG + p.carbsG + p.fatG > 100) return 'Protein, carbs and fat together cannot be more than 100 g per 100 g.';
+  if (p.proteinG + p.carbsG + p.fatG > MAX_MACROS_TOTAL_G) {
+    return `Protein, carbs and fat together cannot be more than ${MAX_MACROS_TOTAL_G} g per 100 g.`;
+  }
   return null;
 }

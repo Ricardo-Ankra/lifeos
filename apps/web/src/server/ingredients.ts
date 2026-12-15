@@ -8,7 +8,13 @@ import {
   type NutritionSource,
 } from '@/db/schema';
 import { kjToKcal, type EnergyUnit } from '@/domain/energy';
-import { normaliseName, per100gProblem, type Per100g } from '@/domain/nutrition';
+import {
+  MAX_KCAL_PER_100G,
+  MAX_MACRO_G,
+  normaliseName,
+  per100gProblem,
+  type Per100g,
+} from '@/domain/nutrition';
 import { NotFoundError, ValidationError } from './errors';
 import type { SavedRef } from './meal-ai';
 import type { MealServices } from './meal-services';
@@ -119,7 +125,7 @@ export async function searchFoods(
   }));
   if (services.usda) {
     try {
-      const found = await services.usda.search(query.trim());
+      const found = (await services.usda.search(query.trim())).filter((c) => per100gProblem(c.per100g) === null);
       for (const c of found.slice(0, USDA_LIMIT)) {
         choices.push({ kind: 'usda', fdcId: c.fdcId, name: c.description, per100g: c.per100g });
       }
@@ -148,6 +154,9 @@ export async function applyMatch(
   }
   const food = services.usda ? await services.usda.get(choice.fdcId) : null;
   if (!food) throw new NotFoundError('Food');
+  if (per100gProblem(food.per100g) !== null) {
+    throw new ValidationError({ form: "That food's figures look wrong. Choose another." });
+  }
   if (target.ingredientId) {
     checkId(target.ingredientId, 'Ingredient');
     const rows = await db
@@ -171,18 +180,27 @@ export async function applyMatch(
 
 export type LabelInput = { value: number; unit: EnergyUnit; proteinG: number; carbsG: number; fatG: number };
 
+const KJ_PER_KCAL = 4.184;
+
 function checkLabel(input: LabelInput): Per100g {
   const kcal = input.unit === 'kj' ? kjToKcal(input.value) : input.value;
   const p: Per100g = { kcal, proteinG: input.proteinG, carbsG: input.carbsG, fatG: input.fatG };
   const fields: Record<string, string> = {};
-  if (!(kcal > 0 && kcal <= 900)) fields.value = 'Enter calories above 0, up to 900 kcal per 100 g.';
-  const macros: [keyof typeof fields & string, string, number][] = [
+  if (!(Number.isFinite(input.value) && input.value >= 0 && kcal <= MAX_KCAL_PER_100G)) {
+    fields.value =
+      input.unit === 'kj'
+        ? `Enter energy from 0 up to ${Math.floor(MAX_KCAL_PER_100G * KJ_PER_KCAL).toLocaleString('en-ZA')} kJ per 100 g.`
+        : `Enter energy from 0 up to ${MAX_KCAL_PER_100G} kcal per 100 g.`;
+  }
+  const macros: [string, string, number][] = [
     ['proteinG', 'Protein', input.proteinG],
     ['carbsG', 'Carbs', input.carbsG],
     ['fatG', 'Fat', input.fatG],
   ];
   for (const [key, label, g] of macros) {
-    if (!(g >= 0 && g <= 100)) fields[key] = `${label} per 100 g must be between 0 and 100 g.`;
+    if (!(Number.isFinite(g) && g >= 0 && g <= MAX_MACRO_G)) {
+      fields[key] = `${label} per 100 g must be between 0 and ${MAX_MACRO_G} g.`;
+    }
   }
   const problem = per100gProblem(p);
   if (Object.keys(fields).length === 0 && problem) fields.value = problem;
