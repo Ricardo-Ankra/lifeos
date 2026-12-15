@@ -164,7 +164,12 @@ export default async function WeekPage({
           </p>
         )}
 
-        <ForecastStrip forecast={forecast} unit={unit} todayIndex={todayIndex} />
+        <ForecastStrip
+          forecast={forecast}
+          unit={unit}
+          todayIndex={todayIndex}
+          title={weekStart === weekStartOf(today) ? undefined : formatWeekRange(weekStart)}
+        />
       </main>
       <DayWatch renderedDay={today} />
       <BottomTabs active="week" />

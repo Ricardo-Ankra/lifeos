@@ -1,11 +1,16 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { weekDays } from '@/domain/dates';
 import { computeWeekForecast, type DayInput, type WeekForecast } from '@/domain/forecast';
+import { ForecastStrip } from './forecast-strip';
 import {
   carryOffer,
   dayFlagNotes,
   forecastStripLines,
   pastWeekText,
+  projectedLine,
+  signedDeficit,
   remainingParts,
   remainingText,
   weekDayCells,
@@ -13,13 +18,18 @@ import {
 } from './forecast-strip-lines';
 
 // Same input as the "matches the spec example strip" test in domain/forecast.test.ts.
-function specWeek(opts: { now: Date; floorKcal?: number; foodKcal?: number[] }): WeekForecast {
+function specWeek(opts: {
+  now: Date;
+  floorKcal?: number;
+  foodKcal?: number[];
+  planned?: Record<number, DayInput['planned']>;
+}): WeekForecast {
   const weekStart = '2026-12-14';
   const eaten = [2075, 2075, 2075, 2075, ...(opts.foodKcal ?? [])];
   const days: DayInput[] = weekDays(weekStart).map((day, i) => ({
     day,
     food: i < eaten.length ? [{ kcal: eaten[i] }] : [],
-    planned: [],
+    planned: opts.planned?.[i] ?? [],
     exercise: [],
   }));
   return computeWeekForecast({
@@ -113,6 +123,57 @@ describe('forecastStripLines', () => {
   it('labels a week that has not started', () => {
     const f = specWeek({ now: new Date('2026-12-10T10:00:00Z') });
     expect(forecastStripLines(f, 'kcal', -1)[0].text).toBe('target -7,700 kcal   Week ahead');
+  });
+});
+
+describe('projectedLine', () => {
+  it('projects the week from what is planned while days are left', () => {
+    const f = specWeek({ now: THURSDAY_END });
+    // Four days at -975, and three days ahead counted at the daily target (-1,100 each).
+    expect(f.projected).toBe(7200);
+    expect(projectedLine(f, 'kcal')).toEqual({ label: 'Projected', text: '-7,200 of -7,700' });
+    expect(projectedLine(f, 'kcal')?.text).toBe(`${signedDeficit(f.projected, 'kcal')} of -7,700`);
+  });
+
+  it('moves when a meal is planned on a day ahead', () => {
+    const f = specWeek({ now: THURSDAY_END, planned: { 4: [{ kcal: 500, slot: 'dinner', skipped: false }] } });
+    expect(f.projected).toBe(8650);
+    expect(projectedLine(f, 'kcal')?.text).toBe('-8,650 of -7,700');
+  });
+
+  it('is in the owner\'s unit', () => {
+    expect(projectedLine(specWeek({ now: THURSDAY_END }), 'kj')?.text).toBe('-30,120 of -32,220');
+  });
+
+  it('is left out once the week is finished or closes tonight', () => {
+    const past = specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
+    expect(projectedLine(past, 'kcal')).toBeNull();
+    const lastEvening = specWeek({ now: new Date('2026-12-20T18:00:00Z'), foodKcal: [2075, 2075] });
+    expect(lastEvening.remainingDays).toBeLessThan(0.5);
+    expect(projectedLine(lastEvening, 'kcal')).toBeNull();
+  });
+});
+
+describe('ForecastStrip', () => {
+  const render = (props: Parameters<typeof ForecastStrip>[0]) => renderToStaticMarkup(createElement(ForecastStrip, props));
+
+  it('shows the projected week while days are left', () => {
+    const html = render({ forecast: specWeek({ now: THURSDAY_END }), unit: 'kcal', todayIndex: 3 });
+    expect(html).toContain('<dt class="font-semibold text-muted">Projected</dt>');
+    expect(html).toMatch(/<dd[^>]*>-7,200 of -7,700<\/dd>/);
+  });
+
+  it('has no projected line for a finished week', () => {
+    const past = specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
+    expect(render({ forecast: past, unit: 'kcal', todayIndex: -1 })).not.toContain('Projected');
+  });
+
+  it('is headed "This week" unless given a title', () => {
+    const forecast = specWeek({ now: THURSDAY_END });
+    expect(render({ forecast, unit: 'kcal', todayIndex: 3 })).toMatch(/<h2[^>]*>This week<\/h2>/);
+    const titled = render({ forecast, unit: 'kcal', todayIndex: -1, title: '21 to 27 Dec' });
+    expect(titled).toMatch(/<h2[^>]*>21 to 27 Dec<\/h2>/);
+    expect(titled).not.toContain('This week');
   });
 });
 

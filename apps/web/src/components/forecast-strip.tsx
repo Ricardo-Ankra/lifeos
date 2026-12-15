@@ -1,7 +1,15 @@
 import Link from 'next/link';
 import type { EnergyUnit } from '@/domain/energy';
 import type { WeekForecast } from '@/domain/forecast';
-import { forecastStripLines, type DayNote, signedDeficit, STRIP_GAP, weekDayCells, weekStatus } from './forecast-strip-lines';
+import {
+  forecastStripLines,
+  projectedLine,
+  type DayNote,
+  signedDeficit,
+  STRIP_GAP,
+  weekDayCells,
+  weekStatus,
+} from './forecast-strip-lines';
 import { noteText, panel, sectionTitle } from './ui';
 
 export {
@@ -11,6 +19,7 @@ export {
   remainingParts,
   remainingText,
   forecastStripLines,
+  projectedLine,
   weekStatus,
   type StripLine,
 } from './forecast-strip-lines';
@@ -48,20 +57,26 @@ export function WeekPill({ forecast, unit, todayIndex }: { forecast: WeekForecas
   );
 }
 
-/** The week as a panel: target, a cell per day, how far it has come and what finishing takes. */
+/**
+ * The week as a panel: target, a cell per day, how far it has come, what finishing takes
+ * and where the plan lands it. `title` names a week other than this one.
+ */
 export function ForecastStrip({
   forecast,
   unit,
   todayIndex,
   showStatus = false,
+  title = 'This week',
 }: {
   forecast: WeekForecast;
   unit: EnergyUnit;
   todayIndex: number;
   showStatus?: boolean;
+  title?: string;
 }) {
   const lines = forecastStripLines(forecast, unit, todayIndex);
   const last = lines[2];
+  const projected = projectedLine(forecast, unit);
   const [lead, ...rest] = last.text.split(STRIP_GAP);
   const cells = weekDayCells(forecast, unit);
   const unitName = unit === 'kj' ? 'kJ' : 'kcal';
@@ -69,7 +84,7 @@ export function ForecastStrip({
   return (
     <section aria-label="Week forecast" className={`${panel} flex flex-col gap-4 p-4`}>
       <div className="flex items-baseline justify-between gap-3 px-1">
-        <h2 className={sectionTitle}>This week</h2>
+        <h2 className={sectionTitle}>{title}</h2>
         <p className="text-sm font-semibold text-muted">
           target {signedDeficit(forecast.targetDeficit, unit)} {unitName}
         </p>
@@ -106,9 +121,15 @@ export function ForecastStrip({
         </dd>
         <dt className="font-semibold text-muted">{last.label}</dt>
         <dd className="font-bold">
-            {lead}
+          {lead}
           {rest.length > 0 && <span className="block text-sm font-semibold text-muted">{rest.join(' ')}</span>}
         </dd>
+        {projected && (
+          <>
+            <dt className="font-semibold text-muted">{projected.label}</dt>
+            <dd className="font-bold">{projected.text}</dd>
+          </>
+        )}
       </dl>
     </section>
   );

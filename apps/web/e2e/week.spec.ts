@@ -77,7 +77,18 @@ test('plans a meal on two days and copies the week', async ({ page }) => {
 
   // Monday is chosen in a week that does not hold today.
   await expect(dayLinks(page).nth(0)).toHaveAttribute('aria-current', 'date');
+
+  // The forecast strip is headed with the week's dates and projects the week from the plan.
+  const strip = page.getByRole('region', { name: 'Week forecast' });
+  const range = (await page.locator('main header p').innerText()).trim();
+  expect(range).toMatch(/^\d{1,2}( [A-Z][a-z]{2})? to \d{1,2} [A-Z][a-z]{2}$/);
+  await expect(strip.getByRole('heading', { level: 2 })).toHaveText(range);
+  const projected = strip.locator('dt:text-is("Projected") + dd');
+  await expect(projected).toHaveText(/^[-+]?[\d,]+ of -[\d,]+$/);
+  const projectedBefore = await projected.innerText();
+
   await plan(page, 'Breakfast', [/^Monday/, /^Tuesday/]);
+  await expect(projected).not.toHaveText(projectedBefore);
 
   const row = planned(page, 'Breakfast');
   await expect(row).toHaveCount(1);

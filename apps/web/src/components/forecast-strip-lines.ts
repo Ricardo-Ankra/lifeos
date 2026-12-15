@@ -76,6 +76,15 @@ export function forecastStripLines(f: WeekForecast, unit: EnergyUnit, todayIndex
 }
 
 /**
+ * Where the week lands if the rest goes as planned: days ahead count their planned meals,
+ * or the daily target where nothing is planned. Left out once under half a day is left.
+ */
+export function projectedLine(f: WeekForecast, unit: EnergyUnit): StripLine | null {
+  if (f.remainingDays < 0.5) return null;
+  return { label: 'Projected', text: `${signedDeficit(f.projected, unit)} of ${signedDeficit(f.targetDeficit, unit)}` };
+}
+
+/**
  * The result line for a finished week on Progress. Days with no food are counted at the
  * target, so a week made only of those has no real final figure to show.
  */
