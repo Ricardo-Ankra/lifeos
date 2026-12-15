@@ -17,7 +17,7 @@ import type { IngredientState } from '@/db/schema';
 import type { EntryState } from './entry-state';
 import { LineList, type DisplayLine, type LineHandlers } from './meals/line-list';
 import { NutritionSummary } from './meals/nutrition-summary';
-import { errorText, fieldLabel, input, noteText, primaryButton, secondaryButton } from './ui';
+import { errorText, fieldLabel, input, primaryButton, secondaryButton } from './ui';
 
 type TypedLine = {
   text: string;
@@ -30,6 +30,18 @@ type TypedLine = {
 const MAX_GRAMS = 5000;
 const problem = (errors: Record<string, string>): EntryState => ({ errors, values: null, saved: 0 });
 const OK: EntryState = { errors: {}, values: null, saved: 0 };
+
+const WORK_OUT_FAILED = "Couldn't work that out right now. Your text is kept, so try again in a moment.";
+const TRY_AGAIN = "Couldn't do that right now. Try again in a moment.";
+
+/** A failed call (network, server) becomes an outcome, so the typed text is never lost to an error page. */
+async function attempt<T>(call: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await call();
+  } catch {
+    return fallback;
+  }
+}
 
 const toTyped = (l: WorkedLine): TypedLine => ({
   text: l.text,
@@ -50,7 +62,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
   const workOutText = (e: FormEvent) => {
     e.preventDefault();
     start(async () => {
-      const result = await workOutTypedAction(text);
+      const result = await attempt(() => workOutTypedAction(text), { error: WORK_OUT_FAILED });
       if ('error' in result) {
         setTextError(result.error);
         return;
@@ -136,7 +148,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
   const log = () => {
     start(async () => {
       const ready = lines.flatMap((l) => (l.grams !== null && l.ingredient ? [{ name: l.name, grams: l.grams, ingredientId: l.ingredient.id }] : []));
-      const result = await logTypedAction({ text, lines: ready });
+      const result = await attempt(() => logTypedAction({ text, lines: ready }), problem({ form: TRY_AGAIN }));
       if (Object.keys(result.errors).length > 0) {
         setFormError(result.errors.form ?? result.errors.text ?? null);
         return;
@@ -149,9 +161,8 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <LineList lines={display} unit={unit} {...handlers} />
-      <NutritionSummary total={total} perPortion={total} portions={1} needsFixing={needsFixing} unit={unit} />
-      {needsFixing.length > 0 && <p className={noteText}>Fix {needsFixing.join(', ')} to log this.</p>}
+      <LineList lines={display} unit={unit} emptyText="Nothing left to log. Change the text and work it out again." {...handlers} />
+      <NutritionSummary total={total} perPortion={total} portions={1} needsFixing={needsFixing} unit={unit} single />
       {formError && (
         <p role="alert" className={errorText}>
           {formError}

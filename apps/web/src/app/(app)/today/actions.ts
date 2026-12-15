@@ -127,6 +127,11 @@ export async function logRecipeAction(previous: EntryState, form: FormData): Pro
   return succeeded(previous);
 }
 
+/** One log line with the error's name and message only, never the owner's text. */
+function logUnexpected(what: string, err: unknown): void {
+  console.error(`${what} failed: ${err instanceof Error ? `${err.name}: ${err.message}` : typeof err}`);
+}
+
 /** Works typed food out into lines. The typed text always stays in the field, so errors carry no values. */
 export async function workOutTypedAction(text: string): Promise<{ lines: WorkedLine[] } | { error: string; field?: 'text' }> {
   const { userId } = await requireOwner();
@@ -135,7 +140,8 @@ export async function workOutTypedAction(text: string): Promise<{ lines: WorkedL
   } catch (err) {
     if (err instanceof MealAiUnavailableError) return { error: AI_UNAVAILABLE };
     if (err instanceof ValidationError) return { error: err.fields.text ?? Object.values(err.fields)[0] ?? TRY_AGAIN, field: 'text' };
-    throw err;
+    logUnexpected('Working out typed food', err);
+    return { error: AI_UNAVAILABLE };
   }
 }
 
@@ -152,7 +158,7 @@ async function typedFix(fix: (userId: string) => Promise<string>): Promise<Typed
     return { ingredient: { id: row.id, name: row.name, source: row.source, per100g: per100gOf(row) } };
   } catch (err) {
     if (err instanceof ValidationError) return { errors: err.fields };
-    console.error(`Typed line fix failed: ${err instanceof Error ? `${err.name}: ${err.message}` : typeof err}`);
+    logUnexpected('Typed line fix', err);
     return { errors: { form: TRY_AGAIN } };
   }
 }
@@ -171,7 +177,8 @@ export async function logTypedAction(input: { text: string; lines: TypedLineInpu
     await logTyped(getDb(), userId, input, new Date());
   } catch (err) {
     if (err instanceof ValidationError) return { errors: err.fields, values: null, saved: 0 };
-    throw err;
+    logUnexpected('Logging typed food', err);
+    return { errors: { form: TRY_AGAIN }, values: null, saved: 0 };
   }
   revalidateScreens();
   return { ...initialEntryState, saved: 1 };

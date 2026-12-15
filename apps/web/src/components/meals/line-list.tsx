@@ -250,9 +250,16 @@ function LineRow({ line, unit, handlers }: { line: DisplayLine; unit: EnergyUnit
   );
 }
 
-export function LineList({ lines, unit, ...handlers }: { lines: DisplayLine[]; unit: EnergyUnit } & LineHandlers) {
+const EMPTY_LINES = 'No ingredients left. Edit the meal to add some.';
+
+export function LineList({
+  lines,
+  unit,
+  emptyText = EMPTY_LINES,
+  ...handlers
+}: { lines: DisplayLine[]; unit: EnergyUnit; emptyText?: string } & LineHandlers) {
   if (lines.length === 0) {
-    return <p className={`${panel} px-5 py-4 ${noteText}`}>No ingredients left. Edit the meal to add some.</p>;
+    return <p className={`${panel} px-5 py-4 ${noteText}`}>{emptyText}</p>;
   }
   return (
     <ul aria-label="Ingredients" className={`${panel} px-5 py-1`}>

@@ -20,27 +20,32 @@ export function NutritionSummary({
   portions,
   needsFixing,
   unit,
+  single = false,
 }: {
   total: Nutrition;
   perPortion: Nutrition;
   portions: number;
   needsFixing: string[];
   unit: EnergyUnit;
+  /** One figure labelled Total, for a one-off meal with no portions. */
+  single?: boolean;
 }) {
   return (
     <section aria-label="Nutrition" className={`${panel} flex flex-col gap-3 px-5 py-4`}>
-      <dl className="grid grid-cols-2 gap-4">
+      <dl className={single ? 'flex flex-col' : 'grid grid-cols-2 gap-4'}>
+        {!single && (
+          <div className="flex flex-col gap-1">
+            <dt className={sectionTitle}>Per portion</dt>
+            <dd className="text-xl font-extrabold">
+              <EnergyText kcal={perPortion.kcal} unit={unit} />
+            </dd>
+            <dd>
+              <Macros n={perPortion} />
+            </dd>
+          </div>
+        )}
         <div className="flex flex-col gap-1">
-          <dt className={sectionTitle}>Per portion</dt>
-          <dd className="text-xl font-extrabold">
-            <EnergyText kcal={perPortion.kcal} unit={unit} />
-          </dd>
-          <dd>
-            <Macros n={perPortion} />
-          </dd>
-        </div>
-        <div className="flex flex-col gap-1">
-          <dt className={sectionTitle}>Whole meal ({portions === 1 ? '1 portion' : `${portions} portions`})</dt>
+          <dt className={sectionTitle}>{single ? 'Total' : `Whole meal (${portions === 1 ? '1 portion' : `${portions} portions`})`}</dt>
           <dd className="text-xl font-extrabold">
             <EnergyText kcal={total.kcal} unit={unit} />
           </dd>
@@ -49,7 +54,12 @@ export function NutritionSummary({
           </dd>
         </div>
       </dl>
-      {needsFixing.length > 0 && <p className={noteText}>Not counted until fixed: {needsFixing.join(', ')}</p>}
+      {needsFixing.length > 0 && (
+        <p className={noteText}>
+          Not counted until fixed: {needsFixing.join(', ')}
+          {single ? '. Log it waits until these are fixed.' : ''}
+        </p>
+      )}
     </section>
   );
 }
