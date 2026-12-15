@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
 import { useActionState } from 'react';
+import { errorText, fieldLabel, input, noteText, panel, primaryButton } from '@/components/ui';
 import { saveSettings } from './actions';
 import { initialSettingsState, type SettingsFormValues } from './settings-state';
 
@@ -10,7 +10,8 @@ export type SettingsDefaults = {
   floorKcal: number | null;
 };
 
-const inputClass = 'rounded border border-neutral-400 bg-background px-3 py-2 text-base min-h-11';
+const fieldset = `${panel} flex flex-col gap-4 p-5`;
+const legend = 'float-left mb-1 w-full text-base font-bold text-ink';
 const PROFILE_FIRST = 'Set your profile first';
 
 export function SettingsForm({
@@ -26,7 +27,7 @@ export function SettingsForm({
 
   function numberField(name: string, label: string, props: Record<string, string | number> = {}) {
     return (
-      <label className="flex flex-col gap-1 text-sm">
+      <label className={fieldLabel}>
         {label}
         <input
           name={name}
@@ -34,11 +35,11 @@ export function SettingsForm({
           inputMode="decimal"
           defaultValue={values[name]}
           aria-invalid={errors[name] ? true : undefined}
-          className={inputClass}
+          className={input}
           {...props}
         />
         {errors[name] && (
-          <span role="alert" className="text-red-700">
+          <span role="alert" className={errorText}>
             {errors[name]}
           </span>
         )}
@@ -50,12 +51,12 @@ export function SettingsForm({
     defaults.macros ? String(defaults.macros[key]) : PROFILE_FIRST;
 
   return (
-    <form action={action} noValidate key={state.values ? JSON.stringify(state.values) : 'initial'} className="flex flex-col gap-6">
-      <fieldset className="flex flex-col gap-3">
-        <legend className="mb-1 text-lg font-semibold">Profile</legend>
-        <label className="flex flex-col gap-1 text-sm">
+    <form action={action} noValidate key={state.values ? JSON.stringify(state.values) : 'initial'} className="flex flex-col gap-4">
+      <fieldset className={fieldset}>
+        <legend className={legend}>Profile</legend>
+        <label className={fieldLabel}>
           Sex
-          <select name="sex" defaultValue={values.sex} className={inputClass}>
+          <select name="sex" defaultValue={values.sex} className={input}>
             <option value="" disabled>
               Choose
             </option>
@@ -63,21 +64,21 @@ export function SettingsForm({
             <option value="female">Female</option>
           </select>
           {errors.sex && (
-            <span role="alert" className="text-red-700">
+            <span role="alert" className={errorText}>
               {errors.sex}
             </span>
           )}
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className={fieldLabel}>
           Date of birth
           <input
             name="birthDate"
             type="date"
             defaultValue={values.birthDate}
-            className={inputClass}
+            className={input}
           />
           {errors.birthDate && (
-            <span role="alert" className="text-red-700">
+            <span role="alert" className={errorText}>
               {errors.birthDate}
             </span>
           )}
@@ -86,70 +87,67 @@ export function SettingsForm({
         {numberField('startWeightKg', 'Starting weight (kg)', { step: 'any' })}
       </fieldset>
 
-      <fieldset className="flex flex-col gap-3">
-        <legend className="mb-1 text-lg font-semibold">Goal</legend>
+      <fieldset className={fieldset}>
+        <legend className={legend}>Goal</legend>
         {numberField('goalKgPerWeek', 'Weekly fat-loss goal (kg)', {
           min: 0.25,
           max: 1.0,
           step: 0.05,
         })}
         {state.saved && state.goalWarning && (
-          <p role="status" className="text-sm text-amber-800">
+          <p role="status" className="rounded-2xl bg-danger-soft px-4 py-3 text-sm font-semibold text-danger">
             That is more than 1% of your body weight a week. It may cost muscle; consider a smaller
             goal.
           </p>
         )}
       </fieldset>
 
-      <fieldset className="flex flex-col gap-3">
-        <legend className="mb-1 text-lg font-semibold">Targets</legend>
+      <fieldset className={fieldset}>
+        <legend className={legend}>Targets</legend>
+        <p className={`${noteText} -mt-2`}>Suggested from your profile. Leave a field blank to keep the suggestion.</p>
         {numberField('proteinG', 'Protein (g)', { placeholder: macroPlaceholder('proteinG') })}
         {numberField('fatG', 'Fat (g)', { placeholder: macroPlaceholder('fatG') })}
         {numberField('carbsG', 'Carbs (g)', { placeholder: macroPlaceholder('carbsG') })}
         {numberField('ownerFloorKcal', 'Minimum daily intake (kcal)', {
           placeholder: defaults.floorKcal === null ? PROFILE_FIRST : String(defaults.floorKcal),
         })}
-        <p className="text-sm text-neutral-600">You can raise this, not lower it.</p>
+        <p className={noteText}>You can raise this, not lower it.</p>
       </fieldset>
 
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-lg font-semibold">Show energy in</legend>
-        {(['kcal', 'kj'] as const).map((unit) => (
-          <label key={unit} className="flex min-h-11 items-center gap-2 text-base">
-            <input
-              type="radio"
-              name="energyUnit"
-              value={unit}
-              defaultChecked={values.energyUnit === unit}
-              className="size-5"
-            />
-            {unit === 'kcal' ? 'kcal' : 'kJ'}
-          </label>
-        ))}
+      <fieldset className={fieldset}>
+        <legend className={legend}>Show energy in</legend>
+        <div className="grid grid-cols-2 gap-1 rounded-full bg-sunken p-1">
+          {(['kcal', 'kj'] as const).map((unit) => (
+            <label
+              key={unit}
+              className="relative flex min-h-11 cursor-pointer items-center justify-center rounded-full text-base font-bold text-muted has-checked:bg-panel has-checked:text-ink has-checked:shadow-[0_1px_3px_rgba(11,27,43,0.12)] has-focus-visible:outline-2 has-focus-visible:outline-ink"
+            >
+              <input
+                type="radio"
+                name="energyUnit"
+                value={unit}
+                defaultChecked={values.energyUnit === unit}
+                className="sr-only"
+              />
+              {unit === 'kcal' ? 'kcal' : 'kJ'}
+            </label>
+          ))}
+        </div>
         {errors.energyUnit && (
-          <span role="alert" className="text-sm text-red-700">
+          <span role="alert" className={errorText}>
             {errors.energyUnit}
           </span>
         )}
       </fieldset>
 
       {state.saved && (
-        <p role="status" className="text-sm text-green-800">
+        <p role="status" className="px-1 text-sm font-semibold text-mint-ink">
           Saved.
         </p>
       )}
-      <div className="flex items-center gap-4">
-        <button
-          type="submit"
-          disabled={pending}
-          className="min-h-11 rounded bg-neutral-900 px-6 py-2 text-base text-white disabled:opacity-60"
-        >
-          Save
-        </button>
-        <Link href="/today" className="flex min-h-11 items-center text-sm underline">
-          Back to Today
-        </Link>
-      </div>
+      <button type="submit" disabled={pending} className={`${primaryButton} w-full`}>
+        {pending ? 'Saving' : 'Save'}
+      </button>
     </form>
   );
 }

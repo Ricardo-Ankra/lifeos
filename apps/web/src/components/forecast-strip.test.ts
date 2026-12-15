@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { weekDays } from '@/domain/dates';
 import { computeWeekForecast, type DayInput, type WeekForecast } from '@/domain/forecast';
-import { carryOffer, dayFlagNotes, forecastStripLines, pastWeekText, remainingText } from './forecast-strip-lines';
+import {
+  carryOffer,
+  dayFlagNotes,
+  forecastStripLines,
+  pastWeekText,
+  remainingParts,
+  remainingText,
+  weekDayCells,
+  weekStatus,
+} from './forecast-strip-lines';
 
 // Same input as the "matches the spec example strip" test in domain/forecast.test.ts.
 function specWeek(opts: { now: Date; floorKcal?: number; foodKcal?: number[] }): WeekForecast {
@@ -190,5 +199,53 @@ describe('pastWeekText', () => {
       soFar: 7700,
     };
     expect(pastWeekText(allNeutral, 'kcal')).toBe('No food logged');
+  });
+});
+
+describe('remainingParts', () => {
+  it('splits the estimate into words, figure and unit', () => {
+    expect(remainingParts(1254, 'kcal')).toEqual({ over: false, prefix: 'about', figure: '1,250', unitName: 'kcal' });
+  });
+
+  it('says over when the rounded figure is below zero', () => {
+    expect(remainingParts(-120, 'kcal')).toEqual({ over: true, prefix: 'over by about', figure: '120', unitName: 'kcal' });
+    expect(remainingParts(-3, 'kcal')).toEqual({ over: false, prefix: 'about', figure: '0', unitName: 'kcal' });
+    expect(remainingParts(-5, 'kj')).toEqual({ over: true, prefix: 'over by about', figure: '20', unitName: 'kJ' });
+  });
+});
+
+describe('weekStatus', () => {
+  it('reads behind, with the day, in the spec example', () => {
+    const f = specWeek({ now: THURSDAY_END });
+    expect(weekStatus(f, 'kcal', todayIndexOf(f))).toEqual({ tone: 'behind', text: '500 behind pace', day: 'Day 4 of 7' });
+  });
+
+  it('reads ahead or on pace without the behind tone', () => {
+    const f = specWeek({ now: THURSDAY_END });
+    expect(weekStatus({ ...f, gap: -300 }, 'kcal', 3)).toEqual({ tone: 'ahead', text: '300 ahead of pace', day: 'Day 4 of 7' });
+    expect(weekStatus({ ...f, gap: 20 }, 'kcal', 3)).toEqual({ tone: 'ahead', text: 'on pace', day: 'Day 4 of 7' });
+  });
+
+  it('says the week lands short when the minimum stops it reaching the target, whatever the pace', () => {
+    const f = specWeek({ now: THURSDAY_END });
+    const blocked = { ...f, gap: -700, floorBinds: true, shortfall: 374 };
+    expect(weekStatus(blocked, 'kcal', 3)).toEqual({ tone: 'behind', text: '370 short this week', day: 'Day 4 of 7' });
+  });
+
+  it('names a finished week', () => {
+    const f = specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
+    expect(weekStatus(f, 'kcal', -1).day).toBe('Week done');
+  });
+});
+
+describe('weekDayCells', () => {
+  it('gives each day a short name, past deficits, today and blanks ahead', () => {
+    const f = specWeek({ now: THURSDAY_END });
+    const cells = weekDayCells(f, 'kcal');
+    expect(cells.map((c) => c.name)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+    expect(cells[0]).toEqual({ day: '2026-12-14', name: 'Mon', status: 'past', value: '-980' });
+    expect(cells[3].status).toBe('today');
+    expect(cells[3].value).toBe('Today');
+    expect(cells[4]).toEqual({ day: '2026-12-18', name: 'Fri', status: 'future', value: '' });
   });
 });

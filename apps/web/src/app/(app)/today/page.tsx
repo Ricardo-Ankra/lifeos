@@ -4,10 +4,14 @@ import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
-import { AddFoodForm, AddWorkoutForm, FoodRow, WorkoutRow } from '@/components/entry-forms';
-import { dayFlagNotes, ForecastStrip, remainingText } from '@/components/forecast-strip';
+import { FoodRow, WorkoutRow } from '@/components/entry-forms';
+import { dayFlagNotes, ForecastStrip, remainingParts, WeekPill } from '@/components/forecast-strip';
+import { SettingsIcon } from '@/components/icons';
 import { ProfileGate } from '@/components/profile-gate';
+import { QuickAdd } from '@/components/quick-add';
+import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { formatLogDay, logDayFor, weekStartOf } from '@/domain/dates';
+import type { EnergyUnit } from '@/domain/energy';
 import { listFood } from '@/server/food-log';
 import { loadWeekForecast } from '@/server/week';
 import { listWorkouts } from '@/server/workouts';
@@ -16,17 +20,61 @@ function Header({ day }: { day: string }) {
   return (
     <header className="flex items-center justify-between">
       <div>
-        <h1 className="text-2xl font-semibold">Today</h1>
-        <p className="text-sm text-neutral-600">{formatLogDay(day)}</p>
+        <h1 className={pageTitle}>Today</h1>
+        <p className="text-sm font-semibold text-muted">{formatLogDay(day)}</p>
       </div>
       <Link
         href="/settings"
         aria-label="Settings"
-        className="flex min-h-11 min-w-11 items-center justify-center rounded"
+        className="grid size-11 place-items-center rounded-full bg-panel text-ink hover:bg-sunken"
       >
-        <span aria-hidden="true" className="text-2xl">&#9881;</span>
+        <SettingsIcon size={22} />
       </Link>
     </header>
+  );
+}
+
+/** The balance: one figure for what today still allows, with eaten and burnt beneath it. */
+function Balance({ remaining, eaten, burnt, unit }: { remaining: number; eaten: number; burnt: number; unit: EnergyUnit }) {
+  const parts = remainingParts(remaining, unit);
+  return (
+    <section aria-label="Balance" className="pt-2">
+      <dl className="flex flex-col gap-3">
+        <div className="flex flex-col-reverse gap-1">
+          <dt className={`text-base font-semibold ${parts.over ? 'text-coral-ink' : 'text-muted'}`}>
+            {parts.over ? 'Over today’s target' : 'Remaining today'}
+          </dt>
+          <dd className="flex flex-wrap items-baseline gap-x-2">
+            {/* Over shows the same "about" figure; the caption beneath says which way it went. */}
+            <span className={`text-2xl font-semibold ${parts.over ? 'text-coral-ink' : 'text-muted'}`}>about</span>
+            {/* Keyed by the figure, so a new figure settles into place after logging. */}
+            <span
+              key={parts.figure}
+              className={`animate-settle text-[clamp(3.5rem,17vw,4.5rem)] leading-none font-extrabold tracking-[-0.04em] ${
+                parts.over ? 'text-coral-ink' : ''
+              }`}
+            >
+              {parts.figure}
+            </span>
+            <span className="text-2xl font-semibold text-muted">{parts.unitName}</span>
+          </dd>
+        </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.9375rem]">
+          <div className="flex items-baseline gap-1.5">
+            <dt className="font-semibold text-muted">Eaten</dt>
+            <dd className="font-bold">
+              <EnergyText kcal={eaten} unit={unit} />
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="font-semibold text-muted">Burnt</dt>
+            <dd className="font-bold">
+              about <EnergyText kcal={burnt} unit={unit} roundTo={10} />
+            </dd>
+          </div>
+        </div>
+      </dl>
+    </section>
   );
 }
 
@@ -40,7 +88,7 @@ export default async function TodayPage() {
   if (week.status !== 'ok') {
     return (
       <>
-        <main className="flex flex-1 flex-col gap-4 p-4">
+        <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
           <Header day={today} />
           <ProfileGate />
         </main>
@@ -58,90 +106,77 @@ export default async function TodayPage() {
   const remaining = forecast.dailyTarget.intake - eaten;
   const notes = dayFlagNotes(forecast);
 
+  // One list in the order things happened, like a statement.
+  const entries = [
+    ...food.map((f) => ({ kind: 'food' as const, at: f.loggedAt.getTime(), f })),
+    ...workouts.map((w) => ({ kind: 'workout' as const, at: w.createdAt.getTime(), w })),
+  ].sort((a, b) => a.at - b.at);
+
   return (
     <>
-      <main className="flex flex-1 flex-col gap-5 p-4">
+      <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
         <Header day={today} />
 
-        <section aria-label="Balance" className="rounded border border-neutral-300 p-3">
-          <dl className="grid grid-cols-3 gap-2 text-center">
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Eaten</dt>
-              <dd className="text-lg font-semibold"><EnergyText kcal={eaten} unit={unit} /></dd>
-            </div>
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Burnt</dt>
-              <dd className="text-lg font-semibold">about <EnergyText kcal={burnt} unit={unit} roundTo={10} /></dd>
-            </div>
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Remaining</dt>
-              <dd className="text-lg font-semibold">
-                {remainingText(remaining, unit)}
-              </dd>
-            </div>
-          </dl>
-        </section>
+        <div className="flex flex-col gap-5">
+          <Balance remaining={remaining} eaten={eaten} burnt={burnt} unit={unit} />
+          <WeekPill forecast={forecast} unit={unit} todayIndex={todayIndex} />
+        </div>
+
+        <QuickAdd unit={unit} defaultDay={today} />
 
         <ForecastStrip forecast={forecast} unit={unit} todayIndex={todayIndex} />
 
         {notes.length > 0 && (
-          <div className="flex flex-col gap-1 text-sm text-neutral-700">
+          <div className="-mt-2 flex flex-col gap-1 px-1">
             {notes.map((note) => (
-              <p key={note}>{note}</p>
+              <p key={note} className={noteText}>
+                {note}
+              </p>
             ))}
           </div>
         )}
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Add food</h2>
-          <AddFoodForm unit={unit} defaultDay={today} />
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Add workout</h2>
-          <AddWorkoutForm defaultDay={today} />
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Food today</h2>
-          {food.length === 0 ? (
-            <p className="text-sm text-neutral-600">Nothing logged yet.</p>
+        <section aria-labelledby="entries-title" className={`${panel} px-5 pt-4 pb-2`}>
+          <h2 id="entries-title" className={`${sectionTitle} pb-1`}>
+            Today’s entries
+          </h2>
+          {entries.length === 0 ? (
+            <p className={`${noteText} pt-1 pb-3`}>Nothing logged yet. Add food or a workout and it shows here.</p>
           ) : (
-            <ul className="flex flex-col gap-2">
-              {food.map((f) => (
-                <FoodRow
-                  key={f.id}
-                  unit={unit}
-                  entry={{
-                    id: f.id,
-                    name: f.name,
-                    kcal: f.kcal,
-                    enteredUnit: f.enteredUnit,
-                    enteredValue: f.enteredValue,
-                    proteinG: f.proteinG,
-                    carbsG: f.carbsG,
-                    fatG: f.fatG,
-                    day: f.day,
-                  }}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Workouts today</h2>
-          {workouts.length === 0 ? (
-            <p className="text-sm text-neutral-600">No workouts logged yet.</p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {workouts.map((w) => (
-                <WorkoutRow
-                  key={w.id}
-                  unit={unit}
-                  entry={{ id: w.id, name: w.name, kcal: w.kcal, minutes: w.minutes, day: w.day }}
-                />
-              ))}
+            <ul>
+              {entries.map((e) =>
+                e.kind === 'food' ? (
+                  <FoodRow
+                    key={e.f.id}
+                    unit={unit}
+                    entry={{
+                      id: e.f.id,
+                      name: e.f.name,
+                      kcal: e.f.kcal,
+                      enteredUnit: e.f.enteredUnit,
+                      enteredValue: e.f.enteredValue,
+                      proteinG: e.f.proteinG,
+                      carbsG: e.f.carbsG,
+                      fatG: e.f.fatG,
+                      day: e.f.day,
+                      loggedAt: e.f.loggedAt.toISOString(),
+                    }}
+                  />
+                ) : (
+                  <WorkoutRow
+                    key={e.w.id}
+                    unit={unit}
+                    entry={{
+                      id: e.w.id,
+                      name: e.w.name,
+                      kcal: e.w.kcal,
+                      minutes: e.w.minutes,
+                      day: e.w.day,
+                      loggedAt: e.w.createdAt.toISOString(),
+                    }}
+                  />
+                ),
+              )}
             </ul>
           )}
         </section>

@@ -1,26 +1,122 @@
 @import "tailwindcss";
 
+/* LifeOS: a balance screen for the week. Light only: used in daylight and a lit kitchen. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --ground: #f5f7f8;
+  --panel: #ffffff;
+  --sunken: #eaf0f3;
+  --line: #e3e9ee;
+  --ink: #0b1b2b;
+  --muted: #5b6b7a;
+  --mint: #36d6a0;
+  --mint-press: #2bc08e;
+  --mint-soft: #dcf7ec;
+  --mint-ink: #0c7453;
+  --coral: #ff7a59;
+  --coral-soft: #fff0eb;
+  --coral-ink: #b03c1d;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --ink-hover: #1c2e40;
+  --on-ink-muted: #a9b8c6;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-mint: var(--mint);
+  --color-mint-press: var(--mint-press);
+  --color-mint-soft: var(--mint-soft);
+  --color-mint-ink: var(--mint-ink);
+  --color-coral: var(--coral);
+  --color-coral-soft: var(--coral-soft);
+  --color-coral-ink: var(--coral-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-ink-hover: var(--ink-hover);
+  --color-on-ink-muted: var(--on-ink-muted);
+  --font-sans: var(--font-manrope), system-ui, sans-serif;
+  --radius-panel: 1.5rem;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-settle: settle 520ms var(--ease-out-expo);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  @keyframes settle {
+    from {
+      opacity: 0.35;
+      transform: translateY(0.12em);
+      filter: blur(2px);
+    }
   }
 }
 
+@layer base {
+html {
+  background: var(--ground);
+  color-scheme: light;
+  -webkit-tap-highlight-color: transparent;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--ink);
+  accent-color: var(--ink);
+}
+
+::selection {
+  background: var(--mint-soft);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+input::placeholder {
+  color: var(--muted);
+}
+
+/* Number fields without the desktop spinners: the keypad does the work on a phone. */
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+}
+
+/* The form that opens in place under Add food and Add workout. */
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 420ms var(--ease-out-expo),
+    opacity 240ms var(--ease-out-expo);
+}
+.reveal[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.reveal > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    transition: none;
+  }
+  .animate-settle {
+    animation: none;
+  }
 }

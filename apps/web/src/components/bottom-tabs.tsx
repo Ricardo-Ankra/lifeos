@@ -1,32 +1,41 @@
 import Link from 'next/link';
+import { ChartIcon, HomeIcon } from './icons';
 
 export type TabId = 'today' | 'progress';
 
-const TABS: { id: TabId; href: string; label: string }[] = [
-  { id: 'today', href: '/today', label: 'Today' },
-  { id: 'progress', href: '/progress', label: 'Progress' },
+const TABS: { id: TabId; href: string; label: string; Icon: typeof HomeIcon }[] = [
+  { id: 'today', href: '/today', label: 'Today', Icon: HomeIcon },
+  { id: 'progress', href: '/progress', label: 'Progress', Icon: ChartIcon },
 ];
 
 export function BottomTabs({ active }: { active: TabId }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-neutral-300 bg-background pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]"
     >
-      <ul className="mx-auto flex max-w-md">
-        {TABS.map((tab) => (
-          <li key={tab.id} className="flex-1">
-            <Link
-              href={tab.href}
-              aria-current={tab.id === active ? 'page' : undefined}
-              className={`flex min-h-12 items-center justify-center text-sm ${
-                tab.id === active ? 'font-semibold underline underline-offset-4' : 'text-neutral-600'
-              }`}
-            >
-              {tab.label}
-            </Link>
-          </li>
-        ))}
+      <ul className="mx-auto flex max-w-md justify-around px-10">
+        {TABS.map(({ id, href, label, Icon }) => {
+          const current = id === active;
+          return (
+            <li key={id} className="flex-1">
+              <Link
+                href={href}
+                aria-current={current ? 'page' : undefined}
+                className={`relative flex min-h-16 flex-col items-center justify-center gap-1 text-xs ${
+                  current ? 'font-bold text-ink' : 'font-semibold text-muted hover:text-ink'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`absolute top-0 h-[3px] w-6 rounded-b-full ${current ? 'bg-ink' : 'bg-transparent'}`}
+                />
+                <Icon size={24} />
+                {label}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );

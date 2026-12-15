@@ -3,7 +3,8 @@ import { splitShortfall, type WeekForecast } from '@/domain/forecast';
 
 export type StripLine = { label: string; text: string };
 
-const GAP = '   ';
+export const STRIP_GAP = '   ';
+const GAP = STRIP_GAP;
 
 /** A rounded-to-10 figure with no unit, always positive. */
 function figure(kcal: number, unit: EnergyUnit): string {
@@ -124,10 +125,48 @@ export function carryOffer(
   return label === '0' ? null : { label, carriedKcal };
 }
 
-/** Remaining intake as an estimate. The sign is decided on the rounded figure in the owner's unit. */
-export function remainingText(remainingKcal: number, unit: EnergyUnit): string {
+export type RemainingParts = { over: boolean; prefix: string; figure: string; unitName: string };
+
+/** Remaining intake split for display. The sign is decided on the rounded figure in the owner's unit. */
+export function remainingParts(remainingKcal: number, unit: EnergyUnit): RemainingParts {
   const inUnit = unit === 'kj' ? kcalToKj(remainingKcal) : remainingKcal;
-  const rounded = Math.round(inUnit / 10) * 10;
-  if (rounded < 0) return `over by about ${formatEnergy(-remainingKcal, unit, 10)}`;
-  return `about ${formatEnergy(Math.max(0, remainingKcal), unit, 10)}`;
+  const over = Math.round(inUnit / 10) * 10 < 0;
+  const unitName = unit === 'kj' ? 'kJ' : 'kcal';
+  const figure = formatEnergy(over ? -remainingKcal : Math.max(0, remainingKcal), unit, 10).replace(/ (kcal|kJ)$/, '');
+  return { over, prefix: over ? 'over by about' : 'about', figure, unitName };
+}
+
+/** Remaining intake as an estimate, such as "about 640 kcal" or "over by about 120 kcal". */
+export function remainingText(remainingKcal: number, unit: EnergyUnit): string {
+  const p = remainingParts(remainingKcal, unit);
+  return `${p.prefix} ${p.figure} ${p.unitName}`;
+}
+
+export type WeekStatus = { tone: 'ahead' | 'behind'; text: string; day: string };
+
+/** The week in a few words for the status pill: how far off pace, and which day it is. */
+export function weekStatus(f: WeekForecast, unit: EnergyUnit, todayIndex: number): WeekStatus {
+  const isPast = todayIndex < 0 && f.perDayNeeded === null;
+  const day = todayIndex >= 0 ? `Day ${todayIndex + 1} of 7` : isPast ? 'Week done' : 'Week ahead';
+  // Where the week lands outranks pace: a week the minimum cannot let reach the target is short.
+  if (!isPast && f.floorBinds && f.shortfall > 0 && figure(f.shortfall, unit) !== '0') {
+    return { tone: 'behind', text: `${figure(f.shortfall, unit)} short this week`, day };
+  }
+  const gap = gapText(f.gap, unit);
+  if (gap.endsWith('behind')) return { tone: 'behind', text: `${gap} pace`, day };
+  return { tone: 'ahead', text: gap.endsWith('ahead') ? `${gap} of pace` : gap, day };
+}
+
+export type DayCell = { day: string; name: string; status: 'past' | 'today' | 'future'; value: string };
+
+const shortDayName = new Intl.DateTimeFormat('en-ZA', { weekday: 'short', timeZone: 'UTC' });
+
+/** One cell per day for the week strip: the deficit for days gone, "Today", and blanks ahead. */
+export function weekDayCells(f: WeekForecast, unit: EnergyUnit): DayCell[] {
+  return f.days.map((d) => ({
+    day: d.day,
+    name: shortDayName.format(new Date(`${d.day}T00:00:00Z`)).replace('.', ''),
+    status: d.status,
+    value: d.status === 'past' ? signedDeficit(d.deficit, unit) : d.status === 'today' ? 'Today' : '',
+  }));
 }

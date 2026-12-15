@@ -4,7 +4,9 @@ import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
 import { CarryButton, WeighInForm } from '@/components/entry-forms';
 import { carryOffer, dayFlagNotes, ForecastStrip, pastWeekText } from '@/components/forecast-strip';
+import { TrashIcon } from '@/components/icons';
 import { ProfileGate } from '@/components/profile-gate';
+import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { addDays, logDayFor, weekStartOf } from '@/domain/dates';
 import { sevenDayAverage } from '@/domain/targets';
 import { loadWeekForecast } from '@/server/week';
@@ -26,11 +28,11 @@ export default async function ProgressPage() {
   const weekStart = weekStartOf(today);
   const week = await loadWeekForecast(db, userId, weekStart, now);
 
-  const heading = <h1 className="text-2xl font-semibold">Progress</h1>;
+  const heading = <h1 className={pageTitle}>Progress</h1>;
   if (week.status !== 'ok') {
     return (
       <>
-        <main className="flex flex-1 flex-col gap-4 p-4">
+        <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
           {heading}
           <ProfileGate />
         </main>
@@ -53,48 +55,62 @@ export default async function ProgressPage() {
     return average === null ? [] : [{ day, average }];
   });
   const listed = weighIns.filter((w) => w.day >= firstDay).reverse();
+  const latest = trend.at(-1);
 
   const pastStarts = Array.from({ length: PAST_WEEKS }, (_, i) => addDays(weekStart, -7 * (i + 1)));
   const pastWeeks = await Promise.all(pastStarts.map((start) => loadWeekForecast(db, userId, start, now)));
 
   return (
     <>
-      <main className="flex flex-1 flex-col gap-5 p-4">
-        {heading}
+      <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
+        <header className="flex min-h-11 items-center">{heading}</header>
 
-        <ForecastStrip forecast={forecast} unit={unit} todayIndex={todayIndex} />
+        <ForecastStrip forecast={forecast} unit={unit} todayIndex={todayIndex} showStatus />
 
-        {notes.length > 0 && (
-          <div className="flex flex-col gap-1 text-sm text-neutral-700">
+        {(notes.length > 0 || carryNote || offer) && (
+          <div className="-mt-2 flex flex-col gap-3 px-1">
             {notes.map((note) => (
-              <p key={note}>{note}</p>
+              <p key={note} className={noteText}>
+                {note}
+              </p>
             ))}
+            {carryNote && <p className={noteText}>{carryNote}</p>}
+            {offer && <CarryButton amount={offer.label} weekStart={weekStart} />}
           </div>
         )}
-        {carryNote && <p className="text-sm text-neutral-700">{carryNote}</p>}
-        {offer && <CarryButton amount={offer.label} weekStart={weekStart} />}
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Weigh in</h2>
+        <section aria-labelledby="weight-title" className={`${panel} flex flex-col gap-5 p-5`}>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 id="weight-title" className={sectionTitle}>
+              Weight
+            </h2>
+            {latest && (
+              <p className="text-sm font-semibold text-muted">
+                7-day average <span className="font-bold text-ink">{latest.average.toFixed(1)} kg</span>
+              </p>
+            )}
+          </div>
+          <WeightTrend points={trend} />
           <WeighInForm defaultDay={today} />
         </section>
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Weight trend</h2>
-          <WeightTrend points={trend} />
+        <section aria-labelledby="weigh-ins-title" className={`${panel} px-5 pt-4 pb-2`}>
+          <h2 id="weigh-ins-title" className={`${sectionTitle} pb-1`}>
+            Weigh-ins
+          </h2>
           {listed.length === 0 ? (
-            <p className="text-sm text-neutral-600">No weigh-ins in the last 30 days.</p>
+            <p className={`${noteText} pt-1 pb-3`}>No weigh-ins in the last 30 days.</p>
           ) : (
-            <ul aria-label="Weigh-ins" className="flex flex-col gap-2">
+            <ul aria-label="Weigh-ins">
               {listed.map((w) => {
                 const average = sevenDayAverage(weighIns, w.day);
                 return (
-                  <li key={w.id} className="flex items-center justify-between gap-2 rounded border border-neutral-300 p-3">
-                    <div>
-                      <p className="font-medium">
+                  <li key={w.id} className="flex min-h-16 items-center gap-3 border-t border-line first:border-t-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[0.9375rem] font-bold">
                         {shortDay(w.day)}: {w.weightKg} kg
                       </p>
-                      <p className="text-sm text-neutral-600">
+                      <p className="text-xs font-semibold text-muted">
                         7-day average {average === null ? 'none' : `${average.toFixed(1)} kg`}
                       </p>
                     </div>
@@ -103,9 +119,9 @@ export default async function ProgressPage() {
                       <button
                         type="submit"
                         aria-label={`Delete weigh-in of ${shortDay(w.day)}`}
-                        className="min-h-11 min-w-11 rounded border border-neutral-400 px-3 text-sm"
+                        className="-mr-2 grid size-11 place-items-center rounded-full text-muted hover:bg-danger-soft hover:text-danger"
                       >
-                        Delete
+                        <TrashIcon size={18} />
                       </button>
                     </form>
                   </li>
@@ -115,16 +131,21 @@ export default async function ProgressPage() {
           )}
         </section>
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Past weeks</h2>
-          <ul className="flex flex-col gap-2">
+        <section aria-labelledby="past-title" className={`${panel} px-5 pt-4 pb-2`}>
+          <h2 id="past-title" className={`${sectionTitle} pb-1`}>
+            Past weeks
+          </h2>
+          <ul>
             {pastWeeks.map((result, i) => (
-              <li key={pastStarts[i]} className="rounded border border-neutral-300 p-3 text-sm">
-                <p className="font-medium">Week of {shortDay(pastStarts[i])}</p>
+              <li
+                key={pastStarts[i]}
+                className="flex min-h-14 items-center justify-between gap-4 border-t border-line py-3 first:border-t-0"
+              >
+                <p className="shrink-0 text-[0.9375rem] font-bold">Week of {shortDay(pastStarts[i])}</p>
                 {result.status === 'ok' ? (
-                  <p>{pastWeekText(result.forecast, unit)}</p>
+                  <p className="text-right text-sm font-semibold text-muted">{pastWeekText(result.forecast, unit)}</p>
                 ) : (
-                  <p className="text-neutral-600">No figures for this week.</p>
+                  <p className="text-right text-sm font-semibold text-muted">No figures for this week.</p>
                 )}
               </li>
             ))}

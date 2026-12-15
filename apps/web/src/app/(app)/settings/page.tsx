@@ -1,5 +1,8 @@
+import Link from 'next/link';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
+import { BackIcon } from '@/components/icons';
+import { pagePad, pageTitle } from '@/components/ui';
 import { logDayFor, weekStartOf } from '@/domain/dates';
 import { currentWeight, defaultMacros, minOwnerFloor } from '@/domain/targets';
 import { getProfile } from '@/server/profile';
@@ -39,8 +42,17 @@ export default async function SettingsPage() {
     energyUnit: profile.energyUnit,
   };
   return (
-    <main className="flex flex-1 flex-col gap-6 p-4">
-      <h1 className="text-2xl font-semibold">Settings</h1>
+    <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
+      <header className="flex items-center gap-2">
+        <Link
+          href="/today"
+          aria-label="Back to Today"
+          className="-ml-2 grid size-11 place-items-center rounded-full text-ink hover:bg-sunken"
+        >
+          <BackIcon size={22} />
+        </Link>
+        <h1 className={pageTitle}>Settings</h1>
+      </header>
       <SettingsForm initial={initial} defaults={defaults} />
     </main>
   );

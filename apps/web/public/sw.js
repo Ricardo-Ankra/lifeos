@@ -1,5 +1,5 @@
-// LifeOS service worker. Bump CACHE whenever the caching rules below change.
-const CACHE = 'lifeos-v1';
+// LifeOS service worker. Bump CACHE whenever the caching rules below change, or the offline page does.
+const CACHE = 'lifeos-v2';
 const OFFLINE_URL = '/offline';
 const READABLE_PAGES = ['/today', '/progress'];
 
