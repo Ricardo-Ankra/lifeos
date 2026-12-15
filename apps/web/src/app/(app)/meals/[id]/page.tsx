@@ -4,9 +4,9 @@ import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { BackIcon } from '@/components/icons';
-import { LineList } from '@/components/meals/line-list';
 import { NutritionSummary } from '@/components/meals/nutrition-summary';
 import { RecipeActions } from '@/components/meals/recipe-actions';
+import { RecipeLines } from '@/components/meals/recipe-lines';
 import { RecipeForm } from '@/components/meals/recipe-form';
 import { noteText, pagePad, pageTitle, quietButton } from '@/components/ui';
 import { NotFoundError, ValidationError } from '@/server/errors';
@@ -63,7 +63,7 @@ export default async function MealPage({
           </>
         ) : (
           <>
-            <LineList lines={recipe.lines} unit={unit} />
+            <RecipeLines lines={recipe.lines} unit={unit} />
             <NutritionSummary
               total={recipe.total}
               perPortion={recipe.perPortion}

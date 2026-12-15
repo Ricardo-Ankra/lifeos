@@ -55,7 +55,8 @@ async function lineChange(change: (userId: string) => Promise<void>): Promise<En
   } catch (err) {
     if (err instanceof ValidationError) return { errors: err.fields, values: null, saved: 0 };
     if (err instanceof NotFoundError) return { errors: { form: CHANGED }, values: null, saved: 0 };
-    throw err;
+    console.error(`Line change failed: ${err instanceof Error ? `${err.name}: ${err.message}` : typeof err}`);
+    return { errors: { form: "Couldn't do that right now. Try again in a moment." }, values: null, saved: 0 };
   }
   revalidateScreens();
   return initialEntryState;

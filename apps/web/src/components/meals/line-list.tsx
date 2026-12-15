@@ -1,19 +1,11 @@
 'use client';
 
 import { useState, useTransition, type FormEvent, type ReactNode } from 'react';
-import {
-  labelLineAction,
-  matchLineAction,
-  removeLineAction,
-  searchFoodsAction,
-  setLineGramsAction,
-} from '@/app/(app)/meals/actions';
 import type { NutritionSource } from '@/db/schema';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import type { FoodChoice, LabelInput, MatchChoice } from '@/server/ingredients';
-import type { LineView } from '@/server/recipes';
 import type { EntryState } from '../entry-state';
-import { MoreDetail } from '../entry-forms';
+import { MoreDetail } from '../more-detail';
 import { EnergyText } from '../energy-text';
 import { TrashIcon } from '../icons';
 import { dangerButton, errorText, fieldLabel, input, noteText, panel, primaryButton, secondaryButton } from '../ui';
@@ -22,6 +14,24 @@ const SOURCE_BADGE: Record<NutritionSource, string> = { usda: 'USDA', estimate: 
 
 type Outcome = EntryState | void;
 
+/** What a row shows, whatever screen it comes from. A null grams or source shows `needs fixing`. */
+export type DisplayLine = {
+  key: string;
+  text: string;
+  name: string;
+  grams: number | null;
+  kcal: number | null;
+  source: NutritionSource | null;
+};
+
+export type LineHandlers = {
+  onGrams(key: string, grams: number): Promise<Outcome>;
+  onMatch(key: string, choice: MatchChoice): Promise<Outcome>;
+  onLabel(key: string, input: LabelInput): Promise<Outcome>;
+  onRemove(key: string): Promise<Outcome>;
+  search(query: string): Promise<FoodChoice[]>;
+};
+
 export type LineFixProps = {
   line: { name: string; grams: number | null; source: NutritionSource | null };
   unit: EnergyUnit;
@@ -29,6 +39,7 @@ export type LineFixProps = {
   onMatch(choice: MatchChoice): Promise<Outcome>;
   onLabel(input: LabelInput): Promise<Outcome>;
   onRemove(): Promise<Outcome>;
+  search(query: string): Promise<FoodChoice[]>;
 };
 
 function Badge({ source }: { source: NutritionSource | null }) {
@@ -47,7 +58,7 @@ function Badge({ source }: { source: NutritionSource | null }) {
 const num = (raw: string) => (raw.trim() === '' ? Number.NaN : Number(raw));
 
 /** Fixes one line: its amount, which food it is, label values, or removing it. */
-export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove }: LineFixProps) {
+export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, search: searchFoods }: LineFixProps) {
   const [pending, start] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [found, setFound] = useState<FoodChoice[] | null>(null);
@@ -75,7 +86,7 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove }
 
   const search = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    start(async () => setFound(await searchFoodsAction(query)));
+    start(async () => setFound(await searchFoods(query)));
   };
 
   return (
@@ -198,9 +209,9 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove }
   );
 }
 
-function LineRow({ line, unit }: { line: LineView; unit: EnergyUnit }) {
+function LineRow({ line, unit, handlers }: { line: DisplayLine; unit: EnergyUnit; handlers: LineHandlers }) {
   const [open, setOpen] = useState(false);
-  const source = line.nutrition ? (line.ingredient?.source ?? null) : null;
+  const source = line.grams === null ? null : line.source;
   // Any change that works closes the panel; a problem keeps it open with the message.
   const closing = async (change: Promise<Outcome>): Promise<Outcome> => {
     const result = await change;
@@ -221,31 +232,32 @@ function LineRow({ line, unit }: { line: LineView; unit: EnergyUnit }) {
           <Badge source={source} />
         </span>
         <span className="shrink-0 text-right text-[0.9375rem] font-bold">
-          {line.nutrition ? <EnergyText kcal={line.nutrition.kcal} unit={unit} /> : <span className="text-muted">not counted</span>}
+          {line.kcal !== null && <EnergyText kcal={line.kcal} unit={unit} />}
         </span>
       </button>
       {open && (
         <LineFixPanel
           line={{ name: line.name, grams: line.grams, source }}
           unit={unit}
-          onGrams={(g) => closing(setLineGramsAction(line.id, g))}
-          onMatch={(choice) => closing(matchLineAction(line.id, choice))}
-          onLabel={(labelInput) => closing(labelLineAction(line.id, labelInput))}
-          onRemove={() => closing(removeLineAction(line.id))}
+          onGrams={(g) => closing(handlers.onGrams(line.key, g))}
+          onMatch={(choice) => closing(handlers.onMatch(line.key, choice))}
+          onLabel={(labelInput) => closing(handlers.onLabel(line.key, labelInput))}
+          onRemove={() => closing(handlers.onRemove(line.key))}
+          search={handlers.search}
         />
       )}
     </li>
   );
 }
 
-export function LineList({ lines, unit }: { lines: LineView[]; unit: EnergyUnit }) {
+export function LineList({ lines, unit, ...handlers }: { lines: DisplayLine[]; unit: EnergyUnit } & LineHandlers) {
   if (lines.length === 0) {
     return <p className={`${panel} px-5 py-4 ${noteText}`}>No ingredients left. Edit the meal to add some.</p>;
   }
   return (
     <ul aria-label="Ingredients" className={`${panel} px-5 py-1`}>
       {lines.map((line) => (
-        <LineRow key={line.id} line={line} unit={unit} />
+        <LineRow key={line.key} line={line} unit={unit} handlers={handlers} />
       ))}
     </ul>
   );

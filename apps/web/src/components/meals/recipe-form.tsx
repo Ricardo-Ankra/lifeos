@@ -3,7 +3,7 @@
 import { useActionState } from 'react';
 import { saveRecipeAction } from '@/app/(app)/meals/actions';
 import { initialEntryState } from '../entry-state';
-import { MoreDetail } from '../entry-forms';
+import { MoreDetail } from '../more-detail';
 import { errorText, fieldLabel, input, noteText, primaryButton } from '../ui';
 
 export type RecipeFormValues = { id: string; name: string; portions: string; text: string; notes: string };
