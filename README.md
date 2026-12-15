@@ -29,7 +29,7 @@ CI (`.github/workflows/ci.yml`) runs on every push and pull request: frozen inst
 
 ## Deploy
 
-The GitHub repository, the Vercel project (root directory `apps/web`) and the Neon database already exist, and the migrations have run. Production is at `https://lifeos-peach-chi.vercel.app`. Google is the only way to sign in, and only the Google account named in `OWNER_EMAIL` is let in. What is left for the owner:
+The GitHub repository, the Vercel project (root directory `apps/web`) and the Neon database already exist. Every production build applies any new migrations before it builds (`apps/web/scripts/migrate-on-deploy.ts`); if a migration fails, the build fails and the live version stays as it was. Production is at `https://lifeos-peach-chi.vercel.app`. Google is the only way to sign in, and only the Google account named in `OWNER_EMAIL` is let in. What is left for the owner:
 
 1. In the Google Cloud console, set up Google Auth Platform first: app name LifeOS, a support email, Audience External and a contact email. On the Audience page either choose Publish app (basic sign-in with the default openid, email and profile scopes needs no Google review) or add your own Google address as a test user. Without this, Google shows its own "Access blocked" error and never returns to LifeOS. Then create the client under Google Auth Platform > Clients (type Web application) and add both authorised redirect URIs:
    - `https://lifeos-peach-chi.vercel.app/api/auth/callback/google`
