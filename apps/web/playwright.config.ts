@@ -50,6 +50,7 @@ export default defineConfig({
       OWNER_EMAIL: TEST_OWNER.email,
       BETTER_AUTH_SECRET: E2E_SECRET,
       BETTER_AUTH_URL: `http://localhost:${E2E_PORT}`,
+      LIFEOS_FAKE_AI: '1',
     },
   },
 });

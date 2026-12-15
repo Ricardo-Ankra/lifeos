@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { MockLanguageModelV4 } from 'ai/test';
+import {
+  MEAL_AI_MODEL,
+  MealAiUnavailableError,
+  createGatewayMealAi,
+  parsePrompt,
+  type SavedRef,
+} from './meal-ai';
+import { createFakeMealAi } from './meal-ai-fake';
+
+function modelReturning(json: unknown, seen?: { prompt?: unknown }) {
+  return new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      if (seen) seen.prompt = options.prompt;
+      return {
+        content: [{ type: 'text', text: JSON.stringify(json) }],
+        finishReason: { unified: 'stop', raw: undefined },
+        usage: {
+          inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+          outputTokens: { total: 20, text: 20, reasoning: undefined },
+        },
+        warnings: [],
+      };
+    },
+  });
+}
+
+const saved: SavedRef[] = [{ id: 'abc', name: 'Basmati rice', state: 'raw' }];
+
+describe('gateway meal AI', () => {
+  it('uses the documented default model id', () => {
+    expect(MEAL_AI_MODEL).toBe('anthropic/claude-haiku-5.5');
+  });
+
+  it("gateway parse returns the model's lines", async () => {
+    const line = {
+      text: '1 cup basmati rice',
+      name: 'basmati rice',
+      state: 'raw',
+      quantity: 1,
+      unit: 'cup',
+      grams: 185,
+      kind: 'generic',
+      savedId: 'abc',
+      search: 'rice, basmati, raw',
+    };
+    const seen: { prompt?: unknown } = {};
+    const ai = createGatewayMealAi({ model: modelReturning({ lines: [line] }, seen) });
+    const result = await ai.parse('1 cup basmati rice', saved);
+    expect(result).toEqual([line]);
+    const sent = JSON.stringify(seen.prompt);
+    expect(sent).toContain('Basmati rice');
+    expect(sent).toContain('abc');
+    expect(parsePrompt('x', saved)).toContain('Basmati rice');
+  });
+
+  it('gateway errors become MealAiUnavailableError', async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw new Error('network down');
+      },
+    });
+    const ai = createGatewayMealAi({ model });
+    await expect(ai.parse('rice', [])).rejects.toBeInstanceOf(MealAiUnavailableError);
+    await expect(ai.resolve([])).rejects.toBeInstanceOf(MealAiUnavailableError);
+  });
+
+  it('a reply that does not match the schema becomes MealAiUnavailableError', async () => {
+    const ai = createGatewayMealAi({ model: modelReturning({ nope: true }) });
+    await expect(ai.parse('rice', [])).rejects.toBeInstanceOf(MealAiUnavailableError);
+  });
+
+  it('gateway resolve returns resolutions', async () => {
+    const resolutions = [
+      { key: 0, fdcId: 123, estimate: null },
+      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 } },
+    ];
+    const ai = createGatewayMealAi({ model: modelReturning({ resolutions }) });
+    const result = await ai.resolve([
+      { key: 0, name: 'rice', state: 'raw', kind: 'generic', candidates: [{ fdcId: 123, description: 'Rice' }] },
+      { key: 1, name: 'teriyaki sauce', state: 'na', kind: 'packaged', candidates: [] },
+    ]);
+    expect(result).toEqual(resolutions);
+  });
+});
+
+describe('fake meal AI', () => {
+  it('fake parse reads grams, counts and missing amounts', async () => {
+    const lines = await createFakeMealAi().parse('200 g chicken breast, 2 egg, salt', []);
+    expect(lines.map((l) => l.grams)).toEqual([200, 100, null]);
+    expect(lines.map((l) => l.name)).toEqual(['chicken breast', 'egg', 'salt']);
+    expect(lines[0].text).toBe('200 g chicken breast');
+  });
+
+  it('fake parse splits on newlines and reads ml', async () => {
+    const lines = await createFakeMealAi().parse('250 ml milk\n1.5 cooked rice', []);
+    expect(lines.map((l) => l.grams)).toEqual([250, 75]);
+    expect(lines[1].state).toBe('cooked');
+  });
+
+  it('fake parse marks sauce as packaged and matches a saved ref', async () => {
+    const refs: SavedRef[] = [
+      { id: 'r1', name: 'Chicken Breast', state: 'cooked' },
+      { id: 'r2', name: 'Chicken Breast', state: 'raw' },
+    ];
+    const lines = await createFakeMealAi().parse('100 g chicken breast, 20 g soy sauce', refs);
+    expect(lines[0].savedId).toBe('r2');
+    expect(lines[0].kind).toBe('generic');
+    expect(lines[1].kind).toBe('packaged');
+    expect(lines[1].savedId).toBeNull();
+    expect(lines[1].search).toBe('soy sauce');
+  });
+
+  it('fake resolve picks the first candidate or estimates', async () => {
+    const out = await createFakeMealAi().resolve([
+      { key: 0, name: 'a', state: 'raw', kind: 'generic', candidates: [{ fdcId: 7, description: 'A' }] },
+      { key: 1, name: 'b', state: 'raw', kind: 'generic', candidates: [] },
+    ]);
+    expect(out).toEqual([
+      { key: 0, fdcId: 7, estimate: null },
+      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 } },
+    ]);
+  });
+});
