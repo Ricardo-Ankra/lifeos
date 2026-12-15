@@ -52,3 +52,10 @@ export function describeError(err: unknown): string {
 export function logUnexpected(what: string, err: unknown): void {
   console.error(`${what} failed: ${describeError(err)}`);
 }
+
+/** A Postgres unique violation (23505), whether drizzle wraps it (code on the cause) or not (code on the error). */
+export function isUniqueViolation(err: unknown): boolean {
+  const hasCode = (e: unknown): boolean =>
+    typeof e === 'object' && e !== null && 'code' in e && (e as { code: unknown }).code === '23505';
+  return hasCode(err) || (err instanceof Error && hasCode(err.cause));
+}

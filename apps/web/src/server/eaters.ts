@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { eater, planItem, planItemEater } from '@/db/schema';
-import { NotFoundError, ValidationError } from './errors';
+import { isUniqueViolation, NotFoundError, ValidationError } from './errors';
 import { checkId } from './schemas';
 
 export type EaterView = { id: string; name: string; factor: number; isOwner: boolean };
@@ -29,11 +29,6 @@ function checkName(name: unknown): string {
   if (trimmed.length === 0 || trimmed.length > MAX_NAME) throw new ValidationError({ name: NAME_MESSAGE });
   return trimmed;
 }
-
-const isUniqueViolation = (err: unknown): boolean => {
-  const cause: unknown = err instanceof Error ? err.cause : null;
-  return typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === '23505';
-};
 
 /** The owner's own eater, `You` at 1.0, created on first use. Safe to call concurrently. */
 export async function ensureOwnerEater(db: Db, userId: string): Promise<EaterView> {

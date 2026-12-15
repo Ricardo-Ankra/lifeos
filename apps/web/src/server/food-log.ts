@@ -146,7 +146,7 @@ const tooBigToEdit = (n: { kcal: number; proteinG: number; carbsG: number; fatG:
 export async function logRecipe(
   db: Db,
   userId: string,
-  input: { recipeId: string; portions: number; day?: Day },
+  input: { recipeId: string; portions: number; day?: Day; planItemId?: string },
   now: Date,
 ): Promise<{ id: string; day: Day }> {
   const { portions } = input;
@@ -175,7 +175,8 @@ export async function logRecipe(
       userId,
       day,
       loggedAt: now,
-      source: 'recipe',
+      source: input.planItemId ? 'planned' : 'recipe',
+      planItemId: input.planItemId ?? null,
       name,
       kcal: eaten.kcal,
       proteinG: eaten.proteinG,
