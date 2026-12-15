@@ -192,15 +192,26 @@ test('confirms, skips and undoes a planned meal on a past day', async ({ page })
   const energy = (await row.getByText(/^[\d,]+ kcal$/).innerText()).trim();
 
   await open();
+  // A refused portion log is shown, and is gone after a later Confirm and Undo.
+  await row.getByText('Log a different portion', { exact: true }).click();
+  await row.getByLabel('Portions').fill('0');
+  await row.getByRole('button', { name: 'Log', exact: true }).click();
+  await expect(row.getByRole('alert')).toHaveCount(1);
   await row.getByRole('button', { name: 'Confirm' }).click();
   await expect(row.getByText('Logged', { exact: true })).toBeVisible();
   await row.getByRole('button', { name: 'Remove' }).click();
   await expect(row.getByRole('alert')).toHaveText('Undo the confirm first.');
   await row.getByRole('button', { name: 'Undo' }).click();
   await expect(row.getByText('Logged', { exact: true })).toHaveCount(0);
+  await expect(row.getByRole('alert')).toHaveCount(0);
 
+  // A refused change of eaters is shown, and is gone after a later Skip.
+  await row.getByRole('checkbox', { name: 'You' }).uncheck();
+  await row.getByRole('button', { name: 'Save' }).click();
+  await expect(row.getByRole('alert')).toHaveText('Choose at least one person.');
   await row.getByRole('button', { name: 'Skip' }).click();
   await expect(row.getByText('Skipped', { exact: true }).first()).toBeVisible();
+  await expect(row.getByRole('alert')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Days' }).getByRole('link').nth(0)).toHaveAccessibleName(
     /nothing planned$/,
   );

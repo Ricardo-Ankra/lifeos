@@ -10,6 +10,14 @@ export type EntryState = {
 
 export const initialEntryState: EntryState = { errors: {}, values: null, saved: 0 };
 
+/**
+ * The message for the line above a form: its form error, or else the first error that no
+ * field shows under itself (`shownByField`).
+ */
+export function formAlert(errors: Record<string, string>, shownByField: string[]): string | undefined {
+  return errors.form ?? Object.entries(errors).find(([field]) => !shownByField.includes(field))?.[1];
+}
+
 export type CarryState = { message: string | null; error: string | null };
 
 /** The value as the owner typed it; converted only if the unit has been changed since. */

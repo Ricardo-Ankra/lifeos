@@ -20,7 +20,7 @@ import { SLOT_NAMES } from '@/domain/plan';
 import type { EaterView } from '@/server/eaters';
 import type { PlanItemView } from '@/server/plan';
 import { EnergyText } from '../energy-text';
-import { initialEntryState, type EntryState } from '../entry-state';
+import { formAlert, initialEntryState, type EntryState } from '../entry-state';
 import { CloseIcon, PlusIcon, TrashIcon } from '../icons';
 import { MealPicker, type RecipeOption } from '../meal-picker';
 import { MoreDetail } from '../more-detail';
@@ -55,9 +55,10 @@ export function OfflineNote() {
   );
 }
 
-/** A form's state; `onDone` runs after a save that worked. */
-function usePlanForm(action: FormAction, onDone?: () => void) {
+/** A form's state; `onStart` runs as it is sent, `onDone` after a save that worked. */
+function usePlanForm(action: FormAction, onDone?: () => void, onStart?: () => void) {
   return useActionState(async (previous: EntryState, form: FormData) => {
+    onStart?.();
     const next = await action(previous, form);
     if (next.saved > previous.saved) onDone?.();
     return next;
@@ -228,9 +229,13 @@ export function PlanItemPanel({
 }) {
   const online = useOnline();
   const [error, setError] = useState<string | null>(null);
+  // Only the latest thing tried here shows its refusal, so an old one never lingers.
+  const [latest, setLatest] = useState<'change' | 'eaters' | 'portion' | null>(null);
   const [changing, start] = useTransition();
-  const [eaterState, eaterAction, savingEaters] = usePlanForm(setPlanItemEatersAction, onDone);
-  const [portionState, portionAction, logging] = usePlanForm(logPlanItemPortionAction);
+  const [eaterState, eaterAction, savingEaters] = usePlanForm(setPlanItemEatersAction, onDone, () => setLatest('eaters'));
+  const [portionState, portionAction, logging] = usePlanForm(logPlanItemPortionAction, undefined, () =>
+    setLatest('portion'),
+  );
   const busy = changing || savingEaters || logging;
   const off = busy || !online;
   const ownerFactor = eaters.find((e) => e.isOwner)?.factor ?? 1;
@@ -238,6 +243,8 @@ export function PlanItemPanel({
 
   const run = (change: () => Promise<PlanResult>, closeAfter = false) =>
     start(async () => {
+      setLatest('change');
+      setError(null);
       const result = await change();
       setError(result.error ?? null);
       if (!result.error && closeAfter) onDone?.();
@@ -250,7 +257,10 @@ export function PlanItemPanel({
     }, true);
 
   const keptEaters = eaterState.values?.eaterIds?.split(',');
-  const formError = error ?? eaterState.errors.form ?? portionState.errors.form;
+  const eaterErrors = latest === 'eaters' ? eaterState.errors : {};
+  const portionErrors = latest === 'portion' ? portionState.errors : {};
+  const formError =
+    (latest === 'change' ? error : null) ?? formAlert(eaterErrors, ['eaterIds']) ?? formAlert(portionErrors, ['portions']);
 
   return (
     <div className="mb-3 flex flex-col gap-4 rounded-2xl p-4 ring-[1.5px] ring-line" aria-busy={busy}>
@@ -270,7 +280,7 @@ export function PlanItemPanel({
               Skip
             </button>
           </div>
-          <MoreDetail summary="Log a different portion" open={Boolean(portionState.errors.portions)}>
+          <MoreDetail summary="Log a different portion" open={Boolean(portionErrors.portions)}>
             <form
               action={portionAction}
               noValidate
@@ -289,7 +299,7 @@ export function PlanItemPanel({
                   min="0.1"
                   max="10"
                   defaultValue={portionState.values?.portions ?? String(ownerFactor)}
-                  aria-invalid={portionState.errors.portions ? true : undefined}
+                  aria-invalid={portionErrors.portions ? true : undefined}
                   className={input}
                 />
               </label>
@@ -297,7 +307,7 @@ export function PlanItemPanel({
                 Log
               </button>
             </form>
-            <FieldError message={portionState.errors.portions} />
+            <FieldError message={portionErrors.portions} />
           </MoreDetail>
         </div>
       )}
@@ -335,7 +345,7 @@ export function PlanItemPanel({
         <EaterChips
           eaters={eaters}
           ticked={(id) => (keptEaters ? keptEaters.includes(id) : item.eaters.some((e) => e.id === id))}
-          error={eaterState.errors.eaterIds}
+          error={eaterErrors.eaterIds}
         />
         <div className="flex flex-wrap items-center gap-1">
           <button type="submit" disabled={off} className={secondaryButton}>
