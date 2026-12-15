@@ -127,8 +127,19 @@ describe('dayFlagNotes', () => {
       })),
     };
     expect(dayFlagNotes(flagged)).toEqual([
-      '2 days have no food logged and are counted at your target.',
-      "1 day has meals you haven't confirmed.",
+      { text: '2 days have no food logged and are counted at your target.', href: null },
+      { text: "1 day has meals you haven't confirmed.", href: `/week?start=${f.days[0].day}&day=${f.days[0].day}` },
+    ]);
+  });
+
+  it('the unconfirmed note links to the first unconfirmed day', () => {
+    const f = specWeek({ now: new Date('2026-12-17T10:00:00Z') });
+    const flagged = {
+      ...f,
+      days: f.days.map((d, i) => ({ ...d, flags: i === 1 || i === 2 ? (['unconfirmed'] as const).slice() : [] })),
+    };
+    expect(dayFlagNotes(flagged)).toEqual([
+      { text: "2 days have meals you haven't confirmed.", href: `/week?start=${f.days[0].day}&day=${f.days[1].day}` },
     ]);
   });
 
@@ -140,7 +151,9 @@ describe('dayFlagNotes', () => {
   it('uses the singular for one day', () => {
     const f = specWeek({ now: THURSDAY_END });
     const one = { ...f, days: f.days.map((d, i) => ({ ...d, flags: i === 5 ? ['neutral' as const] : [] })) };
-    expect(dayFlagNotes(one)).toEqual(['1 day has no food logged and is counted at your target.']);
+    expect(dayFlagNotes(one)).toEqual([
+      { text: '1 day has no food logged and is counted at your target.', href: null },
+    ]);
   });
 });
 

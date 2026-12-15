@@ -147,3 +147,65 @@ test('filters saved meals by name once there are more than 8', async ({ page }) 
   await find.fill('');
   await expect(options).not.toHaveCount(0);
 });
+
+/** Removes every copy of a meal from today's Snacks on the Week tab. */
+async function removePlannedSnacks(page: Page, meal: string) {
+  await page.goto('/week');
+  const rows = page.getByRole('region', { name: 'Snacks' }).getByRole('listitem').filter({ hasText: meal });
+  while ((await rows.count()) > 0) {
+    const before = await rows.count();
+    await rows.first().getByRole('button', { name: new RegExp(meal) }).click();
+    await rows.first().getByRole('button', { name: 'Remove' }).click();
+    await expect(rows).toHaveCount(before - 1);
+  }
+}
+
+test('confirms a planned meal in one tap', async ({ page }) => {
+  await setProfile(page);
+  const MEAL = 'Today test toast';
+  await buildMeal(page, MEAL, '50 g bread');
+  await removePlannedSnacks(page, MEAL);
+
+  // Snacks has no slot time, so the forecast never counts it before it is confirmed.
+  await page.goto('/week');
+  const snacks = page.getByRole('region', { name: 'Snacks' });
+  await snacks.getByRole('button', { name: 'Add to Snacks' }).click();
+  const form = page.getByRole('form', { name: 'Add to Snacks' });
+  const picker = form.getByRole('combobox', { name: 'Meal', exact: true });
+  const value = await picker.evaluate(
+    (select: HTMLSelectElement, name) => [...select.options].find((o) => o.text.startsWith(name))?.value ?? '',
+    MEAL,
+  );
+  await picker.selectOption(value);
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(form).toHaveCount(0);
+
+  await page.goto('/today');
+  const eaten = page.locator('dt:has-text("Eaten") + dd');
+  await expect(eaten).toHaveText('0 kcal');
+  const planned = page.getByRole('region', { name: 'Planned' });
+  const row = planned.getByRole('listitem').filter({ hasText: MEAL });
+  await expect(row).toBeVisible();
+  const energy = (await row.getByText(/^[\d,]+ kcal$/).innerText()).trim();
+  await expect(page.getByText(`Planned later: ${energy}`)).toBeVisible();
+
+  await row.getByRole('button', { name: 'Confirm' }).click();
+  await expect(row.getByText('Logged', { exact: true })).toBeVisible();
+  await expect(eaten).toHaveText(energy);
+  await expect(page.getByRole('region', { name: 'Today’s entries' }).getByText(MEAL)).toBeVisible();
+  await expect(page.getByText(/^Planned later:/)).toHaveCount(0);
+
+  await row.getByRole('button', { name: 'Undo' }).click();
+  await expect(row.getByText('Logged', { exact: true })).toHaveCount(0);
+  await expect(eaten).toHaveText('0 kcal');
+
+  await row.getByRole('button', { name: `More for ${MEAL}` }).click();
+  await row.getByRole('button', { name: 'Skip' }).click();
+  await expect(row.getByText('Skipped', { exact: true })).toBeVisible();
+  await row.getByRole('button', { name: 'Undo' }).click();
+  await expect(row.getByText('Skipped', { exact: true })).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Confirm' })).toBeVisible();
+
+  // Clean up: remove the plan item on the Week tab.
+  await removePlannedSnacks(page, MEAL);
+});

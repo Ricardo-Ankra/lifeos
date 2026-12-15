@@ -1,7 +1,7 @@
 // LifeOS service worker. Bump CACHE whenever the caching rules below change, or the offline page does.
-const CACHE = 'lifeos-v2';
+const CACHE = 'lifeos-v3';
 const OFFLINE_URL = '/offline';
-const READABLE_PAGES = ['/today', '/progress'];
+const READABLE_PAGES = ['/today', '/week', '/progress'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

@@ -87,24 +87,33 @@ export function pastWeekText(f: WeekForecast, unit: EnergyUnit): string {
   return `${final} (${neutral} ${neutral === 1 ? 'day' : 'days'} counted at target)`;
 }
 
-/** Notes about days that were counted on assumptions, for Today and Progress. */
-export function dayFlagNotes(f: WeekForecast): string[] {
+export type DayNote = { text: string; href: string | null };
+
+/**
+ * Notes about days that were counted on assumptions, for Today and Progress. The note about
+ * unconfirmed meals links to the first such day on the Week tab.
+ */
+export function dayFlagNotes(f: WeekForecast): DayNote[] {
   const noFood = f.days.filter((d) => d.flags.includes('neutral')).length;
-  const unconfirmed = f.days.filter((d) => d.flags.includes('unconfirmed')).length;
-  const notes: string[] = [];
+  const unconfirmedDays = f.days.filter((d) => d.flags.includes('unconfirmed'));
+  const notes: DayNote[] = [];
   if (noFood > 0) {
-    notes.push(
-      noFood === 1
-        ? '1 day has no food logged and is counted at your target.'
-        : `${noFood} days have no food logged and are counted at your target.`,
-    );
+    notes.push({
+      text:
+        noFood === 1
+          ? '1 day has no food logged and is counted at your target.'
+          : `${noFood} days have no food logged and are counted at your target.`,
+      href: null,
+    });
   }
-  if (unconfirmed > 0) {
-    notes.push(
-      unconfirmed === 1
-        ? "1 day has meals you haven't confirmed."
-        : `${unconfirmed} days have meals you haven't confirmed.`,
-    );
+  if (unconfirmedDays.length > 0) {
+    notes.push({
+      text:
+        unconfirmedDays.length === 1
+          ? "1 day has meals you haven't confirmed."
+          : `${unconfirmedDays.length} days have meals you haven't confirmed.`,
+      href: `/week?start=${f.days[0].day}&day=${unconfirmedDays[0].day}`,
+    });
   }
   return notes;
 }

@@ -39,3 +39,21 @@ test('Today and Progress show their last-loaded content offline, other screens s
   await expect(page.getByRole('heading', { name: 'You’re offline.' })).toBeVisible();
   await expect(page.getByText('Today and Progress show what was last loaded; changes need a connection.')).toBeVisible();
 });
+
+test('Week loads offline after one online visit, and its Add buttons are disabled', async ({ page, context }) => {
+  await setProfile(page);
+  // The Add buttons show because e2e-prepare seeds one meal for this run.
+  await page.goto('/week');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  // The first load was not controlled by the worker, so load it again to cache it.
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Week', level: 1 })).toBeVisible();
+
+  await context.setOffline(true);
+  await page.goto('/week');
+  await expect(page.getByRole('heading', { name: 'Week', level: 1 })).toBeVisible();
+  await expect(page.getByText("You're offline. This needs a connection.")).toBeVisible();
+  for (const name of ['Breakfast', 'Lunch', 'Dinner', 'Snacks']) {
+    await expect(page.getByRole('button', { name: `Add to ${name}` })).toBeDisabled();
+  }
+});

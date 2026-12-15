@@ -5,13 +5,18 @@ import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
 import { FoodRow, WorkoutRow } from '@/components/entry-forms';
-import { dayFlagNotes, ForecastStrip, remainingParts, WeekPill } from '@/components/forecast-strip';
+import { DayNoteLine, dayFlagNotes, ForecastStrip, remainingParts, WeekPill } from '@/components/forecast-strip';
 import { SettingsIcon } from '@/components/icons';
+import { PlannedMeals } from '@/components/planned-meals';
 import { ProfileGate } from '@/components/profile-gate';
 import { QuickAdd } from '@/components/quick-add';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { formatLogDay, logDayFor, weekStartOf } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
+import type { Slot } from '@/domain/forecast';
+import { joinSlots, todayPlanNotes } from '@/domain/plan';
+import { listEaters } from '@/server/eaters';
+import { loadWeekPlan } from '@/server/plan';
 import { listFood } from '@/server/food-log';
 import { listRecipes } from '@/server/recipes';
 import { loadWeekForecast } from '@/server/week';
@@ -36,7 +41,21 @@ function Header({ day }: { day: string }) {
 }
 
 /** The balance: one figure for what today still allows, with eaten and burnt beneath it. */
-function Balance({ remaining, eaten, burnt, unit }: { remaining: number; eaten: number; burnt: number; unit: EnergyUnit }) {
+function Balance({
+  remaining,
+  eaten,
+  burnt,
+  unit,
+  countedSlots,
+  laterKcal,
+}: {
+  remaining: number;
+  eaten: number;
+  burnt: number;
+  unit: EnergyUnit;
+  countedSlots: Slot[];
+  laterKcal: number;
+}) {
   const parts = remainingParts(remaining, unit);
   return (
     <section aria-label="Balance" className="pt-2">
@@ -75,6 +94,18 @@ function Balance({ remaining, eaten, burnt, unit }: { remaining: number; eaten: 
           </div>
         </div>
       </dl>
+      {(countedSlots.length > 0 || laterKcal > 0) && (
+        <div className="flex flex-col gap-0.5 pt-2">
+          {countedSlots.length > 0 && (
+            <p className={noteText}>Includes {joinSlots(countedSlots)}, planned and not yet confirmed.</p>
+          )}
+          {laterKcal > 0 && (
+            <p className={noteText}>
+              Planned later: <EnergyText kcal={laterKcal} unit={unit} />
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -101,12 +132,20 @@ export default async function TodayPage() {
 
   const { forecast, energyUnit: unit } = week;
   const todayIndex = forecast.days.findIndex((d) => d.status === 'today');
-  const [food, workouts, recipes] = await Promise.all([
+  const [food, workouts, recipes, plan, eaters] = await Promise.all([
     listFood(db, userId, today),
     listWorkouts(db, userId, today),
     listRecipes(db, userId, 'logged'),
+    loadWeekPlan(db, userId, weekStartOf(today), now),
+    listEaters(db, userId),
   ]);
-  const eaten = food.reduce((sum, f) => sum + f.kcal, 0);
+  const plannedToday = (plan.find((d) => d.day === today)?.items ?? []).filter((i) => i.ownerEats);
+  const { countedSlots, laterKcal } = todayPlanNotes(
+    plannedToday.map((i) => ({ slot: i.slot, kcal: i.owner?.kcal ?? 0, status: i.status })),
+    now,
+  );
+  // The forecast already counts planned meals whose time has passed, so Eaten follows it.
+  const eaten = forecast.days[todayIndex].intake;
   const burnt = forecast.days[todayIndex].burn;
   const remaining = forecast.dailyTarget.intake - eaten;
   const notes = dayFlagNotes(forecast);
@@ -123,20 +162,27 @@ export default async function TodayPage() {
         <Header day={today} />
 
         <div className="flex flex-col gap-5">
-          <Balance remaining={remaining} eaten={eaten} burnt={burnt} unit={unit} />
+          <Balance
+            remaining={remaining}
+            eaten={eaten}
+            burnt={burnt}
+            unit={unit}
+            countedSlots={countedSlots}
+            laterKcal={laterKcal}
+          />
           <WeekPill forecast={forecast} unit={unit} todayIndex={todayIndex} />
         </div>
 
         <QuickAdd unit={unit} defaultDay={today} recipes={recipes} />
+
+        <PlannedMeals items={plannedToday} eaters={eaters} unit={unit} today={today} />
 
         <ForecastStrip forecast={forecast} unit={unit} todayIndex={todayIndex} />
 
         {notes.length > 0 && (
           <div className="-mt-2 flex flex-col gap-1 px-1">
             {notes.map((note) => (
-              <p key={note} className={noteText}>
-                {note}
-              </p>
+              <DayNoteLine key={note.text} note={note} />
             ))}
           </div>
         )}

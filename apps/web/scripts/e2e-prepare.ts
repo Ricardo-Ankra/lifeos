@@ -6,7 +6,7 @@ import { testUtils } from 'better-auth/plugins';
 import { authOptions, readAuthSettings } from '../src/auth/auth';
 import { openDb } from '../src/db/client';
 import { assertSafeE2eDir } from '../src/db/e2e-dir';
-import { user } from '../src/db/schema';
+import { recipe, user } from '../src/db/schema';
 import { TEST_OWNER } from '../e2e/test-owner';
 
 // Runs before the dev server starts: PGlite file databases are single-process, so the
@@ -27,6 +27,11 @@ async function main() {
     await handle.db
       .insert(user)
       .values({ id: userId, name: TEST_OWNER.name, email: TEST_OWNER.email, emailVerified: true });
+    // The PWA run cannot build a meal through the UI (the fake AI is refused in a production
+    // build), so it asks for one meal to be seeded: the Week tab only shows Add buttons with a meal.
+    if (process.env.E2E_SEED_MEAL === '1') {
+      await handle.db.insert(recipe).values({ userId, name: 'Seeded test oats', portions: 1, ingredientText: '100 g oats' });
+    }
     // testUtils mints a signed session without Google. It must never be added to
     // src/auth/auth.ts: this instance exists only inside this e2e script.
     const testAuth = betterAuth({

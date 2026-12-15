@@ -3,7 +3,7 @@ import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
 import { CarryButton, WeighInForm } from '@/components/entry-forms';
-import { carryOffer, dayFlagNotes, ForecastStrip, pastWeekText } from '@/components/forecast-strip';
+import { carryOffer, DayNoteLine, dayFlagNotes, ForecastStrip, pastWeekText } from '@/components/forecast-strip';
 import { TrashIcon } from '@/components/icons';
 import { ProfileGate } from '@/components/profile-gate';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
@@ -70,9 +70,7 @@ export default async function ProgressPage() {
         {(notes.length > 0 || carryNote || offer) && (
           <div className="-mt-2 flex flex-col gap-3 px-1">
             {notes.map((note) => (
-              <p key={note} className={noteText}>
-                {note}
-              </p>
+              <DayNoteLine key={note.text} note={note} />
             ))}
             {carryNote && <p className={noteText}>{carryNote}</p>}
             {offer && <CarryButton amount={offer.label} weekStart={weekStart} />}

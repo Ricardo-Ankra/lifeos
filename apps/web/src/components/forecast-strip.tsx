@@ -1,7 +1,8 @@
+import Link from 'next/link';
 import type { EnergyUnit } from '@/domain/energy';
 import type { WeekForecast } from '@/domain/forecast';
-import { forecastStripLines, signedDeficit, STRIP_GAP, weekDayCells, weekStatus } from './forecast-strip-lines';
-import { panel, sectionTitle } from './ui';
+import { forecastStripLines, type DayNote, signedDeficit, STRIP_GAP, weekDayCells, weekStatus } from './forecast-strip-lines';
+import { noteText, panel, sectionTitle } from './ui';
 
 export {
   carryOffer,
@@ -13,6 +14,20 @@ export {
   weekStatus,
   type StripLine,
 } from './forecast-strip-lines';
+
+export type { DayNote };
+
+/** One note under the strip; a note with somewhere to go is a link, with a tap target of at least 44 px. */
+export function DayNoteLine({ note }: { note: DayNote }) {
+  if (!note.href) return <p className={noteText}>{note.text}</p>;
+  return (
+    <p className={noteText}>
+      <Link href={note.href} className="-my-3 inline-block min-h-11 py-3 underline underline-offset-4 hover:text-ink">
+        {note.text}
+      </Link>
+    </p>
+  );
+}
 
 /** How far off pace the week is, as a pill. Behind is coral and says "behind"; never colour alone. */
 export function WeekPill({ forecast, unit, todayIndex }: { forecast: WeekForecast; unit: EnergyUnit; todayIndex: number }) {

@@ -13,6 +13,7 @@ import {
 // the app instead of using `next dev`. Run with `pnpm --filter web e2e:pwa`.
 const env = {
   DATABASE_URL: '',
+  E2E_SEED_MEAL: '1',
   NEXT_DIST_DIR: '.next-pwa',
   PGLITE_DIR: PWA_PGLITE_DIR,
   E2E_PGLITE_DIR: PWA_PGLITE_DIR,
