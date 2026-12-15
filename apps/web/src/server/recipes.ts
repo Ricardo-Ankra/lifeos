@@ -268,3 +268,25 @@ export async function deleteRecipe(db: Db, userId: string, id: string): Promise<
   const row = await ownedRecipe(db, userId, id);
   await db.delete(recipe).where(and(eq(recipe.id, row.id), eq(recipe.userId, userId)));
 }
+
+/** Name and per-portion nutrition of the owner's recipes, keyed by id. Ids that are not theirs are left out. */
+export async function recipeNutrition(
+  db: Db,
+  userId: string,
+  recipeIds: string[],
+): Promise<Map<string, { name: string; perPortion: Nutrition; hasEstimate: boolean }>> {
+  const out = new Map<string, { name: string; perPortion: Nutrition; hasEstimate: boolean }>();
+  if (recipeIds.length === 0) return out;
+  const rows = await db
+    .select()
+    .from(recipe)
+    .where(and(eq(recipe.userId, userId), inArray(recipe.id, [...new Set(recipeIds)])));
+  for (const v of await viewsOf(db, userId, rows)) {
+    out.set(v.id, {
+      name: v.name,
+      perPortion: v.perPortion,
+      hasEstimate: v.estimated.length > 0 || v.needsFixing.length > 0,
+    });
+  }
+  return out;
+}
