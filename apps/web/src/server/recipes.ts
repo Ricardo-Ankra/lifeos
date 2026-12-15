@@ -1,24 +1,15 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, max, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { recipe, recipeLine, type IngredientState, type NutritionSource } from '@/db/schema';
+import { foodLog, recipe, recipeLine, type IngredientState, type NutritionSource } from '@/db/schema';
 import { addUp, divide, forGrams, normaliseName, type Nutrition } from '@/domain/nutrition';
 import { NotFoundError, ValidationError } from './errors';
-import {
-  applyLabel,
-  applyMatch,
-  deleteIfUnused,
-  getIngredients,
-  per100gOf,
-  type IngredientRow,
-  type LabelInput,
-  type LineTarget,
-  type MatchChoice,
-} from './ingredients';
+import { getIngredients, per100gOf, type IngredientRow } from './ingredients';
 import type { MealServices } from './meal-services';
 import { checkId } from './schemas';
 import { workOut, type Kept } from './work-out';
 
 export { NotFoundError, ValidationError } from './errors';
+export { labelLine, matchLine, removeLine, setLineGrams } from './line-fixes';
 
 export type RecipeInput = { name: string; portions: number; text: string; notes?: string };
 
@@ -48,7 +39,6 @@ export type RecipeView = {
 const MAX_NAME = 100;
 const MAX_PORTIONS = 50;
 const MAX_NOTES = 1000;
-const MAX_GRAMS = 5000;
 const COPY_SUFFIX = ' (copy)';
 
 type RecipeRow = typeof recipe.$inferSelect;
@@ -87,15 +77,9 @@ async function linesOf(db: Db, recipeIds: string[]): Promise<LineRow[]> {
     .orderBy(asc(recipeLine.position));
 }
 
-async function ownedLine(db: Db, userId: string, lineId: string): Promise<{ line: LineRow; recipe: RecipeRow }> {
-  checkId(lineId, 'Line');
-  const [row] = await db
-    .select({ line: recipeLine, recipe })
-    .from(recipeLine)
-    .innerJoin(recipe, eq(recipe.id, recipeLine.recipeId))
-    .where(and(eq(recipeLine.id, lineId), eq(recipe.userId, userId)));
-  if (!row) throw new NotFoundError('Line');
-  return row;
+/** What to call a line: its name, or its original text when the parser left the name blank. */
+export function lineLabel(line: { name: string; sourceText: string }): string {
+  return normaliseName(line.name) ? line.name : line.sourceText;
 }
 
 function viewOf(row: RecipeRow, lines: LineRow[], byId: Map<string, IngredientRow>): RecipeView {
@@ -122,7 +106,7 @@ function viewOf(row: RecipeRow, lines: LineRow[], byId: Map<string, IngredientRo
     total,
     perPortion: divide(total, row.portions),
     estimated: lineViews.filter((l) => l.ingredient?.source === 'estimate').map((l) => l.name),
-    needsFixing: lineViews.filter((l) => l.nutrition === null).map((l) => l.name),
+    needsFixing: lineViews.filter((l) => l.nutrition === null).map(lineLabel),
   };
 }
 
@@ -142,10 +126,6 @@ async function viewsOf(db: Db, userId: string, rows: RecipeRow[]): Promise<Recip
   );
 }
 
-async function touch(db: Db, recipeId: string): Promise<void> {
-  await db.update(recipe).set({ updatedAt: new Date() }).where(eq(recipe.id, recipeId));
-}
-
 export async function saveRecipe(
   db: Db,
   userId: string,
@@ -155,6 +135,15 @@ export async function saveRecipe(
 ): Promise<string> {
   const { name, portions, notes } = checkInput(input);
   const existing = id === null ? null : await ownedRecipe(db, userId, id);
+  const ingredientText = typeof input.text === 'string' ? input.text.trim() : '';
+  if (existing && ingredientText === existing.ingredientText) {
+    // Same ingredients: no AI call, and the lines and their fixes stay exactly as they are.
+    await db
+      .update(recipe)
+      .set({ name, portions, notes, updatedAt: new Date() })
+      .where(and(eq(recipe.id, existing.id), eq(recipe.userId, userId)));
+    return existing.id;
+  }
   const kept: Kept = new Map();
   if (existing) {
     for (const l of await linesOf(db, [existing.id])) {
@@ -162,8 +151,7 @@ export async function saveRecipe(
     }
   }
   // The work-out runs before any write, so a failure leaves the saved recipe as it was.
-  const worked = await workOut(db, userId, input.text, services, kept);
-  const ingredientText = input.text.trim();
+  const worked = await workOut(db, userId, ingredientText, services, kept);
   return db.transaction(async (tx) => {
     const now = new Date();
     let recipeId: string;
@@ -204,11 +192,35 @@ export async function getRecipe(db: Db, userId: string, id: string): Promise<Rec
   return view;
 }
 
+export type RecipeOrder = 'edited' | 'logged';
+
+/**
+ * The owner's meals. `edited` (the Meals tab) puts the newest edited first. `logged` (Log a saved
+ * meal on Today) puts the most recently logged first, then meals never logged, newest edited first.
+ */
 export async function listRecipes(
   db: Db,
   userId: string,
+  order: RecipeOrder = 'edited',
 ): Promise<{ id: string; name: string; perPortionKcal: number; hasEstimate: boolean }[]> {
-  const rows = await db.select().from(recipe).where(eq(recipe.userId, userId)).orderBy(desc(recipe.updatedAt));
+  let rows: RecipeRow[];
+  if (order === 'logged') {
+    const last = db
+      .select({ recipeId: foodLog.recipeId, at: max(foodLog.loggedAt).as('last_logged_at') })
+      .from(foodLog)
+      .where(and(eq(foodLog.userId, userId), isNotNull(foodLog.recipeId)))
+      .groupBy(foodLog.recipeId)
+      .as('last_logged');
+    const joined = await db
+      .select({ row: recipe })
+      .from(recipe)
+      .leftJoin(last, eq(last.recipeId, recipe.id))
+      .where(eq(recipe.userId, userId))
+      .orderBy(sql`${last.at} desc nulls last`, desc(recipe.updatedAt));
+    rows = joined.map((j) => j.row);
+  } else {
+    rows = await db.select().from(recipe).where(eq(recipe.userId, userId)).orderBy(desc(recipe.updatedAt));
+  }
   const views = await viewsOf(db, userId, rows);
   return views.map((v) => ({
     id: v.id,
@@ -216,64 +228,6 @@ export async function listRecipes(
     perPortionKcal: v.perPortion.kcal,
     hasEstimate: v.estimated.length > 0,
   }));
-}
-
-export async function setLineGrams(db: Db, userId: string, lineId: string, grams: number): Promise<void> {
-  const { line } = await ownedLine(db, userId, lineId);
-  if (!(Number.isFinite(grams) && grams > 0 && grams <= MAX_GRAMS)) {
-    throw new ValidationError({ grams: 'Enter grams above 0, up to 5,000.' });
-  }
-  await db.update(recipeLine).set({ grams }).where(eq(recipeLine.id, line.id));
-  await touch(db, line.recipeId);
-}
-
-function targetOf(line: LineRow): LineTarget {
-  return { ingredientId: line.ingredientId, name: line.name, state: line.state };
-}
-
-export async function matchLine(
-  db: Db,
-  userId: string,
-  lineId: string,
-  choice: MatchChoice,
-  services: MealServices,
-): Promise<void> {
-  const { line } = await ownedLine(db, userId, lineId);
-  const newId = await applyMatch(db, userId, targetOf(line), choice, services);
-  await db.update(recipeLine).set({ ingredientId: newId }).where(eq(recipeLine.id, line.id));
-  await touch(db, line.recipeId);
-  if (line.ingredientId && line.ingredientId !== newId) await deleteIfUnused(db, userId, line.ingredientId);
-}
-
-export async function labelLine(db: Db, userId: string, lineId: string, input: LabelInput): Promise<void> {
-  const { line } = await ownedLine(db, userId, lineId);
-  const newId = await applyLabel(db, userId, targetOf(line), input);
-  await db.update(recipeLine).set({ ingredientId: newId }).where(eq(recipeLine.id, line.id));
-  await touch(db, line.recipeId);
-}
-
-/** Removes the first occurrence of `fragment` and one adjacent comma or line break. */
-function withoutFragment(text: string, fragment: string): string {
-  const at = text.indexOf(fragment);
-  if (at < 0 || fragment.length === 0) return text;
-  const before = text.slice(0, at);
-  const after = text.slice(at + fragment.length);
-  const trailing = after.match(/^[ \t]*(,|\r?\n)[ \t]*/);
-  if (trailing) return before + after.slice(trailing[0].length);
-  const leading = before.match(/(,|\r?\n)[ \t]*$/);
-  if (leading) return before.slice(0, before.length - leading[0].length) + after;
-  return before + after;
-}
-
-export async function removeLine(db: Db, userId: string, lineId: string): Promise<void> {
-  const { line, recipe: owner } = await ownedLine(db, userId, lineId);
-  await db.transaction(async (tx) => {
-    await tx.delete(recipeLine).where(eq(recipeLine.id, line.id));
-    await tx
-      .update(recipe)
-      .set({ ingredientText: withoutFragment(owner.ingredientText, line.sourceText).trim(), updatedAt: new Date() })
-      .where(eq(recipe.id, owner.id));
-  });
 }
 
 export async function duplicateRecipe(db: Db, userId: string, id: string): Promise<string> {

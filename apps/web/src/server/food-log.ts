@@ -131,6 +131,9 @@ function resolveDay(given: Day | undefined, now: Date): Day {
   return day;
 }
 
+/** What the edit form shows for a worked-out entry: kcal to one decimal, never 337.40000000000003. */
+const oneDecimal = (kcal: number) => Math.round(kcal * 10) / 10;
+
 const PORTIONS_MESSAGE = 'Choose 0.5 to 10 portions, in halves.';
 
 export async function logRecipe(
@@ -171,7 +174,7 @@ export async function logRecipe(
       carbsG: eaten.carbsG,
       fatG: eaten.fatG,
       enteredUnit: 'kcal',
-      enteredValue: eaten.kcal,
+      enteredValue: oneDecimal(eaten.kcal),
       isEstimate: recipe.estimated.length > 0 || recipe.needsFixing.length > 0,
       sourceNote: note,
       recipeId: recipe.id,
@@ -221,7 +224,7 @@ export async function logTyped(
       carbsG: total.carbsG,
       fatG: total.fatG,
       enteredUnit: 'kcal',
-      enteredValue: total.kcal,
+      enteredValue: oneDecimal(total.kcal),
       isEstimate: items.some((i) => i.source === 'estimate'),
       sourceNote: estimateNote(items),
     })

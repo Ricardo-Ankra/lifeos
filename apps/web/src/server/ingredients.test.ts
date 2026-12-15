@@ -98,6 +98,64 @@ describe('ingredients', () => {
     expect(await db.select().from(ingredient)).toHaveLength(1);
   });
 
+  it('applyMatch usda leaves a wrongly matched ingredient alone and fixes the one named after the line', async () => {
+    const milk = await make('milk');
+    const id = await applyMatch(
+      db,
+      userId,
+      { ingredientId: milk.id, name: 'oat milk', state: 'raw' },
+      { kind: 'usda', fdcId: BREAD_FDC },
+      services,
+    );
+    expect(id).not.toBe(milk.id);
+    const [kept] = await db.select().from(ingredient).where(eq(ingredient.id, milk.id));
+    expect(kept).toMatchObject({ name: 'milk', kcal: 100, source: 'estimate' });
+    const [made] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+    expect(made).toMatchObject({ name: 'oat milk', kcal: 252, source: 'usda', usdaFdcId: BREAD_FDC });
+  });
+
+  it('applyMatch usda overwrites an existing ingredient named after the line with the picked food', async () => {
+    const milk = await make('milk');
+    const oat = await make('oat milk');
+    const id = await applyMatch(
+      db,
+      userId,
+      { ingredientId: milk.id, name: 'Oat milk', state: 'raw' },
+      { kind: 'usda', fdcId: BREAD_FDC },
+      services,
+    );
+    expect(id).toBe(oat.id);
+    const [after] = await db.select().from(ingredient).where(eq(ingredient.id, oat.id));
+    expect(after).toMatchObject({ kcal: 252, source: 'usda', usdaFdcId: BREAD_FDC });
+    const fresh = await applyMatch(
+      db,
+      userId,
+      { ingredientId: null, name: 'milk', state: 'raw' },
+      { kind: 'usda', fdcId: BREAD_FDC },
+      services,
+    );
+    expect(fresh).toBe(milk.id);
+    const [milkAfter] = await db.select().from(ingredient).where(eq(ingredient.id, milk.id));
+    expect(milkAfter).toMatchObject({ kcal: 252, source: 'usda' });
+  });
+
+  it('applyMatch rejects an fdcId that is not a positive whole number', async () => {
+    const target = { ingredientId: null, name: 'Bread', state: 'raw' as const };
+    for (const fdcId of [0, -5, 1.5, Number.NaN, Infinity]) {
+      const err = await applyMatch(db, userId, target, { kind: 'usda', fdcId }, services).catch((e) => e);
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err.fields).toEqual({ form: "That food's figures look wrong. Choose another." });
+    }
+    const asText = await applyMatch(
+      db,
+      userId,
+      target,
+      { kind: 'usda', fdcId: '9000007/../x' as unknown as number },
+      services,
+    ).catch((e) => e);
+    expect(asText).toBeInstanceOf(ValidationError);
+  });
+
   it('applyMatch usda creates an ingredient when the line has none', async () => {
     const id = await applyMatch(
       db,
@@ -167,6 +225,54 @@ describe('ingredients', () => {
     expect(id).toBe(row.id);
     const [after] = await db.select().from(ingredient).where(eq(ingredient.id, id));
     expect(after).toMatchObject({ kcal: 300, source: 'label', kind: 'packaged', name: 'Wrap' });
+  });
+
+  it('label leaves a wrongly matched ingredient alone and fixes the one named after the line', async () => {
+    const sauce = await make('sweet chilli sauce', 'na');
+    const label = { value: 300, unit: 'kcal' as const, proteinG: 1, carbsG: 60, fatG: 2 };
+    const id = await applyLabel(db, userId, { ingredientId: sauce.id, name: 'Woolworths sweet chilli sauce', state: 'na' }, label);
+    expect(id).not.toBe(sauce.id);
+    const [kept] = await db.select().from(ingredient).where(eq(ingredient.id, sauce.id));
+    expect(kept).toMatchObject({ name: 'sweet chilli sauce', kcal: 100, source: 'estimate' });
+    const [made] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+    expect(made).toMatchObject({ name: 'Woolworths sweet chilli sauce', kcal: 300, source: 'label', kind: 'packaged' });
+
+    // The line-named ingredient already exists: it takes the label values.
+    const again = await applyLabel(
+      db,
+      userId,
+      { ingredientId: sauce.id, name: 'woolworths sweet chilli sauce', state: 'na' },
+      { ...label, value: 280 },
+    );
+    expect(again).toBe(id);
+    const [updated] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+    expect(updated.kcal).toBe(280);
+    expect(await db.select().from(ingredient)).toHaveLength(2);
+  });
+
+  it('label on a wrong match whose line-named ingredient is from USDA makes a pack ingredient', async () => {
+    const wrong = await make('rye bread');
+    const bread = await applyMatch(
+      db,
+      userId,
+      { ingredientId: null, name: 'bread', state: 'raw' },
+      { kind: 'usda', fdcId: BREAD_FDC },
+      services,
+    );
+    const id = await applyLabel(
+      db,
+      userId,
+      { ingredientId: wrong.id, name: 'bread', state: 'raw' },
+      { value: 240, unit: 'kcal', proteinG: 9, carbsG: 44, fatG: 3 },
+    );
+    expect(id).not.toBe(bread);
+    expect(id).not.toBe(wrong.id);
+    const [pack] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+    expect(pack).toMatchObject({ name: 'bread (pack)', source: 'label' });
+    const [usda] = await db.select().from(ingredient).where(eq(ingredient.id, bread));
+    expect(usda).toMatchObject({ source: 'usda', kcal: 252 });
+    const [rye] = await db.select().from(ingredient).where(eq(ingredient.id, wrong.id));
+    expect(rye).toMatchObject({ source: 'estimate', kcal: 100 });
   });
 
   it('label on a USDA food makes a separate pack ingredient', async () => {

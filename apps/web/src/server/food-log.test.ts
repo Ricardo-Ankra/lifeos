@@ -142,7 +142,8 @@ describe('logging from recipes and typed food', () => {
     expect(row.isEstimate).toBe(true);
     expect(row.sourceNote).toBe('Estimated: sweet chilli sauce.');
     expect(row.enteredUnit).toBe('kcal');
-    expect(row.enteredValue).toBe(row.kcal);
+    // Rounded to one decimal, so the edit form never shows 507.75000000000006.
+    expect(row.enteredValue).toBe(507.8);
   });
 
   it('keeps the recipe name for 1 portion', async () => {
@@ -237,6 +238,14 @@ describe('logging from recipes and typed food', () => {
     expect(row?.isEstimate).toBe(false);
     expect(row?.enteredUnit).toBe('kcal');
     expect(row?.enteredValue).toBe(row?.kcal);
+  });
+
+  it('rounds the typed entered value to one decimal and keeps kcal exact', async () => {
+    const egg = await food('egg', 143);
+    const { id, day } = await logTyped(db, userId, { text: 'egg', lines: [{ name: 'egg', grams: 33.3, ingredientId: egg.id }] }, now);
+    const row = (await listFood(db, userId, day)).find((r) => r.id === id);
+    expect(row?.kcal).toBeCloseTo(47.619, 5);
+    expect(row?.enteredValue).toBe(47.6);
   });
 
   it('flags typed food with an estimated ingredient', async () => {

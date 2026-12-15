@@ -4,6 +4,7 @@ import type { Db } from '@/db/client';
 import { ingredient, recipe, recipeLine } from '@/db/schema';
 import { closeTestDbs } from '@/db/test-db';
 import { NotFoundError, ValidationError } from './errors';
+import { logRecipe } from './food-log';
 import { createIngredient } from './ingredients';
 import { MealAiUnavailableError } from './meal-ai';
 import { createFakeMealAi } from './meal-ai-fake';
@@ -34,6 +35,27 @@ const down: MealServices = {
   },
   usda: createFakeUsdaClient(),
 };
+/** Fails the test if the AI is called at all. */
+const noAi: MealServices = {
+  ai: {
+    parse: async () => {
+      throw new Error('the AI must not be called');
+    },
+    resolve: async () => {
+      throw new Error('the AI must not be called');
+    },
+  },
+  usda: null,
+};
+/** The AI matches every line to the saved ingredient called `savedName`, right or wrong. */
+const matchingAllTo = (savedName: string): MealServices => ({
+  ai: {
+    parse: async (text, saved) =>
+      (await fake.ai.parse(text, saved)).map((l) => ({ ...l, savedId: saved.find((s) => s.name === savedName)?.id ?? null })),
+    resolve: fake.ai.resolve,
+  },
+  usda: fake.usda,
+});
 const TEXT = '200 g chicken breast, 100 g basmati rice, 40 g sweet chilli sauce';
 const input = { name: 'Chicken rice', portions: 2, text: TEXT };
 
@@ -61,6 +83,23 @@ describe('recipes', () => {
     expect((await listRecipes(db, userId)).map((r) => r.id)).toEqual([a, b]);
   });
 
+  it('lists for logging by the latest log first, then meals never logged by last edit', async () => {
+    const a = await saveRecipe(db, userId, null, { ...input, name: 'A' }, fake);
+    const b = await saveRecipe(db, userId, null, { ...input, name: 'B' }, fake);
+    const c = await saveRecipe(db, userId, null, { ...input, name: 'C' }, fake);
+    const d = await saveRecipe(db, userId, null, { ...input, name: 'D' }, fake);
+    await logRecipe(db, userId, { recipeId: a, portions: 1 }, new Date('2026-12-10T08:00:00Z'));
+    await logRecipe(db, userId, { recipeId: b, portions: 1 }, new Date('2026-12-11T08:00:00Z'));
+    await logRecipe(db, userId, { recipeId: a, portions: 1 }, new Date('2026-12-09T08:00:00Z'));
+    const other = await addOtherUser(db);
+    await saveRecipe(db, other, null, { ...input, name: 'Theirs' }, fake);
+    const ids = async (order?: 'logged') => (await listRecipes(db, userId, order)).map((r) => r.id);
+    expect(await ids('logged')).toEqual([b, a, d, c]);
+    expect(await ids()).toEqual([d, c, b, a]);
+    await logRecipe(db, userId, { recipeId: c, portions: 1 }, new Date('2026-12-12T08:00:00Z'));
+    expect(await ids('logged')).toEqual([c, b, a, d]);
+  });
+
   it('AI down leaves an existing recipe untouched', async () => {
     const id = await saveRecipe(db, userId, null, input, fake);
     const before = await getRecipe(db, userId, id);
@@ -85,6 +124,109 @@ describe('recipes', () => {
     expect(after.lines[1].nutrition).toEqual(fixed.lines[1].nutrition);
     expect(after.lines[3].name).toBe('egg');
     expect(after.lines[3].grams).toBe(50);
+  });
+
+  it('reparse keeps a line rematched to a different saved ingredient', async () => {
+    const id = await saveRecipe(db, userId, null, input, fake);
+    const rice = (await getRecipe(db, userId, id)).lines[1];
+    const mine = await createIngredient(db, userId, {
+      name: 'My rice',
+      state: 'cooked',
+      kind: 'generic',
+      per100g: { kcal: 120, proteinG: 3, carbsG: 26, fatG: 0.3 },
+      source: 'label',
+    });
+    await matchLine(db, userId, rice.id, { kind: 'saved', id: mine.id }, fake);
+
+    await saveRecipe(db, userId, id, { ...input, text: `${TEXT}, 1 egg` }, fake);
+    const after = await getRecipe(db, userId, id);
+    expect(after.lines[1].sourceText).toBe('100 g basmati rice');
+    expect(after.lines[1].ingredient?.id).toBe(mine.id);
+    expect(after.lines[1].nutrition?.kcal).toBeCloseTo(120, 5);
+  });
+
+  it('reparse works an unfixed needs-fixing line out again', async () => {
+    const usdaDown: MealServices = { ai: { parse: fake.ai.parse, resolve: async () => [] }, usda: null };
+    const id = await saveRecipe(db, userId, null, { ...input, text: '100 g basmati rice' }, usdaDown);
+    expect((await getRecipe(db, userId, id)).lines[0].ingredient).toBeNull();
+
+    await saveRecipe(db, userId, id, { ...input, text: '100 g basmati rice, 1 egg' }, fake);
+    const after = await getRecipe(db, userId, id);
+    expect(after.lines[0].ingredient?.source).toBe('usda');
+    expect(after.lines[0].grams).toBe(100);
+    expect(after.needsFixing).toEqual([]);
+  });
+
+  it('editing only the name, portions or notes saves without the AI and keeps the lines and fixes', async () => {
+    const id = await saveRecipe(db, userId, null, input, fake);
+    const first = await getRecipe(db, userId, id);
+    await setLineGrams(db, userId, first.lines[0].id, 250);
+    await labelLine(db, userId, first.lines[2].id, { value: 300, unit: 'kcal', proteinG: 1, carbsG: 60, fatG: 2 });
+    const fixed = await getRecipe(db, userId, id);
+
+    await saveRecipe(db, userId, id, { name: 'Renamed', portions: 6, text: `  ${TEXT}\n`, notes: 'Hot' }, noAi);
+    const after = await getRecipe(db, userId, id);
+    expect(after).toMatchObject({ name: 'Renamed', portions: 6, notes: 'Hot', ingredientText: TEXT });
+    expect(after.lines).toEqual(fixed.lines);
+    expect(after.total).toEqual(fixed.total);
+    expect(after.perPortion.kcal).toBeCloseTo(fixed.total.kcal / 6, 5);
+  });
+
+  it('fixing a wrong match leaves other meals that use the matched ingredient alone', async () => {
+    const milk = await createIngredient(db, userId, {
+      name: 'milk',
+      state: 'raw',
+      kind: 'generic',
+      per100g: { kcal: 64, proteinG: 3.3, carbsG: 4.8, fatG: 3.6 },
+      source: 'estimate',
+    });
+    const latte = await saveRecipe(db, userId, null, { name: 'Latte', portions: 1, text: '200 g milk' }, fake);
+    const latteBefore = await getRecipe(db, userId, latte);
+    expect(latteBefore.lines[0].ingredient?.id).toBe(milk.id);
+
+    const oat = await saveRecipe(
+      db,
+      userId,
+      null,
+      { name: 'Oat latte', portions: 1, text: '200 g oat milk, 50 g almond milk' },
+      matchingAllTo('milk'),
+    );
+    const wrong = await getRecipe(db, userId, oat);
+    expect(wrong.lines.map((l) => l.ingredient?.id)).toEqual([milk.id, milk.id]);
+
+    await matchLine(db, userId, wrong.lines[0].id, { kind: 'usda', fdcId: 9000002 }, fake);
+    await labelLine(db, userId, wrong.lines[1].id, { value: 20, unit: 'kcal', proteinG: 1, carbsG: 1, fatG: 1 });
+
+    expect(await getRecipe(db, userId, latte)).toEqual(latteBefore);
+    const [milkAfter] = await db.select().from(ingredient).where(eq(ingredient.id, milk.id));
+    expect(milkAfter).toMatchObject({ name: 'milk', kcal: 64, source: 'estimate' });
+    const fixed = await getRecipe(db, userId, oat);
+    expect(fixed.lines[0].ingredient).toMatchObject({ name: 'oat milk', source: 'usda' });
+    expect(fixed.lines[0].nutrition?.kcal).toBeCloseTo(730, 5);
+    expect(fixed.lines[1].ingredient).toMatchObject({ name: 'almond milk', source: 'label' });
+    expect(fixed.lines[1].nutrition?.kcal).toBeCloseTo(10, 5);
+  });
+
+  it('rematching a wrong match to another saved food keeps the saved food it was matched to', async () => {
+    const milk = await createIngredient(db, userId, {
+      name: 'milk',
+      state: 'raw',
+      kind: 'generic',
+      per100g: { kcal: 64, proteinG: 3.3, carbsG: 4.8, fatG: 3.6 },
+      source: 'estimate',
+    });
+    const oatMilk = await createIngredient(db, userId, {
+      name: 'Oatly',
+      state: 'raw',
+      kind: 'packaged',
+      per100g: { kcal: 46, proteinG: 1, carbsG: 6.7, fatG: 1.5 },
+      source: 'label',
+    });
+    const id = await saveRecipe(db, userId, null, { name: 'Oat latte', portions: 1, text: '200 g oat milk' }, matchingAllTo('milk'));
+    const line = (await getRecipe(db, userId, id)).lines[0];
+    await matchLine(db, userId, line.id, { kind: 'saved', id: oatMilk.id }, fake);
+    expect((await getRecipe(db, userId, id)).lines[0].ingredient?.id).toBe(oatMilk.id);
+    expect(await db.select({ id: ingredient.id }).from(ingredient).where(eq(ingredient.id, milk.id))).toHaveLength(1);
   });
 
   it('needs-fixing lines count as zero and are listed', async () => {
@@ -178,6 +320,23 @@ describe('recipes', () => {
     expect(view.ingredientText).toBe('200 g chicken breast');
     await removeLine(db, userId, lines[0].id);
     expect((await getRecipe(db, userId, id)).ingredientText).toBe('');
+  });
+
+  it('removeLine removes a whole item, never part of another', async () => {
+    const salty = await saveRecipe(db, userId, null, { ...input, text: 'salt and pepper, salt' }, fake);
+    const saltLines = (await getRecipe(db, userId, salty)).lines;
+    await removeLine(db, userId, saltLines[1].id);
+    expect((await getRecipe(db, userId, salty)).ingredientText).toBe('salt and pepper');
+
+    const rice = await saveRecipe(db, userId, null, { ...input, text: '110 g rice, 10 g rice' }, fake);
+    const riceLines = (await getRecipe(db, userId, rice)).lines;
+    await removeLine(db, userId, riceLines[1].id);
+    expect((await getRecipe(db, userId, rice)).ingredientText).toBe('110 g rice');
+
+    const middle = await saveRecipe(db, userId, null, { ...input, text: '1 egg, 10 g rice, 1 egg' }, fake);
+    const middleLines = (await getRecipe(db, userId, middle)).lines;
+    await removeLine(db, userId, middleLines[1].id);
+    expect((await getRecipe(db, userId, middle)).ingredientText).toBe('1 egg, 1 egg');
   });
 
   it('removeLine handles line breaks', async () => {

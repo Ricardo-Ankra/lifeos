@@ -15,7 +15,7 @@ import {
   per100gProblem,
   type Per100g,
 } from '@/domain/nutrition';
-import { NotFoundError, ValidationError } from './errors';
+import { logUnexpected, NotFoundError, ValidationError } from './errors';
 import type { SavedRef } from './meal-ai';
 import type { MealServices } from './meal-services';
 import { checkId } from './schemas';
@@ -130,7 +130,7 @@ export async function searchFoods(
         choices.push({ kind: 'usda', fdcId: c.fdcId, name: c.description, per100g: c.per100g });
       }
     } catch (err) {
-      console.error(`USDA search failed: ${err instanceof Error ? err.name : typeof err}`);
+      logUnexpected('USDA search', err);
     }
   }
   return choices;
@@ -139,6 +139,51 @@ export async function searchFoods(
 export type LineTarget = { ingredientId: string | null; name: string; state: IngredientState };
 export type MatchChoice = { kind: 'saved'; id: string } | { kind: 'usda'; fdcId: number };
 
+const UNUSABLE_FOOD = "That food's figures look wrong. Choose another.";
+
+/** True when this ingredient was made from this line: same normalised name and state. */
+export function madeFromLine(row: Pick<IngredientRow, 'normName' | 'state'>, target: LineTarget): boolean {
+  return row.normName === normaliseName(target.name) && row.state === target.state;
+}
+
+/** The line's ingredient now. One that has gone since counts as none. */
+async function currentOf(db: Db, userId: string, target: LineTarget): Promise<IngredientRow | undefined> {
+  if (!target.ingredientId) return undefined;
+  const id = checkId(target.ingredientId, 'Ingredient');
+  return (await getIngredients(db, userId, [id])).get(id);
+}
+
+type Fix = { per100g: Per100g; source: NutritionSource; kind: IngredientKind; usdaFdcId: number | null };
+
+/** Writes a fix onto the ingredient named after the line, creating it if need be. */
+async function upsertNamed(db: Db, userId: string, name: string, state: IngredientState, fix: Fix): Promise<string> {
+  const values = { ...fix.per100g, source: fix.source, kind: fix.kind, usdaFdcId: fix.usdaFdcId };
+  const [row] = await db
+    .insert(ingredient)
+    .values({ userId, name: name.trim(), normName: normaliseName(name), state, ...values })
+    .onConflictDoUpdate({
+      target: [ingredient.userId, ingredient.normName, ingredient.state],
+      set: { ...values, updatedAt: new Date() },
+    })
+    .returning({ id: ingredient.id });
+  return row.id;
+}
+
+async function overwrite(db: Db, userId: string, id: string, fix: Fix): Promise<string> {
+  const rows = await db
+    .update(ingredient)
+    .set({ ...fix.per100g, source: fix.source, kind: fix.kind, usdaFdcId: fix.usdaFdcId, updatedAt: new Date() })
+    .where(and(eq(ingredient.id, id), eq(ingredient.userId, userId)))
+    .returning({ id: ingredient.id });
+  if (rows.length === 0) throw new NotFoundError('Ingredient');
+  return rows[0].id;
+}
+
+/**
+ * Points a line at a food. A saved choice is used as it is. A USDA food overwrites the line's
+ * ingredient only when that ingredient was made from this line; a wrong match (the AI's pick or
+ * a name lookup) stays untouched, and the ingredient named after the line takes the food instead.
+ */
 export async function applyMatch(
   db: Db,
   userId: string,
@@ -152,30 +197,14 @@ export async function applyMatch(
     if (!found.has(choice.id)) throw new NotFoundError('Ingredient');
     return choice.id;
   }
+  if (!(Number.isInteger(choice.fdcId) && choice.fdcId > 0)) throw new ValidationError({ form: UNUSABLE_FOOD });
   const food = services.usda ? await services.usda.get(choice.fdcId) : null;
   if (!food) throw new NotFoundError('Food');
-  if (per100gProblem(food.per100g) !== null) {
-    throw new ValidationError({ form: "That food's figures look wrong. Choose another." });
-  }
-  if (target.ingredientId) {
-    checkId(target.ingredientId, 'Ingredient');
-    const rows = await db
-      .update(ingredient)
-      .set({ ...food.per100g, source: 'usda', kind: 'generic', usdaFdcId: food.fdcId, updatedAt: new Date() })
-      .where(and(eq(ingredient.id, target.ingredientId), eq(ingredient.userId, userId)))
-      .returning({ id: ingredient.id });
-    if (rows.length === 0) throw new NotFoundError('Ingredient');
-    return rows[0].id;
-  }
-  const row = await createIngredient(db, userId, {
-    name: target.name,
-    state: target.state,
-    kind: 'generic',
-    per100g: food.per100g,
-    source: 'usda',
-    usdaFdcId: food.fdcId,
-  });
-  return row.id;
+  if (per100gProblem(food.per100g) !== null) throw new ValidationError({ form: UNUSABLE_FOOD });
+  const fix: Fix = { per100g: food.per100g, source: 'usda', kind: 'generic', usdaFdcId: food.fdcId };
+  const current = await currentOf(db, userId, target);
+  if (current && madeFromLine(current, target)) return overwrite(db, userId, current.id, fix);
+  return upsertNamed(db, userId, target.name, target.state, fix);
 }
 
 export type LabelInput = { value: number; unit: EnergyUnit; proteinG: number; carbsG: number; fatG: number };
@@ -208,6 +237,11 @@ function checkLabel(input: LabelInput): Per100g {
   return p;
 }
 
+/**
+ * Label values for a line. They update the line's own packaged or estimated ingredient in place.
+ * On a generic USDA ingredient they make a separate "<name> (pack)" ingredient, so the USDA food
+ * stays intact. A wrong match stays untouched: the ingredient named after the line takes the values.
+ */
 export async function applyLabel(
   db: Db,
   userId: string,
@@ -215,27 +249,15 @@ export async function applyLabel(
   input: LabelInput,
 ): Promise<string> {
   const p = checkLabel(input);
-  const current = target.ingredientId
-    ? (await getIngredients(db, userId, [checkId(target.ingredientId, 'Ingredient')])).get(target.ingredientId)
-    : undefined;
-  let id: string;
-  if (current && current.source !== 'usda') {
-    id = current.id;
-  } else {
-    const pack = await createIngredient(db, userId, {
-      name: `${target.name} (pack)`,
-      state: target.state,
-      kind: 'packaged',
-      per100g: p,
-      source: 'label',
-    });
-    id = pack.id;
+  const fix: Fix = { per100g: p, source: 'label', kind: 'packaged', usdaFdcId: null };
+  const current = await currentOf(db, userId, target);
+  if (current && madeFromLine(current, target)) {
+    if (current.source !== 'usda') return overwrite(db, userId, current.id, fix);
+  } else if (current) {
+    const named = await findByName(db, userId, target.name, target.state);
+    if (!named || named.source !== 'usda') return upsertNamed(db, userId, target.name, target.state, fix);
   }
-  await db
-    .update(ingredient)
-    .set({ ...p, source: 'label', kind: 'packaged', usdaFdcId: null, updatedAt: new Date() })
-    .where(and(eq(ingredient.id, id), eq(ingredient.userId, userId)));
-  return id;
+  return upsertNamed(db, userId, `${target.name} (pack)`, target.state, fix);
 }
 
 export async function deleteIfUnused(db: Db, userId: string, ingredientId: string): Promise<void> {

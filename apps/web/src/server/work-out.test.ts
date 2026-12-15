@@ -196,6 +196,18 @@ describe('workOut', () => {
     expect(await rows()).toHaveLength(1);
   });
 
+  it('a kept line with no ingredient is worked out again and keeps its grams', async () => {
+    const kept = new Map([
+      ['basmati rice', { grams: 80, ingredientId: null }],
+      ['2 egg', { grams: null, ingredientId: null }],
+    ]);
+    const [rice, egg] = await workOut(db, userId, 'basmati rice, 2 egg', fake, kept);
+    expect(rice.ingredient?.source).toBe('usda');
+    expect(rice.grams).toBe(80);
+    expect(egg.ingredient?.source).toBe('usda');
+    expect(egg.grams).toBe(100);
+  });
+
   it('drops USDA candidates that fail the limits before the AI sees them, and accepts 0 kcal', async () => {
     const lard = { fdcId: 1, description: 'Lard', per100g: { kcal: 960, proteinG: 0, carbsG: 0, fatG: 100 } };
     const salt = { fdcId: 2, description: 'Salt, table', per100g: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 } };

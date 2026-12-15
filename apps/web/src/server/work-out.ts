@@ -1,7 +1,7 @@
 import type { Db } from '@/db/client';
 import type { IngredientKind, IngredientState, NutritionSource } from '@/db/schema';
 import { normaliseName, per100gProblem, type Per100g } from '@/domain/nutrition';
-import { ValidationError } from './errors';
+import { logUnexpected, ValidationError } from './errors';
 import {
   createIngredient,
   findByName,
@@ -62,7 +62,7 @@ async function searchCandidates(services: MealServices, group: Group): Promise<U
     const found = await services.usda.search(group.search?.trim() || group.name);
     return found.filter((c) => per100gProblem(c.per100g) === null);
   } catch (err) {
-    console.error(`USDA search failed: ${err instanceof Error ? err.name : typeof err}`);
+    logUnexpected('USDA search', err);
     return [];
   }
 }
@@ -100,8 +100,11 @@ export async function workOut(
     const name = line.name.trim().slice(0, MAX_NAME);
     matched.push(null);
     groupOf.push(null);
-    if (keptEntry) {
-      matched[i] = keptEntry.ingredientId ? (byId.get(keptEntry.ingredientId) ?? null) : null;
+    // A kept line with an ingredient stays as the owner left it. One without is worked out again,
+    // so "Work it out" retries a line that needed fixing; any grams the owner gave it still win.
+    const keptRow = keptEntry?.ingredientId ? byId.get(keptEntry.ingredientId) : undefined;
+    if (keptRow) {
+      matched[i] = keptRow;
     } else if (normaliseName(name)) {
       const saved = line.savedId && refIds.has(line.savedId) ? byId.get(line.savedId) : undefined;
       matched[i] = saved ?? (await findByName(db, userId, name, line.state));
@@ -163,7 +166,7 @@ export async function workOut(
 
   return parsed.map((line, i) => {
     const row = matched[i] ?? (groupOf[i] ? (created.get(groupOf[i].key) ?? null) : null);
-    const grams = cleanGrams(keptEntries[i] ? keptEntries[i].grams : line.grams);
+    const grams = cleanGrams(keptEntries[i]?.grams ?? line.grams);
     return worked(line, grams, row);
   });
 }

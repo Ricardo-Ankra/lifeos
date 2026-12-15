@@ -34,3 +34,21 @@ export function parseInput<T>(schema: ZodType<T>, input: unknown): T {
   if (result.success) return result.data;
   throw new ValidationError(zodFields(result.error));
 }
+
+/**
+ * One line about an unexpected error that never carries the owner's text: the error's name,
+ * plus its cause's code when that is a string. Messages are left out, because a database
+ * error's message holds the query's parameters, and those hold what the owner typed.
+ */
+export function describeError(err: unknown): string {
+  if (!(err instanceof Error)) return typeof err;
+  const cause: unknown = err.cause;
+  const code =
+    typeof cause === 'object' && cause !== null && 'code' in cause && typeof cause.code === 'string' ? cause.code : null;
+  return code ? `${err.name} (${code})` : err.name;
+}
+
+/** Logs an unexpected failure in one line, with no owner text. */
+export function logUnexpected(what: string, err: unknown): void {
+  console.error(`${what} failed: ${describeError(err)}`);
+}
