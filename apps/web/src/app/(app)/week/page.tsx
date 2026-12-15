@@ -7,17 +7,18 @@ import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
 import { ForecastStrip } from '@/components/forecast-strip';
 import { BackIcon, ChevronIcon } from '@/components/icons';
+import type { RecipeOption } from '@/components/meal-picker';
 import { ProfileGate } from '@/components/profile-gate';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
-import { DayStrip } from '@/components/week/day-strip';
+import { WeekDays } from '@/components/week/day-strip';
 import { CopyLastWeekButton, OfflineNote, PlanSlot } from '@/components/week/plan-slot';
 import { addDays, formatLongDay, formatWeekRange, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
-import { formatEnergy } from '@/domain/energy';
+import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { ZERO } from '@/domain/nutrition';
 import { SLOTS } from '@/domain/plan';
-import { listEaters } from '@/server/eaters';
+import { listEaters, type EaterView } from '@/server/eaters';
 import { ValidationError } from '@/server/errors';
-import { checkPlanWeek, countPlanItemsInWeek, loadWeekPlan } from '@/server/plan';
+import { checkPlanWeek, countPlanItemsInWeek, loadWeekPlan, type DayPlan } from '@/server/plan';
 import { listRecipes } from '@/server/recipes';
 import { loadWeekForecast } from '@/server/week';
 
@@ -55,6 +56,78 @@ function Header({ weekStart, now }: { weekStart: Day; now: Date }) {
         {link(next, 'Next week', <ChevronIcon size={22} />)}
       </div>
     </header>
+  );
+}
+
+/** One day of the plan: its energy and macros, then each meal time. */
+function DayPanel({
+  plan,
+  eaters,
+  recipes,
+  unit,
+  today,
+  weekStart,
+  days,
+  targetIntake,
+}: {
+  plan: DayPlan;
+  eaters: EaterView[];
+  recipes: RecipeOption[];
+  unit: EnergyUnit;
+  today: Day;
+  weekStart: Day;
+  days: Day[];
+  targetIntake: number;
+}) {
+  const total = plan.total ?? ZERO;
+  const titleId = `day-title-${plan.day}`;
+  return (
+    <>
+      <section aria-labelledby={titleId} className="flex flex-col gap-0.5 px-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <h2 id={titleId} className={sectionTitle}>
+            {formatLongDay(plan.day)}
+          </h2>
+          <p className="text-sm font-semibold text-muted">
+            <span className="font-bold text-ink">{formatEnergy(total.kcal, unit).replace(/ (kcal|kJ)$/, '')}</span> of{' '}
+            <EnergyText kcal={targetIntake} unit={unit} />
+          </p>
+        </div>
+        <p className="text-sm font-semibold text-muted">
+          P {Math.round(total.proteinG)} g · C {Math.round(total.carbsG)} g · F {Math.round(total.fatG)} g
+        </p>
+      </section>
+
+      {recipes.length === 0 ? (
+        <p className={`${panel} px-5 py-4`}>
+          <Link href="/meals/new" className="text-[0.9375rem] font-bold text-ink underline underline-offset-4">
+            Build a meal first, then plan it here.
+          </Link>
+        </p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {SLOTS.map((slot) => (
+            <PlanSlot
+              key={slot}
+              slot={slot}
+              items={plan.items.filter((i) => i.slot === slot)}
+              eaters={eaters}
+              recipes={recipes}
+              unit={unit}
+              today={today}
+              weekStart={weekStart}
+              days={days}
+              selectedDay={plan.day}
+            />
+          ))}
+        </div>
+      )}
+      {plan.alsoLogged && (
+        <p className={`${noteText} -mt-2 px-1`}>
+          Also logged: <EnergyText kcal={plan.alsoLogged.kcal} unit={unit} />
+        </p>
+      )}
+    </>
   );
 }
 
@@ -101,8 +174,6 @@ export default async function WeekPage({
   ]);
   const weekIsEmpty = plan.every((d) => d.items.length === 0);
   const offerCopy = weekIsEmpty && (await countPlanItemsInWeek(db, userId, addDays(weekStart, -7))) > 0;
-  const day = plan.find((d) => d.day === selected) ?? plan[0];
-  const total = day.total ?? ZERO;
   const todayIndex = forecast.days.findIndex((d) => d.status === 'today');
 
   return (
@@ -112,57 +183,26 @@ export default async function WeekPage({
         <OfflineNote />
         {offerCopy && <CopyLastWeekButton weekStart={weekStart} />}
 
-        <DayStrip
+        <WeekDays
+          key={weekStart}
           weekStart={weekStart}
           days={plan.map((d) => ({ day: d.day, kcal: d.total?.kcal ?? null }))}
-          selected={selected}
+          initial={selected}
           unit={unit}
+          panels={plan.map((d) => (
+            <DayPanel
+              key={d.day}
+              plan={d}
+              eaters={eaters}
+              recipes={recipes}
+              unit={unit}
+              today={today}
+              weekStart={weekStart}
+              days={days}
+              targetIntake={forecast.dailyTarget.intake}
+            />
+          ))}
         />
-
-        <section aria-labelledby="day-title" className="flex flex-col gap-0.5 px-1">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <h2 id="day-title" className={sectionTitle}>
-              {formatLongDay(selected)}
-            </h2>
-            <p className="text-sm font-semibold text-muted">
-              <span className="font-bold text-ink">{formatEnergy(total.kcal, unit).replace(/ (kcal|kJ)$/, '')}</span> of{' '}
-              <EnergyText kcal={forecast.dailyTarget.intake} unit={unit} />
-            </p>
-          </div>
-          <p className="text-sm font-semibold text-muted">
-            P {Math.round(total.proteinG)} g · C {Math.round(total.carbsG)} g · F {Math.round(total.fatG)} g
-          </p>
-        </section>
-
-        {recipes.length === 0 ? (
-          <p className={`${panel} px-5 py-4`}>
-            <Link href="/meals/new" className="text-[0.9375rem] font-bold text-ink underline underline-offset-4">
-              Build a meal first, then plan it here.
-            </Link>
-          </p>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {SLOTS.map((slot) => (
-              <PlanSlot
-                key={slot}
-                slot={slot}
-                items={day.items.filter((i) => i.slot === slot)}
-                eaters={eaters}
-                recipes={recipes}
-                unit={unit}
-                today={today}
-                weekStart={weekStart}
-                days={days}
-                selectedDay={selected}
-              />
-            ))}
-          </div>
-        )}
-        {day.alsoLogged && (
-          <p className={`${noteText} -mt-2 px-1`}>
-            Also logged: <EnergyText kcal={day.alsoLogged.kcal} unit={unit} />
-          </p>
-        )}
 
         <ForecastStrip
           forecast={forecast}

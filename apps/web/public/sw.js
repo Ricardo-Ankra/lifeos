@@ -47,8 +47,21 @@ async function pageNetworkFirst(request) {
     }
     return response;
   } catch {
-    return (await caches.match(request)) || (await caches.match(OFFLINE_URL));
+    return (await caches.match(request)) || (await sameWeek(request)) || (await caches.match(OFFLINE_URL));
   }
+}
+
+// The Week page holds all seven days of its week and picks the one shown from the address,
+// so a saved copy of the same week answers for any day of it. Same week means the same
+// `start`, including none at all (this week, as /week shows it).
+async function sameWeek(request) {
+  const url = new URL(request.url);
+  if (url.pathname !== '/week') return undefined;
+  const start = url.searchParams.get('start');
+  const cache = await caches.open(CACHE);
+  const saved = await cache.keys(request, { ignoreSearch: true });
+  const match = saved.find((key) => new URL(key.url).searchParams.get('start') === start);
+  return match && cache.match(match);
 }
 
 async function otherNavigation(request) {

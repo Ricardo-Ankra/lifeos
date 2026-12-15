@@ -101,7 +101,8 @@ test('plans a meal on two days and copies the week', async ({ page }) => {
   await expect(dayLinks(page).nth(0)).toHaveAccessibleName(new RegExp(`^Monday .*, ${energy}$`));
   await expect(dayLinks(page).nth(1)).toHaveAccessibleName(new RegExp(`^Tuesday .*, ${energy}$`));
   await expect(dayLinks(page).nth(2)).toHaveAccessibleName(/^Wednesday .*, nothing planned$/);
-  await expect(page.getByText(`${energy.replace(/ kcal$/, '')} of `)).toBeVisible();
+  // Every day of the week is in the page; only the open one shows.
+  await expect(page.getByText(`${energy.replace(/ kcal$/, '')} of `).filter({ visible: true })).toHaveCount(1);
 
   await openDay(page, 1);
   await expect(planned(page, 'Breakfast')).toHaveCount(1);

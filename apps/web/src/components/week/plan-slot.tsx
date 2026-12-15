@@ -427,7 +427,7 @@ export function PlanSlot({
   const online = useOnline();
   const [adding, setAdding] = useState(false);
   const name = SLOT_NAMES[slot];
-  const titleId = `slot-${slot}`;
+  const titleId = `slot-${selectedDay}-${slot}`;
   return (
     <section aria-labelledby={titleId} className={`${panel} px-5 pt-2 pb-2`}>
       <div className="flex min-h-12 items-center justify-between gap-3">

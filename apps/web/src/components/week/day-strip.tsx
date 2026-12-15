@@ -1,20 +1,29 @@
+'use client';
+
 import Link from 'next/link';
+import { useSyncExternalStore } from 'react';
 import { formatLongDay, formatShortWeekday, type Day } from '@/domain/dates';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 
 export type StripDay = { day: Day; kcal: number | null };
 
-/** The week's seven days, each with the owner's planned and logged energy; one is open below. */
+/**
+ * The week's seven days, each with the owner's planned and logged energy; one is open below.
+ * Each day is a real link, so it works before the page's script loads and as a deep link;
+ * with `onPick`, a plain tap picks the day here instead of loading a page.
+ */
 export function DayStrip({
   weekStart,
   days,
   selected,
   unit,
+  onPick,
 }: {
   weekStart: Day;
   days: StripDay[];
   selected: Day;
   unit: EnergyUnit;
+  onPick?: (day: Day) => void;
 }) {
   return (
     <nav aria-label="Days">
@@ -26,6 +35,15 @@ export function DayStrip({
             <li key={day}>
               <Link
                 href={`/week?start=${weekStart}&day=${day}`}
+                prefetch={false}
+                onClick={(event) => {
+                  // Let a new tab or window open as the browser would.
+                  if (!onPick || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                    return;
+                  }
+                  event.preventDefault();
+                  onPick(day);
+                }}
                 aria-current={current ? 'date' : undefined}
                 aria-label={`${formatLongDay(day)}, ${energy ?? 'nothing planned'}`}
                 scroll={false}
@@ -50,5 +68,61 @@ export function DayStrip({
         })}
       </ol>
     </nav>
+  );
+}
+
+// Fired after a pick rewrites the address, so the shown day follows it.
+const PICKED = 'lifeos:day-picked';
+
+function onPicked(change: () => void) {
+  window.addEventListener(PICKED, change);
+  return () => window.removeEventListener(PICKED, change);
+}
+
+/**
+ * The day strip and the seven days' plans, all in the page, with one shown. Picking a day
+ * switches here and records it in the address, so every day of a saved week reads offline.
+ * The address decides the day: a page saved for offline use may have been saved showing
+ * another day than the address now asks for. `panels` holds one day each, in the order of `days`.
+ */
+export function WeekDays({
+  weekStart,
+  days,
+  initial,
+  unit,
+  panels,
+}: {
+  weekStart: Day;
+  days: StripDay[];
+  initial: Day;
+  unit: EnergyUnit;
+  panels: React.ReactNode[];
+}) {
+  const inAddress = useSyncExternalStore(
+    onPicked,
+    () => {
+      const asked = new URL(window.location.href).searchParams.get('day');
+      return days.some((d) => d.day === asked) ? asked : null;
+    },
+    () => null,
+  );
+  const selected = inAddress ?? initial;
+
+  const pick = (day: Day) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('day', day);
+    window.history.replaceState(null, '', url);
+    window.dispatchEvent(new Event(PICKED));
+  };
+
+  return (
+    <>
+      <DayStrip weekStart={weekStart} days={days} selected={selected} unit={unit} onPick={pick} />
+      {days.map(({ day }, i) => (
+        <div key={day} hidden={day !== selected} className="contents">
+          {panels[i]}
+        </div>
+      ))}
+    </>
   );
 }
