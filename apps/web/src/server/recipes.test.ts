@@ -242,6 +242,33 @@ describe('recipes', () => {
     if (fixed.lines[1].ingredient) expect(fixed.needsFixing).toEqual([]);
   });
 
+  it('a line the parser could not name is listed by its original text', async () => {
+    const unnamed: MealServices = {
+      ai: {
+        parse: async (text, saved) => [
+          ...(await fake.ai.parse('200 g chicken breast', saved)),
+          {
+            text: 'a pinch of ???',
+            name: ' ., ',
+            state: 'na',
+            quantity: null,
+            unit: null,
+            grams: null,
+            kind: 'generic',
+            savedId: null,
+            search: null,
+          },
+        ],
+        resolve: fake.ai.resolve,
+      },
+      usda: fake.usda,
+    };
+    const id = await saveRecipe(db, userId, null, { ...input, text: '200 g chicken breast, a pinch of ???' }, unnamed);
+    const view = await getRecipe(db, userId, id);
+    expect(view.lines[1].ingredient).toBeNull();
+    expect(view.needsFixing).toEqual(['a pinch of ???']);
+  });
+
   it('lines without an ingredient need fixing even with grams', async () => {
     const id = await saveRecipe(db, userId, null, input, fake);
     const view = await getRecipe(db, userId, id);

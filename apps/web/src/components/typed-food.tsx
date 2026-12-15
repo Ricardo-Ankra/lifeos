@@ -15,7 +15,7 @@ import { addUp, forGrams, ZERO } from '@/domain/nutrition';
 import type { WorkedLine } from '@/server/work-out';
 import type { IngredientState } from '@/db/schema';
 import type { EntryState } from './entry-state';
-import { LineList, type DisplayLine, type LineHandlers } from './meals/line-list';
+import { labelOf, LineList, type DisplayLine, type LineHandlers } from './meals/line-list';
 import { NutritionSummary } from './meals/nutrition-summary';
 import { errorText, fieldLabel, input, primaryButton, secondaryButton } from './ui';
 
@@ -79,7 +79,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
     change(index, { ingredient: result.ingredient });
     return OK;
   };
-  const targetOf = (l: TypedLine) => ({ ingredientId: l.ingredient?.id ?? null, name: l.name, state: l.state });
+  const targetOf = (l: TypedLine) => ({ ingredientId: l.ingredient?.id ?? null, name: labelOf(l), state: l.state });
 
   const handlers: LineHandlers = {
     onGrams: async (key, grams) => {
@@ -142,12 +142,12 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
     source: l.ingredient?.source ?? null,
   }));
   const counted = lines.flatMap((l) => (l.grams !== null && l.ingredient ? [forGrams(l.ingredient.per100g, l.grams)] : []));
-  const needsFixing = lines.filter((l) => l.grams === null || l.ingredient === null).map((l) => l.name);
+  const needsFixing = lines.filter((l) => l.grams === null || l.ingredient === null).map(labelOf);
   const total = counted.length > 0 ? addUp(counted) : ZERO;
 
   const log = () => {
     start(async () => {
-      const ready = lines.flatMap((l) => (l.grams !== null && l.ingredient ? [{ name: l.name, grams: l.grams, ingredientId: l.ingredient.id }] : []));
+      const ready = lines.flatMap((l) => (l.grams !== null && l.ingredient ? [{ name: labelOf(l), grams: l.grams, ingredientId: l.ingredient.id }] : []));
       const result = await attempt(() => logTypedAction({ text, lines: ready }), problem({ form: TRY_AGAIN }));
       if (Object.keys(result.errors).length > 0) {
         setFormError(result.errors.form ?? result.errors.text ?? null);

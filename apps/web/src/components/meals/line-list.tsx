@@ -3,6 +3,7 @@
 import { useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import type { NutritionSource } from '@/db/schema';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
+import { normaliseName } from '@/domain/nutrition';
 import type { FoodChoice, LabelInput, MatchChoice } from '@/server/ingredients';
 import type { EntryState } from '../entry-state';
 import { MoreDetail } from '../more-detail';
@@ -13,6 +14,11 @@ import { dangerButton, errorText, fieldLabel, input, noteText, panel, primaryBut
 const SOURCE_BADGE: Record<NutritionSource, string> = { usda: 'USDA', estimate: 'estimate', label: 'label' };
 
 type Outcome = EntryState | void;
+
+/** What to call a line: its name, or its original text when the parser could not name it. */
+export function labelOf(line: { name: string; text: string }): string {
+  return normaliseName(line.name) ? line.name : line.text;
+}
 
 /** What a row shows, whatever screen it comes from. A null grams or source shows `needs fixing`. */
 export type DisplayLine = {
@@ -212,6 +218,7 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, 
 function LineRow({ line, unit, handlers }: { line: DisplayLine; unit: EnergyUnit; handlers: LineHandlers }) {
   const [open, setOpen] = useState(false);
   const source = line.grams === null ? null : line.source;
+  const name = labelOf(line);
   // Any change that works closes the panel; a problem keeps it open with the message.
   const closing = async (change: Promise<Outcome>): Promise<Outcome> => {
     const result = await change;
@@ -228,7 +235,7 @@ function LineRow({ line, unit, handlers }: { line: DisplayLine; unit: EnergyUnit
       >
         <span className="w-14 shrink-0 text-sm font-bold">{line.grams === null ? 'No amount' : `${line.grams} g`}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[0.9375rem] leading-5 font-bold">{line.name}</span>
+          <span className="block truncate text-[0.9375rem] leading-5 font-bold">{name}</span>
           <Badge source={source} />
         </span>
         <span className="shrink-0 text-right text-[0.9375rem] font-bold">
@@ -237,7 +244,7 @@ function LineRow({ line, unit, handlers }: { line: DisplayLine; unit: EnergyUnit
       </button>
       {open && (
         <LineFixPanel
-          line={{ name: line.name, grams: line.grams, source }}
+          line={{ name, grams: line.grams, source }}
           unit={unit}
           onGrams={(g) => closing(handlers.onGrams(line.key, g))}
           onMatch={(choice) => closing(handlers.onMatch(line.key, choice))}

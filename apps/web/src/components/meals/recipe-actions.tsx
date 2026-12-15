@@ -29,7 +29,7 @@ export function RecipeActions({ id }: { id: string }) {
       {confirming && (
         <form action={deleteRecipeAction} className="flex flex-col gap-1 rounded-2xl bg-danger-soft p-3">
           <input type="hidden" name="id" value={id} />
-          <p className={noteText}>This removes the meal and its ingredients.</p>
+          <p className={noteText}>This removes the meal. Food you have logged from it stays as it is.</p>
           <div className="flex gap-1">
             <button type="submit" className={dangerButton}>
               Delete for good
