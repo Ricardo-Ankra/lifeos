@@ -2,10 +2,19 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/client';
 import { closeTestDbs } from '@/db/test-db';
 import { logDayFor } from '@/domain/dates';
+import { typedValue } from '@/components/entry-state';
+import { createIngredient } from './ingredients';
+import { createFakeMealAi } from './meal-ai-fake';
+import type { MealServices } from './meal-services';
+import { deleteRecipe, saveRecipe } from './recipes';
+import { createFakeUsdaClient } from './usda-fake';
 import {
   addFoodEntry,
   deleteFoodEntry,
+  estimateNote,
   listFood,
+  logRecipe,
+  logTyped,
   NotFoundError,
   updateFoodEntry,
   ValidationError,
@@ -109,5 +118,186 @@ describe('food log', () => {
     expect(row.name).toBe('Toast');
     await deleteFoodEntry(db, userId, id);
     expect(await listFood(db, userId, day)).toEqual([]);
+  });
+});
+
+describe('logging from recipes and typed food', () => {
+  let db: Db;
+  let userId: string;
+  const services: MealServices = { ai: createFakeMealAi(), usda: createFakeUsdaClient() };
+  const TEXT = '200 g chicken breast, 100 g basmati rice, 40 g sweet chilli sauce';
+  beforeEach(async () => ({ db, userId } = await setup()));
+  afterEach(closeTestDbs);
+
+  const makeRecipe = () => saveRecipe(db, userId, null, { name: 'Chicken rice', portions: 2, text: TEXT }, services);
+
+  it('logs a recipe portion', async () => {
+    const recipeId = await makeRecipe();
+    const { id, day } = await logRecipe(db, userId, { recipeId, portions: 1.5 }, now);
+    const [row] = (await listFood(db, userId, day)).filter((r) => r.id === id);
+    expect(row.kcal).toBeCloseTo(507.75, 5);
+    expect(row.name).toBe('Chicken rice, 1.5 portions');
+    expect(row.source).toBe('recipe');
+    expect(row.recipeId).toBe(recipeId);
+    expect(row.isEstimate).toBe(true);
+    expect(row.sourceNote).toBe('Estimated: sweet chilli sauce.');
+    expect(row.enteredUnit).toBe('kcal');
+    expect(row.enteredValue).toBe(row.kcal);
+  });
+
+  it('keeps the recipe name for 1 portion', async () => {
+    const recipeId = await makeRecipe();
+    const { id, day } = await logRecipe(db, userId, { recipeId, portions: 1 }, now);
+    const row = (await listFood(db, userId, day)).find((r) => r.id === id);
+    expect(row?.name).toBe('Chicken rice');
+  });
+
+  it('rejects 0.25, 0 and 10.5 portions', async () => {
+    const recipeId = await makeRecipe();
+    for (const portions of [0.25, 0, 10.5]) {
+      const err = await logRecipe(db, userId, { recipeId, portions }, now).catch((e) => e);
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err.fields.portions).toBe('Choose 0.5 to 10 portions, in halves.');
+    }
+  });
+
+  it("will not log another owner's recipe", async () => {
+    const recipeId = await makeRecipe();
+    const other = await addOtherUser(db);
+    await expect(logRecipe(db, other, { recipeId, portions: 1 }, now)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("logs in kcal, shows in the owner's unit", async () => {
+    const recipeId = await makeRecipe();
+    const { id, day } = await logRecipe(db, userId, { recipeId, portions: 1 }, now);
+    const row = (await listFood(db, userId, day)).find((r) => r.id === id);
+    if (!row) throw new Error('missing');
+    expect(row.enteredUnit).toBe('kcal');
+    expect(typedValue(row, 'kj')).toBe(String(Math.round(row.kcal * 4.184)));
+  });
+
+  it('editing keeps the recipe link, estimate flag and note', async () => {
+    const recipeId = await makeRecipe();
+    const { id, day } = await logRecipe(db, userId, { recipeId, portions: 1 }, now);
+    await updateFoodEntry(db, userId, id, { name: 'Chicken rice, smaller', value: 300, unit: 'kcal', day });
+    const row = (await listFood(db, userId, day)).find((r) => r.id === id);
+    expect(row?.recipeId).toBe(recipeId);
+    expect(row?.isEstimate).toBe(true);
+    expect(row?.sourceNote).toBe('Estimated: sweet chilli sauce.');
+    expect(row?.kcal).toBe(300);
+  });
+
+  it('deleting the recipe keeps the entry', async () => {
+    const recipeId = await makeRecipe();
+    const { id, day } = await logRecipe(db, userId, { recipeId, portions: 1 }, now);
+    await deleteRecipe(db, userId, recipeId);
+    const row = (await listFood(db, userId, day)).find((r) => r.id === id);
+    expect(row?.recipeId).toBeNull();
+    expect(row?.kcal).toBeCloseTo(338.5, 5);
+  });
+
+  it('uses the given day and refuses one too far ahead', async () => {
+    const recipeId = await makeRecipe();
+    const { day } = await logRecipe(db, userId, { recipeId, portions: 1, day: '2026-12-10' }, now);
+    expect(day).toBe('2026-12-10');
+    const err = await logRecipe(db, userId, { recipeId, portions: 1, day: '2027-02-01' }, now).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err.fields.day).toBeDefined();
+  });
+
+  const food = (name: string, kcal: number, source: 'usda' | 'estimate' = 'usda') =>
+    createIngredient(db, userId, {
+      name,
+      state: 'raw',
+      kind: 'generic',
+      per100g: { kcal, proteinG: 10, carbsG: 20, fatG: 5 },
+      source,
+    });
+
+  it('logs typed food from stored values', async () => {
+    const egg = await food('egg', 143);
+    const bread = await food('bread', 252);
+    const { id, day } = await logTyped(
+      db,
+      userId,
+      {
+        text: ' 1 egg and a slice of bread ',
+        lines: [
+          { name: 'egg', grams: 100, ingredientId: egg.id },
+          { name: 'bread', grams: 50, ingredientId: bread.id },
+        ],
+      },
+      now,
+    );
+    const row = (await listFood(db, userId, day)).find((r) => r.id === id);
+    expect(row?.kcal).toBeCloseTo(269, 5);
+    expect(row?.proteinG).toBeCloseTo(15, 5);
+    expect(row?.name).toBe('1 egg and a slice of bread');
+    expect(row?.source).toBe('text');
+    expect(row?.isEstimate).toBe(false);
+    expect(row?.enteredUnit).toBe('kcal');
+    expect(row?.enteredValue).toBe(row?.kcal);
+  });
+
+  it('flags typed food with an estimated ingredient', async () => {
+    const sauce = await food('sauce', 200, 'estimate');
+    const { id, day } = await logTyped(
+      db,
+      userId,
+      { text: 'sauce', lines: [{ name: 'sauce', grams: 10, ingredientId: sauce.id }] },
+      now,
+    );
+    const row = (await listFood(db, userId, day)).find((r) => r.id === id);
+    expect(row?.isEstimate).toBe(true);
+    expect(row?.sourceNote).toBe('Estimated: sauce.');
+  });
+
+  it("typed food with another owner's ingredient is refused", async () => {
+    const other = await addOtherUser(db);
+    const theirs = await createIngredient(db, other, {
+      name: 'egg',
+      state: 'raw',
+      kind: 'generic',
+      per100g: { kcal: 143, proteinG: 13, carbsG: 1, fatG: 10 },
+      source: 'usda',
+    });
+    const err = await logTyped(
+      db,
+      userId,
+      { text: 'egg', lines: [{ name: 'egg', grams: 100, ingredientId: theirs.id }] },
+      now,
+    ).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(err.fields.form).toBe('Something changed. Work it out again.');
+  });
+
+  it('validates typed food input', async () => {
+    const egg = await food('egg', 143);
+    const line = { name: 'egg', grams: 100, ingredientId: egg.id };
+    const cases: [Parameters<typeof logTyped>[2], string, string][] = [
+      [{ text: '  ', lines: [line] }, 'text', 'Type what you ate.'],
+      [{ text: 'egg', lines: [] }, 'form', 'Nothing to log yet. Work it out first.'],
+      [{ text: 'egg', lines: Array.from({ length: 41 }, () => line) }, 'form', 'Keep it to 40 ingredients.'],
+      [{ text: 'egg', lines: [{ ...line, grams: 0 }] }, 'form', 'Every line needs grams above 0, up to 5,000.'],
+      [{ text: 'egg', lines: [{ ...line, grams: 5001 }] }, 'form', 'Every line needs grams above 0, up to 5,000.'],
+      [{ text: 'egg', lines: [{ ...line, grams: NaN }] }, 'form', 'Every line needs grams above 0, up to 5,000.'],
+    ];
+    for (const [input, field, message] of cases) {
+      const err = await logTyped(db, userId, input, now).catch((e) => e);
+      expect(err).toBeInstanceOf(ValidationError);
+      expect(err.fields[field]).toBe(message);
+    }
+  });
+
+  it('writes estimate notes', () => {
+    expect(estimateNote([{ name: 'a', source: 'usda' }])).toBeNull();
+    expect(estimateNote([])).toBeNull();
+    expect(
+      estimateNote([
+        { name: 'a', source: 'estimate' },
+        { name: 'b', source: null },
+        { name: 'c', source: 'estimate' },
+      ]),
+    ).toBe('Estimated: a, c. Not counted: b.');
   });
 });

@@ -1,10 +1,13 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db/client';
-import { foodLog } from '@/db/schema';
+import { foodLog, type NutritionSource } from '@/db/schema';
 import { logDayFor, type Day } from '@/domain/dates';
 import { kjToKcal, type EnergyUnit } from '@/domain/energy';
+import { addUp, forGrams, times } from '@/domain/nutrition';
 import { NotFoundError, ValidationError, zodFields } from './errors';
+import { getIngredients, per100gOf } from './ingredients';
+import { getRecipe } from './recipes';
 import { checkDay, checkId, dayString, dayTooFarAhead, FUTURE_DAY_MESSAGE, macro } from './schemas';
 
 export { NotFoundError, ValidationError } from './errors';
@@ -109,4 +112,119 @@ export async function listFood(db: Db, userId: string, day: Day) {
     .from(foodLog)
     .where(and(eq(foodLog.userId, userId), eq(foodLog.day, day)))
     .orderBy(asc(foodLog.loggedAt));
+}
+
+export function estimateNote(items: { name: string; source: NutritionSource | null }[]): string | null {
+  const estimated = items.filter((i) => i.source === 'estimate').map((i) => i.name);
+  const missing = items.filter((i) => i.source === null).map((i) => i.name);
+  const parts: string[] = [];
+  if (estimated.length > 0) parts.push(`Estimated: ${estimated.join(', ')}.`);
+  if (missing.length > 0) parts.push(`Not counted: ${missing.join(', ')}.`);
+  return parts.length > 0 ? parts.join(' ') : null;
+}
+
+/** The day rules of addFoodEntry: default to the log day, valid date, no more than 7 days ahead. */
+function resolveDay(given: Day | undefined, now: Date): Day {
+  if (given === undefined) return logDayFor(now);
+  const day = checkDay(given);
+  if (dayTooFarAhead(day, now)) throw new ValidationError({ day: FUTURE_DAY_MESSAGE });
+  return day;
+}
+
+const PORTIONS_MESSAGE = 'Choose 0.5 to 10 portions, in halves.';
+
+export async function logRecipe(
+  db: Db,
+  userId: string,
+  input: { recipeId: string; portions: number; day?: Day },
+  now: Date,
+): Promise<{ id: string; day: Day }> {
+  const { portions } = input;
+  const fields: Record<string, string> = {};
+  if (!(Number.isFinite(portions) && portions >= 0.5 && portions <= 10 && Number.isInteger(portions * 2))) {
+    fields.portions = PORTIONS_MESSAGE;
+  }
+  if (input.day !== undefined) {
+    const parsed = dayString.safeParse(input.day);
+    if (!parsed.success) fields.day = parsed.error.issues[0].message;
+    else if (dayTooFarAhead(parsed.data, now)) fields.day = FUTURE_DAY_MESSAGE;
+  }
+  if (Object.keys(fields).length > 0) throw new ValidationError(fields);
+  const recipe = await getRecipe(db, userId, input.recipeId);
+  const day = input.day ?? logDayFor(now);
+  const eaten = times(recipe.perPortion, portions);
+  const name = (portions === 1 ? recipe.name : `${recipe.name}, ${String(portions)} portions`).slice(0, 200);
+  const note = estimateNote([
+    ...recipe.estimated.map((n) => ({ name: n, source: 'estimate' as const })),
+    ...recipe.needsFixing.map((n) => ({ name: n, source: null })),
+  ]);
+  const [row] = await db
+    .insert(foodLog)
+    .values({
+      userId,
+      day,
+      loggedAt: now,
+      source: 'recipe',
+      name,
+      kcal: eaten.kcal,
+      proteinG: eaten.proteinG,
+      carbsG: eaten.carbsG,
+      fatG: eaten.fatG,
+      enteredUnit: 'kcal',
+      enteredValue: eaten.kcal,
+      isEstimate: recipe.estimated.length > 0 || recipe.needsFixing.length > 0,
+      sourceNote: note,
+      recipeId: recipe.id,
+    })
+    .returning({ id: foodLog.id });
+  return { id: row.id, day };
+}
+
+export type TypedLineInput = { name: string; grams: number; ingredientId: string };
+
+const GRAMS_MESSAGE = 'Every line needs grams above 0, up to 5,000.';
+const STALE_MESSAGE = 'Something changed. Work it out again.';
+
+export async function logTyped(
+  db: Db,
+  userId: string,
+  input: { text: string; lines: TypedLineInput[]; day?: Day },
+  now: Date,
+): Promise<{ id: string; day: Day }> {
+  const text = input.text.trim();
+  if (text.length === 0) throw new ValidationError({ text: 'Type what you ate.' });
+  const { lines } = input;
+  if (lines.length === 0) throw new ValidationError({ form: 'Nothing to log yet. Work it out first.' });
+  if (lines.length > 40) throw new ValidationError({ form: 'Keep it to 40 ingredients.' });
+  if (lines.some((l) => !(Number.isFinite(l.grams) && l.grams > 0 && l.grams <= 5000))) {
+    throw new ValidationError({ form: GRAMS_MESSAGE });
+  }
+  const day = resolveDay(input.day, now);
+  const ids = [...new Set(lines.map((l) => l.ingredientId))];
+  if (!ids.every((id) => z.uuid().safeParse(id).success)) throw new ValidationError({ form: STALE_MESSAGE });
+  const found = await getIngredients(db, userId, ids);
+  const resolved = lines.map((l) => ({ line: l, row: found.get(l.ingredientId) }));
+  if (resolved.some((r) => !r.row)) throw new ValidationError({ form: STALE_MESSAGE });
+  const rows = resolved.flatMap((r) => (r.row ? [{ name: r.line.name, grams: r.line.grams, row: r.row }] : []));
+  const total = addUp(rows.map((r) => forGrams(per100gOf(r.row), r.grams)));
+  const items = rows.map((r) => ({ name: r.name, source: r.row.source }));
+  const [entry] = await db
+    .insert(foodLog)
+    .values({
+      userId,
+      day,
+      loggedAt: now,
+      source: 'text',
+      name: text.slice(0, 200),
+      kcal: total.kcal,
+      proteinG: total.proteinG,
+      carbsG: total.carbsG,
+      fatG: total.fatG,
+      enteredUnit: 'kcal',
+      enteredValue: total.kcal,
+      isEstimate: items.some((i) => i.source === 'estimate'),
+      sourceNote: estimateNote(items),
+    })
+    .returning({ id: foodLog.id });
+  return { id: entry.id, day };
 }
