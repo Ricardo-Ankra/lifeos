@@ -14,7 +14,7 @@ test('weigh-ins show their 7-day averages, the strip and the trend', async ({ pa
   await setProfile(page);
   await page.goto('/progress');
   await expect(page.getByLabel('Week forecast')).toBeVisible();
-  await expect(page.getByText('This week')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This week' })).toBeVisible();
 
   const form = page.getByRole('form', { name: 'Add weigh-in' });
   for (const [n, kg] of [[3, '90'], [2, '89'], [1, '88']] as const) {
@@ -30,7 +30,7 @@ test('weigh-ins show their 7-day averages, the strip and the trend', async ({ pa
   await expect(rows.nth(1)).toContainText('7-day average 89.5 kg');
   await expect(rows.nth(2)).toContainText('7-day average 90.0 kg');
   await expect(page.getByRole('img', { name: /Seven-day average weight/ })).toBeVisible();
-  await expect(page.getByText('No food logged')).toHaveCount(4);
+  await expect(page.getByRole('region', { name: 'Past weeks' }).getByText('No food logged')).toHaveCount(4);
 });
 
 test('rejects a weight out of range under the field', async ({ page }) => {
