@@ -1,14 +1,14 @@
 import Link from 'next/link';
+import { darkButton, panel } from './ui';
 
 /** Shown on Today and Progress until the profile has what the burn calculation needs. */
 export function ProfileGate() {
   return (
-    <div className="flex flex-col gap-3 rounded border border-neutral-300 p-4">
-      <p>Finish your profile so LifeOS can work out your burn.</p>
-      <Link
-        href="/settings"
-        className="flex min-h-11 items-center justify-center rounded bg-neutral-900 px-6 text-base text-white"
-      >
+    <div className={`${panel} flex flex-col gap-5 p-6`}>
+      <p className="text-xl leading-7 font-bold tracking-[-0.01em]">
+        Finish your profile so LifeOS can work out your burn.
+      </p>
+      <Link href="/settings" className={darkButton}>
         Open Settings
       </Link>
     </div>

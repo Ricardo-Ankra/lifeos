@@ -36,7 +36,6 @@ test('Today and Progress show their last-loaded content offline, other screens s
   await expect(page.getByRole('heading', { name: 'Progress' })).toBeVisible();
 
   await page.goto('/settings');
-  await expect(
-    page.getByText("You're offline. Today and Progress show what was last loaded; changes need a connection."),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'You’re offline.' })).toBeVisible();
+  await expect(page.getByText('Today and Progress show what was last loaded; changes need a connection.')).toBeVisible();
 });

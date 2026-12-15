@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/decision/canon.html"
+        ],
+        "createdAt": "2026-12-14T21:05:21.567Z",
+        "reason": "Claude decided: throwaway decision sketch that deliberately shows the category-standard look in Inter for comparison; gitignored, never shipped"
+      }
+    ]
+  }
+}

@@ -1,13 +1,23 @@
 export type TrendPoint = { day: string; average: number };
 
 const W = 320;
-const H = 120;
-const PAD = 12;
+const H = 132;
+const PAD_X = 6;
+const GUTTER = 48; // room on the right for the kg labels
+const PAD_TOP = 16;
+const PAD_BOTTOM = 22;
 
-/** A plain SVG line of the 7-day average weight, scaled to the data. */
+const axisDay = new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const label = (day: string) => axisDay.format(new Date(`${day}T00:00:00Z`));
+
+/** The 7-day average weight as one line, scaled to the data, with the latest point marked. */
 export function WeightTrend({ points }: { points: TrendPoint[] }) {
   if (points.length < 2) {
-    return <p className="text-sm text-neutral-600">Log weigh-ins on two different days to see the trend.</p>;
+    return (
+      <p className="rounded-2xl bg-ground px-4 py-6 text-center text-sm font-semibold text-muted">
+        Log weigh-ins on two different days to see the trend.
+      </p>
+    );
   }
   const values = points.map((p) => p.average);
   let min = Math.min(...values);
@@ -20,22 +30,31 @@ export function WeightTrend({ points }: { points: TrendPoint[] }) {
   const last = points[points.length - 1];
   const t = (day: string) => Date.parse(`${day}T00:00:00Z`);
   const span = Math.max(1, t(last.day) - t(first.day));
-  const x = (day: string) => PAD + ((t(day) - t(first.day)) / span) * (W - 2 * PAD);
-  const y = (v: number) => PAD + (1 - (v - min) / (max - min)) * (H - 2 * PAD);
-  const path = points.map((p) => `${x(p.day).toFixed(1)},${y(p.average).toFixed(1)}`).join(' ');
+  const x = (day: string) => PAD_X + ((t(day) - t(first.day)) / span) * (W - 2 * PAD_X - GUTTER);
+  const y = (v: number) => PAD_TOP + (1 - (v - min) / (max - min)) * (H - PAD_TOP - PAD_BOTTOM);
+  const coords = points.map((p) => `${x(p.day).toFixed(1)},${y(p.average).toFixed(1)}`);
+  const area = `M${coords[0]} L${coords.join(' L')} L${x(last.day).toFixed(1)},${H - PAD_BOTTOM} L${PAD_X},${H - PAD_BOTTOM} Z`;
   const title = `Seven-day average weight, from ${first.average.toFixed(1)} kg on ${first.day} to ${last.average.toFixed(1)} kg on ${last.day}.`;
+  const base = H - PAD_BOTTOM;
   return (
-    <svg role="img" aria-labelledby="trend-title" viewBox={`0 0 ${W} ${H}`} className="w-full rounded border border-neutral-300">
+    <svg role="img" aria-labelledby="trend-title" viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible text-ink">
       <title id="trend-title">{title}</title>
-      <polyline points={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-      {points.map((p) => (
-        <circle key={p.day} cx={x(p.day)} cy={y(p.average)} r="3" fill="currentColor" />
-      ))}
-      <text x={PAD} y={H - 2} fontSize="10" fill="currentColor">
+      <line x1={PAD_X} x2={W - PAD_X - GUTTER + 8} y1={PAD_TOP} y2={PAD_TOP} stroke="var(--line)" strokeDasharray="2 4" />
+      <line x1={PAD_X} x2={W - PAD_X - GUTTER + 8} y1={base} y2={base} stroke="var(--line)" />
+      <path d={area} fill="var(--sunken)" opacity="0.8" />
+      <polyline points={coords.join(' ')} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={x(last.day)} cy={y(last.average)} r="4" fill="currentColor" stroke="var(--panel)" strokeWidth="2" />
+      <text x={W - PAD_X} y={PAD_TOP + 3.5} fontSize="10" fontWeight="600" fill="var(--muted)" textAnchor="end">
+        {max.toFixed(1)} kg
+      </text>
+      <text x={W - PAD_X} y={base + 3.5} fontSize="10" fontWeight="600" fill="var(--muted)" textAnchor="end">
         {min.toFixed(1)} kg
       </text>
-      <text x={PAD} y={10} fontSize="10" fill="currentColor">
-        {max.toFixed(1)} kg
+      <text x={PAD_X} y={H - 4} fontSize="10" fontWeight="600" fill="var(--muted)">
+        {label(first.day)}
+      </text>
+      <text x={x(last.day)} y={H - 4} fontSize="10" fontWeight="600" fill="var(--muted)" textAnchor="end">
+        {label(last.day)}
       </text>
     </svg>
   );
