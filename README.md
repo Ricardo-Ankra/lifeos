@@ -35,8 +35,9 @@ The GitHub repository, the Vercel project (root directory `apps/web`) and the Ne
    - `https://lifeos-peach-chi.vercel.app/api/auth/callback/google`
    - `http://localhost:3000/api/auth/callback/google`
 2. In the Vercel dashboard, add these environment variables for Production: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from the client above, and `OWNER_EMAIL` set to your own Google address (for example `you@example.com`). Setting them in the dashboard keeps the secret and your address out of chat and out of the repository. Production also needs `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`, which are already set. Preview deployments have no auth settings, so nobody can sign in there.
-3. Push `main`. Vercel deploys it to production.
-4. On your phone, open the production address, tap Continue with Google, and choose Add to Home Screen. LifeOS should open standalone at Today. On an iPhone the home-screen app may keep its own cookies apart from Safari, so expect to sign in once more inside the installed app.
+3. For the meal builder (plan 2), add `USDA_API_KEY` to the Vercel project for Production. The key is free from api.data.gov/signup. Check that AI Gateway is enabled for your Vercel team. Deployments authenticate to it by OIDC, so do not put a Gateway key in Vercel. Make sure `LIFEOS_FAKE_AI` is not set there: it is for local tests only, and the meal code throws if it is set on a production deployment.
+4. Push `main`. Vercel deploys it to production.
+5. On your phone, open the production address, tap Continue with Google, and choose Add to Home Screen. LifeOS should open standalone at Today. On an iPhone the home-screen app may keep its own cookies apart from Safari, so expect to sign in once more inside the installed app.
 
 If `OWNER_EMAIL` or the Google settings are missing, nobody can sign in and the server log says which variable is absent.
 
@@ -44,7 +45,13 @@ If `OWNER_EMAIL` or the Google settings are missing, nobody can sign in and the 
 
 Copy `apps/web/.env.example` to `apps/web/.env.local`. It also carries `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`; fill in `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `OWNER_EMAIL`, then open `http://localhost:3000`. Leave `DATABASE_URL` blank in that file so development never touches the live database.
 
+### Meal AI and USDA locally
+
+Local dev uses built-in fakes for the meal AI and for USDA lookups, unless `AI_GATEWAY_API_KEY` is set in `apps/web/.env.local`. With that key set, the meal builder calls the real AI Gateway with the model `anthropic/claude-haiku-5.5`. `USDA_API_KEY` in the same file gives real USDA lookups. Without it, no USDA lookups happen and every ingredient is an AI estimate, labelled as one. `LIFEOS_FAKE_AI=1` forces the fakes and is what the end-to-end tests use. Keep `DATABASE_URL` blank here too.
+
 ## Documents
 
 - Spec: [docs/superpowers/specs/2026-12-14-lifeos-design.md](docs/superpowers/specs/2026-12-14-lifeos-design.md)
+- Meal builder spec: [docs/superpowers/specs/2026-12-14-lifeos-meal-builder-design.md](docs/superpowers/specs/2026-12-14-lifeos-meal-builder-design.md)
 - Plan 1 (skeleton and forecast): [docs/superpowers/plans/2026-12-14-lifeos-01-skeleton-and-forecast.md](docs/superpowers/plans/2026-12-14-lifeos-01-skeleton-and-forecast.md)
+- Plan 2 (meal builder): [docs/superpowers/plans/2026-12-15-lifeos-02-meal-builder.md](docs/superpowers/plans/2026-12-15-lifeos-02-meal-builder.md)
