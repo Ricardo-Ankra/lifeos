@@ -2,7 +2,11 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/client';
 import { closeTestDbs } from '@/db/test-db';
-import { planWeek } from '@/db/schema';
+import { ingredient, planWeek, recipe, recipeLine } from '@/db/schema';
+import { addEater, listEaters } from './eaters';
+import { addPlanItems } from './plan';
+import { confirmPlanItem, skipPlanItem } from './plan-log';
+import { setLineGrams } from './recipes';
 import { addFoodEntry } from './food-log';
 import { saveProfile } from './profile';
 import { setup } from './test-helpers';
@@ -145,5 +149,108 @@ describe('week forecast', () => {
 
   it('refuses to carry with an incomplete profile', async () => {
     await expect(carryShortfall(db, userId, WEEK, now)).rejects.toBeInstanceOf(ValidationError);
+  });
+});
+
+describe('week forecast with a plan', () => {
+  let db: Db;
+  let userId: string;
+  beforeEach(async () => ({ db, userId } = await setup()));
+  afterEach(closeTestDbs);
+
+  async function ready() {
+    await saveProfile(
+      db,
+      userId,
+      {
+        sex: 'male',
+        birthDate: '1990-12-15',
+        heightCm: 180,
+        startWeightKg: 95,
+        goalKgPerWeek: 1.0,
+        ownerFloorKcal: null,
+        proteinG: null,
+        fatG: null,
+        carbsG: null,
+        energyUnit: 'kcal',
+      },
+      now,
+    );
+    await upsertWeighIn(db, userId, WEEK, 90, now);
+    const [owner] = await listEaters(db, userId);
+    const [ing] = await db
+      .insert(ingredient)
+      .values({
+        userId,
+        name: 'Stew stuff',
+        normName: 'stew stuff',
+        state: 'raw',
+        kind: 'generic',
+        kcal: 600,
+        proteinG: 10,
+        carbsG: 0,
+        fatG: 0,
+        source: 'usda',
+      })
+      .returning({ id: ingredient.id });
+    const [r] = await db.insert(recipe).values({ userId, name: 'Stew', portions: 1, ingredientText: '' }).returning({ id: recipe.id });
+    const [line] = await db
+      .insert(recipeLine)
+      .values({ recipeId: r.id, position: 0, sourceText: '100 g stuff', name: 'stuff', state: 'raw', grams: 100, ingredientId: ing.id })
+      .returning({ id: recipeLine.id });
+    const plan = async (day: string, slot: 'breakfast' | 'lunch' | 'dinner' = 'dinner', eaterIds = [owner.id]) =>
+      (await addPlanItems(db, userId, { recipeId: r.id, slot, days: [day], eaterIds }, now))[0];
+    const week = async () => {
+      const res = await loadWeekForecast(db, userId, WEEK, now);
+      if (res.status !== 'ok') throw new Error('expected ok');
+      return res.forecast;
+    };
+    return { owner, plan, week, lineId: line.id };
+  }
+
+  it('planned meals count on future days', async () => {
+    const { plan, week } = await ready();
+    const before = await week();
+    await plan('2026-12-18', 'dinner');
+    const after = await week();
+    expect(after.days[4].intake).toBe(600);
+    expect(after.projected).not.toBe(before.projected);
+  });
+
+  it('today counts planned meals after their slot time', async () => {
+    const { plan, week } = await ready();
+    await plan('2026-12-16', 'lunch');
+    await plan('2026-12-16', 'dinner');
+    expect((await week()).days[2].intake).toBe(600);
+  });
+
+  it('a confirmed meal counts once', async () => {
+    const { plan, week } = await ready();
+    const first = await plan('2026-12-14', 'lunch');
+    await plan('2026-12-14', 'dinner');
+    await confirmPlanItem(db, userId, first, now);
+    const day = (await week()).days[0];
+    expect(day.intake).toBe(1200);
+    expect(day.flags).toContain('unconfirmed');
+  });
+
+  it('skipped and not-eaten meals do not count', async () => {
+    const { plan, week } = await ready();
+    const sam = await addEater(db, userId, { name: 'Sam', factor: 1 });
+    const skipped = await plan('2026-12-14', 'lunch');
+    await skipPlanItem(db, userId, skipped, now);
+    await plan('2026-12-14', 'dinner', [sam.id]);
+    const day = (await week()).days[0];
+    expect(day.flags).not.toContain('unconfirmed');
+    expect(day.flags).toContain('neutral');
+  });
+
+  it('recipe edit moves planned, not confirmed', async () => {
+    const { plan, week, lineId } = await ready();
+    const first = await plan('2026-12-14', 'lunch');
+    await plan('2026-12-14', 'dinner');
+    await confirmPlanItem(db, userId, first, now);
+    await setLineGrams(db, userId, lineId, 200);
+    expect((await week()).days[0].intake).toBe(600 + 1200);
   });
 });

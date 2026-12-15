@@ -6,6 +6,7 @@ import { baselineBurn, bmr, formatEnergy, type EnergyUnit } from '@/domain/energ
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
 import { currentWeight, defaultMacros, safetyFloor, weeklyTargetDeficit } from '@/domain/targets';
 import { ValidationError } from './errors';
+import { ownerPlannedForForecast } from './plan';
 import { getProfile } from './profile';
 import { checkWeekStart } from './schemas';
 
@@ -80,6 +81,7 @@ async function build(
     .select({ day: foodLog.day, kcal: foodLog.kcal })
     .from(foodLog)
     .where(and(eq(foodLog.userId, userId), gte(foodLog.day, weekStart), lte(foodLog.day, weekEnd)));
+  const planned = await ownerPlannedForForecast(db, userId, weekStart);
   const workouts = await db
     .select({ day: manualWorkout.day, kcal: manualWorkout.kcal, minutes: manualWorkout.minutes })
     .from(manualWorkout)
@@ -101,7 +103,7 @@ async function build(
     days: weekDays(weekStart).map((day) => ({
       day,
       food: food.filter((f) => f.day === day).map((f) => ({ kcal: f.kcal })),
-      planned: [],
+      planned: planned.filter((p) => p.day === day).map((p) => ({ kcal: p.kcal, slot: p.slot, skipped: p.skipped })),
       exercise: workouts
         .filter((w) => w.day === day)
         .map((w) => ({ kcal: w.kcal, hours: w.minutes / 60 })),
