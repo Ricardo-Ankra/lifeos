@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { closeTestDbs, createTestDb } from './test-db';
 import { addOtherUser, setup } from '../server/test-helpers';
-import { foodLog, ingredient, profile, recipe, recipeLine, user, weighIn } from './schema';
+import { eater, foodLog, ingredient, planItem, planItemEater, profile, recipe, recipeLine, user, weighIn } from './schema';
 
 describe('db schema', () => {
   afterEach(closeTestDbs);
@@ -57,5 +57,66 @@ describe('db schema', () => {
       .values({ userId, day: '2026-12-15', loggedAt: new Date(), source: 'recipe', name: 'Stew', kcal: 500, enteredUnit: 'kcal', enteredValue: 500 })
       .returning();
     expect(log.source).toBe('recipe');
+  });
+
+  it('one owner eater per user, names unique ignoring case', async () => {
+    const { db, userId } = await setup();
+    const otherId = await addOtherUser(db);
+    await db.insert(eater).values({ userId, name: 'Me', portionFactor: 1, isOwner: true, position: 0 });
+    await expect(db.insert(eater).values({ userId, name: 'Me too', portionFactor: 1, isOwner: true, position: 1 })).rejects.toThrow();
+    await db.insert(eater).values({ userId, name: 'Sam', portionFactor: 0.5, position: 1 });
+    await expect(db.insert(eater).values({ userId, name: 'sam', portionFactor: 0.5, position: 2 })).rejects.toThrow();
+    await db.insert(eater).values({ userId: otherId, name: 'Sam', portionFactor: 0.5, position: 0 });
+  });
+
+  async function planFixture() {
+    const { db, userId } = await setup();
+    const [r] = await db.insert(recipe).values({ userId, name: 'Stew', portions: 4, ingredientText: '200 g rice' }).returning();
+    const [item] = await db.insert(planItem).values({ userId, day: '2026-12-15', slot: 'dinner', recipeId: r.id, position: 0 }).returning();
+    return { db, userId, r, item };
+  }
+
+  const logRow = (userId: string, planItemId?: string) => ({
+    userId,
+    day: '2026-12-15',
+    loggedAt: new Date(),
+    source: 'planned' as const,
+    name: 'Stew',
+    kcal: 500,
+    enteredUnit: 'kcal' as const,
+    enteredValue: 500,
+    planItemId,
+  });
+
+  it('deleting a recipe removes its plan items and clears food_log.plan_item_id', async () => {
+    const { db, userId, r, item } = await planFixture();
+    const [log] = await db.insert(foodLog).values(logRow(userId, item.id)).returning();
+    await db.delete(recipe).where(eq(recipe.id, r.id));
+    expect(await db.select().from(planItem).where(eq(planItem.id, item.id))).toHaveLength(0);
+    const [after] = await db.select().from(foodLog).where(eq(foodLog.id, log.id));
+    expect(after.planItemId).toBeNull();
+  });
+
+  it('deleting an eater removes its plan_item_eater rows only', async () => {
+    const { db, userId, item } = await planFixture();
+    const [a] = await db.insert(eater).values({ userId, name: 'Me', portionFactor: 1, isOwner: true, position: 0 }).returning();
+    const [b] = await db.insert(eater).values({ userId, name: 'Sam', portionFactor: 0.5, position: 1 }).returning();
+    await db.insert(planItemEater).values([
+      { planItemId: item.id, eaterId: a.id },
+      { planItemId: item.id, eaterId: b.id },
+    ]);
+    await db.delete(eater).where(eq(eater.id, b.id));
+    const rows = await db.select().from(planItemEater);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].eaterId).toBe(a.id);
+    expect(await db.select().from(planItem).where(eq(planItem.id, item.id))).toHaveLength(1);
+  });
+
+  it('one food_log row per plan item', async () => {
+    const { db, userId, item } = await planFixture();
+    await db.insert(foodLog).values(logRow(userId, item.id));
+    await expect(db.insert(foodLog).values(logRow(userId, item.id))).rejects.toThrow();
+    await db.insert(foodLog).values(logRow(userId));
+    await db.insert(foodLog).values(logRow(userId));
   });
 });

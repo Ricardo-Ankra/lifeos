@@ -6,11 +6,14 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import * as authSchema from './auth-schema';
 import { user } from './auth-schema';
 
@@ -23,6 +26,9 @@ export const ingredientStateEnum = pgEnum('ingredient_state', ['raw', 'cooked', 
 export const ingredientKindEnum = pgEnum('ingredient_kind', ['generic', 'packaged']);
 export const nutritionSourceEnum = pgEnum('nutrition_source', ['usda', 'estimate', 'label']);
 
+export const mealSlotEnum = pgEnum('meal_slot', ['breakfast', 'lunch', 'dinner', 'snack']);
+
+export type MealSlot = (typeof mealSlotEnum.enumValues)[number];
 export type IngredientState = (typeof ingredientStateEnum.enumValues)[number];
 export type IngredientKind = (typeof ingredientKindEnum.enumValues)[number];
 export type NutritionSource = (typeof nutritionSourceEnum.enumValues)[number];
@@ -132,6 +138,54 @@ export const recipeLine = pgTable(
   (t) => [index('recipe_line_recipe_idx').on(t.recipeId)],
 );
 
+export const eater = pgTable(
+  'eater',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: userId(),
+    name: text('name').notNull(),
+    portionFactor: doublePrecision('portion_factor').notNull(),
+    isOwner: boolean('is_owner').notNull().default(false),
+    position: integer('position').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('eater_user_name_unique').on(t.userId, sql`lower(${t.name})`),
+    uniqueIndex('eater_one_owner').on(t.userId).where(sql`${t.isOwner}`),
+  ],
+);
+
+export const planItem = pgTable(
+  'plan_item',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: userId(),
+    day: date('day', { mode: 'string' }).notNull(),
+    slot: mealSlotEnum('slot').notNull(),
+    recipeId: uuid('recipe_id')
+      .notNull()
+      .references(() => recipe.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    skipped: boolean('skipped').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('plan_item_user_day_idx').on(t.userId, t.day)],
+);
+
+export const planItemEater = pgTable(
+  'plan_item_eater',
+  {
+    planItemId: uuid('plan_item_id')
+      .notNull()
+      .references(() => planItem.id, { onDelete: 'cascade' }),
+    eaterId: uuid('eater_id')
+      .notNull()
+      .references(() => eater.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.planItemId, t.eaterId] })],
+);
+
 export const foodLog = pgTable(
   'food_log',
   {
@@ -151,10 +205,11 @@ export const foodLog = pgTable(
     isEstimate: boolean('is_estimate').notNull().default(false),
     sourceNote: text('source_note'),
     recipeId: uuid('recipe_id').references(() => recipe.id, { onDelete: 'set null' }),
+    planItemId: uuid('plan_item_id').references(() => planItem.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('food_log_user_day_idx').on(t.userId, t.day)],
+  (t) => [index('food_log_user_day_idx').on(t.userId, t.day), unique('food_log_plan_item_unique').on(t.planItemId)],
 );
 
 export const manualWorkout = pgTable(
@@ -181,6 +236,9 @@ export const schema = {
   ingredient,
   recipe,
   recipeLine,
+  eater,
+  planItem,
+  planItemEater,
   foodLog,
   manualWorkout,
 };

@@ -1,8 +1,13 @@
+import type { MealSlot } from '../db/schema';
 import { elapsedFraction, localDay, localMinutes, logDayFor, weekDays, type Day } from './dates';
 import { netExerciseKcal } from './energy';
 import { dailyTargetIntake } from './targets';
 
 export type Slot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
+// Compile-time check that Slot and the database enum cannot drift apart.
+export type SlotMatchesMealSlot = MealSlot extends Slot ? (Slot extends MealSlot ? true : never) : never;
+export const slotMatchesMealSlot: SlotMatchesMealSlot = true;
 export const SLOT_TIMES: Record<Slot, number | null> = {
   breakfast: 9 * 60,
   lunch: 14 * 60,
