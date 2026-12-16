@@ -73,7 +73,7 @@ type DueProduct = { id: string; shopProductId: string; pagePath: string; categor
 async function dueProducts(db: Db, now: Date): Promise<DueProduct[]> {
   const cutoff = new Date(now.getTime() - STALE_MS);
   return db
-    .selectDistinct({
+    .select({
       id: product.id,
       shopProductId: product.shopProductId,
       pagePath: product.pagePath,
@@ -83,7 +83,9 @@ async function dueProducts(db: Db, now: Date): Promise<DueProduct[]> {
     .from(product)
     .innerJoin(ingredientProduct, eq(ingredientProduct.productId, product.id))
     .where(and(eq(product.shop, SHOP), or(isNull(product.checkedAt), lt(product.checkedAt, cutoff))))
-    .orderBy(sql`${product.checkedAt} asc nulls first`);
+    .groupBy(product.id)
+    // Products already marked not seen go last, so dead links cannot use up the budget before live ones.
+    .orderBy(sql`(${product.notSeenSince} is not null)`, sql`${product.checkedAt} asc nulls first`);
 }
 
 /**
@@ -130,9 +132,8 @@ export async function refreshPrices(
           break;
         }
         const res = await attempt(() => client.getCategory(path));
-        if ('skipped' in res) {
-          if (res.skipped === 'robots') continue;
-        } else {
+        // A skipped category (robots or gone) leaves `rest` as the whole group, so each product is tried from its own page.
+        if (!('skipped' in res)) {
           const { products } = res.value;
           await upsertProducts(db, SHOP, products, path, opts.now());
           priced += products.filter((p) => p.priceCents !== null).length;

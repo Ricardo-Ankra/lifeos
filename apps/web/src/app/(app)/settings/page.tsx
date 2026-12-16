@@ -14,8 +14,8 @@ import { Household } from './household';
 import { Prices } from './prices';
 import { SettingsForm, type SettingsDefaults } from './settings-form';
 
-// Refresh now fetches up to 50 seconds of Woolworths pages inside this page's Server Action.
-export const maxDuration = 60;
+// Refresh now: 50 s budget + 6 s gap + 15 s request timeout = 71 s at worst, under 90.
+export const maxDuration = 90;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 

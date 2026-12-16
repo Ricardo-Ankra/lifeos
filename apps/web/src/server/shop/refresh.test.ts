@@ -178,8 +178,11 @@ describe('refreshPrices', () => {
   it('a block stops the run and keeps prices', async () => {
     const oats = await linked(OATS_ID, { checkedAt: hoursAgo(40) });
     const eggs = await linked(EGGS_ID, { categoryPath: EGGS, checkedAt: hoursAgo(30) });
-    const result = await run(createFakeShopClient({ blockAfter: 1 }));
+    const { client, calls } = counting(createFakeShopClient({ blockAfter: 1 }));
+    const result = await run(client);
+    expect(calls.category.length + calls.product.length + calls.list).toBe(2);
     expect(result.outcome).toBe('blocked');
+    expect((await byId(eggs)).priceCents).toBe(1000);
     expect(result.priced).toBeGreaterThan(0);
     expect((await byId(oats)).checkedAt?.getTime()).toBe(T0.getTime());
     expect((await byId(eggs)).checkedAt?.getTime()).toBe(hoursAgo(30).getTime());
@@ -206,18 +209,22 @@ describe('refreshPrices', () => {
   });
 
   it('skips what robots disallows and carries on', async () => {
-    const blocked = await linked('111', { categoryPath: '/browse/food-south-africa/pantry/x-400' });
-    const fine = await linked(OATS_ID);
+    const blocked = await linked(OATS_ID, { categoryPath: '/browse/food-south-africa/pantry/x-400', priceCents: 1 });
+    const fine = await linked(JUNGLE_ID);
+    const fake = createFakeShopClient();
     const result = await run(
       stub({
         getCategory: async (path) => {
           if (path.includes('400')) throw new ShopBlockedError(path, 'robots');
-          return createFakeShopClient().getCategory(path);
+          return fake.getCategory(path);
         },
+        getProduct: (path) => fake.getProduct(path),
       }),
     );
     expect(result).toMatchObject({ outcome: 'ok', notFound: 0 });
     expect(result.priced).toBeGreaterThan(0);
+    expect((await byId(blocked)).priceCents).toBe(4799);
+    expect((await byId(blocked)).checkedAt?.getTime()).toBe(T0.getTime());
     expect((await byId(blocked)).notSeenSince).toBeNull();
     expect((await byId(fine)).checkedAt?.getTime()).toBe(T0.getTime());
   });
@@ -257,6 +264,22 @@ describe('refreshPrices', () => {
     const [saved] = await runs();
     expect(saved.message).toBe('TypeError');
     expect(saved.finishedAt).not.toBeNull();
+  });
+
+  it('tries products not yet marked not seen before those that are', async () => {
+    await linked('dead', { categoryPath: null, checkedAt: hoursAgo(90), notSeenSince: hoursAgo(80) });
+    await linked('live', { categoryPath: null, checkedAt: hoursAgo(30) });
+    await linked('never', { categoryPath: null, checkedAt: null, priceCents: null, priceSource: null });
+    const order: string[] = [];
+    await run(
+      stub({
+        getProduct: async (path) => {
+          order.push(/A-(\w+)$/.exec(path)![1]);
+          return { shopProductId: 'x', name: 'x', per100g: null, product: null };
+        },
+      }),
+    );
+    expect(order).toEqual(['never', 'live', 'dead']);
   });
 
   it('stops at the time budget', async () => {
