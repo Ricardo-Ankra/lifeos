@@ -249,4 +249,67 @@ describe('workOut', () => {
     const err0 = await workOut(db, userId, 'hm', none).catch((e) => e);
     expect(err0.fields.text).toBe("Couldn't find any ingredients in that.");
   });
+
+  const estimate = { kcal: 240, proteinG: 9, carbsG: 22, fatG: 13 };
+
+  it('a food USDA does not have uses the estimate from the parse, with no second AI call', async () => {
+    const resolve = vi.fn(async () => []);
+    const services = stubAi([line({ name: 'prawn rissole', state: 'cooked', search: 'prawn rissole', estimate })], resolve);
+    const [l] = await workOut(db, userId, 'Prawn Rissole', services);
+    expect(l.ingredient).toMatchObject({ source: 'estimate', per100g: estimate });
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('uses the parse estimate when resolve gives no usable answer', async () => {
+    const answers: ((key: number) => Resolution[])[] = [
+      () => [],
+      (key) => [{ key, fdcId: null, estimate: null }],
+      (key) => [{ key, fdcId: 12345, estimate: null }],
+      (key) => [{ key, fdcId: null, estimate: { kcal: 2000, proteinG: 1, carbsG: 1, fatG: 1 } }],
+    ];
+    for (const answer of answers) {
+      const services = stubAi([line({ name: 'rice', search: 'rice', estimate })], async (items) => answer(items[0].key));
+      const [l] = await workOut(db, userId, 'rice', services);
+      expect(l.ingredient).toMatchObject({ source: 'estimate', per100g: estimate });
+      await db.delete(ingredient);
+    }
+  });
+
+  it('uses the parse estimates when resolve is down, unless a food has none', async () => {
+    const down = async () => {
+      throw new MealAiUnavailableError();
+    };
+    const rice = line({ name: 'rice', search: 'rice', estimate });
+    const [l] = await workOut(db, userId, 'rice', stubAi([rice], down));
+    expect(l.ingredient?.source).toBe('estimate');
+    await db.delete(ingredient);
+
+    const egg = line({ name: 'egg', search: 'egg' });
+    await expect(workOut(db, userId, 'rice, egg', stubAi([rice, egg], down))).rejects.toBeInstanceOf(MealAiUnavailableError);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('a USDA match still beats the parse estimate', async () => {
+    const services = stubAi([line({ name: 'basmati rice', search: 'basmati rice', estimate })], (i) => fake.ai.resolve(i));
+    const [l] = await workOut(db, userId, 'rice', services);
+    expect(l.ingredient?.source).toBe('usda');
+  });
+
+  it('tells the AI what the text is for, and marks a guessed amount', async () => {
+    const parse = vi.fn(async () => [line({ name: 'milk', grams: 40, amountGuessed: true }), line({ name: 'egg', grams: 100 })]);
+    const services: MealServices = { ai: { parse, resolve: async () => [] }, usda: null };
+    const out = await workOut(db, userId, 'milk, 2 egg', services, undefined, 'eaten');
+    expect(parse).toHaveBeenLastCalledWith('milk, 2 egg', [], 'eaten');
+    expect(out.map((l) => l.amountGuessed)).toEqual([true, false]);
+    await workOut(db, userId, 'milk, 2 egg', services);
+    expect(parse).toHaveBeenLastCalledWith('milk, 2 egg', [], 'recipe');
+  });
+
+  it('an amount that is kept or unusable is not a guess', async () => {
+    const services = stubAi([line({ text: 'milk', name: 'milk', grams: 40, amountGuessed: true })]);
+    const [kept] = await workOut(db, userId, 'milk', services, new Map([['milk', { grams: 75, ingredientId: null }]]));
+    expect(kept).toMatchObject({ grams: 75, amountGuessed: false });
+    const bad = stubAi([line({ name: 'milk', grams: 0, amountGuessed: true })]);
+    expect((await workOut(db, userId, 'milk', bad))[0]).toMatchObject({ grams: null, amountGuessed: false });
+  });
 });

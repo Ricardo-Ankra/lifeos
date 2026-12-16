@@ -87,6 +87,26 @@ test('logs typed food', async ({ page }) => {
   await expect(eaten).toHaveText('0 kcal');
 });
 
+test('guesses an amount that was not typed, and says so', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/today');
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  const typed = page.getByRole('form', { name: 'What did you eat?' });
+  await typed.getByLabel('What did you eat?').fill('bread');
+  await typed.getByRole('button', { name: 'Work it out' }).click();
+
+  const lines = page.getByRole('list', { name: 'Ingredients' });
+  await expect(lines.getByText('about 100 g', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Nutrition' })).toContainText('252 kcal');
+  await page.getByRole('button', { name: 'Log it' }).click();
+
+  const entry = page.getByRole('listitem').filter({ hasText: 'bread' });
+  await expect(entry.getByText('estimate', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Edit bread/ }).click();
+  await page.getByRole('button', { name: 'Delete bread' }).click();
+  await expect(page.locator('dt:has-text("Eaten") + dd')).toHaveText('0 kcal');
+});
+
 /** Builds a one-portion meal through the Meals form. */
 async function buildMeal(page: Page, name: string, text: string) {
   await page.goto('/meals/new');

@@ -26,6 +26,8 @@ export type DisplayLine = {
   text: string;
   name: string;
   grams: number | null;
+  /** No amount was typed, so `grams` is a typical serving. */
+  amountGuessed?: boolean;
   kcal: number | null;
   source: NutritionSource | null;
 };
@@ -233,7 +235,7 @@ function LineRow({ line, unit, handlers }: { line: DisplayLine; unit: EnergyUnit
         aria-expanded={open}
         className="-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 text-left transition-colors hover:bg-ground"
       >
-        <span className="w-14 shrink-0 text-sm font-bold">{line.grams === null ? 'No amount' : `${line.grams} g`}</span>
+        <span className="w-14 shrink-0 text-sm font-bold">{line.grams === null ? 'No amount' : `${line.amountGuessed ? 'about ' : ''}${line.grams} g`}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[0.9375rem] leading-5 font-bold">{name}</span>
           <Badge source={source} />

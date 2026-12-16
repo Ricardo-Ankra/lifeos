@@ -133,7 +133,8 @@ export async function logRecipeAction(previous: EntryState, form: FormData): Pro
 export async function workOutTypedAction(text: string): Promise<{ lines: WorkedLine[] } | { error: string; field?: 'text' }> {
   const { userId } = await requireOwner();
   try {
-    return { lines: await workOut(getDb(), userId, typeof text === 'string' ? text : '', getMealServices()) };
+    const typed = typeof text === 'string' ? text : '';
+    return { lines: await workOut(getDb(), userId, typed, getMealServices(), undefined, 'eaten') };
   } catch (err) {
     if (err instanceof MealAiUnavailableError) return { error: AI_UNAVAILABLE };
     if (err instanceof ValidationError) return { error: err.fields.text ?? Object.values(err.fields)[0] ?? TRY_AGAIN, field: 'text' };

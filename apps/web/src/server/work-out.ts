@@ -10,7 +10,7 @@ import {
   per100gOf,
   type IngredientRow,
 } from './ingredients';
-import type { ParsedLine, ResolveItem } from './meal-ai';
+import { MealAiUnavailableError, type ParsedLine, type ParsePurpose, type Resolution, type ResolveItem } from './meal-ai';
 import type { MealServices } from './meal-services';
 import type { UsdaCandidate } from './usda';
 
@@ -21,6 +21,8 @@ export type WorkedLine = {
   quantity: number | null;
   unit: string | null;
   grams: number | null;
+  /** True when no amount was typed and `grams` is a typical serving. */
+  amountGuessed: boolean;
   ingredient: { id: string; name: string; source: NutritionSource; per100g: Per100g } | null;
 };
 
@@ -37,14 +39,22 @@ type Group = {
   state: IngredientState;
   kind: IngredientKind;
   search: string | null;
+  /** Usable figures from the parse, for when no USDA food fits. */
+  estimate: Per100g | null;
   candidates: UsdaCandidate[];
 };
+
+function usableEstimate(e: Per100g | null | undefined): Per100g | null {
+  if (!e || per100gProblem(e) !== null) return null;
+  return { kcal: e.kcal, proteinG: e.proteinG, carbsG: e.carbsG, fatG: e.fatG };
+}
 
 function cleanGrams(g: number | null | undefined): number | null {
   return typeof g === 'number' && Number.isFinite(g) && g > 0 && g <= MAX_GRAMS ? g : null;
 }
 
-function worked(line: ParsedLine, grams: number | null, row: IngredientRow | null): WorkedLine {
+function worked(line: ParsedLine, keptGrams: number | null, row: IngredientRow | null): WorkedLine {
+  const grams = cleanGrams(keptGrams ?? line.grams);
   return {
     text: line.text,
     name: line.name,
@@ -52,8 +62,31 @@ function worked(line: ParsedLine, grams: number | null, row: IngredientRow | nul
     quantity: line.quantity,
     unit: line.unit,
     grams,
+    amountGuessed: grams !== null && keptGrams === null && line.amountGuessed === true,
     ingredient: row ? { id: row.id, name: row.name, source: row.source, per100g: per100gOf(row) } : null,
   };
+}
+
+/**
+ * Asks the AI to match foods to USDA. A food whose parse already carries figures needs no answer
+ * when USDA has nothing for it, and can do without one when the AI is down.
+ */
+async function resolveGroups(services: MealServices, groups: Group[]): Promise<Resolution[]> {
+  const open = groups.filter((g) => g.candidates.length > 0 || !g.estimate);
+  if (open.length === 0) return [];
+  const items: ResolveItem[] = open.map((g) => ({
+    key: g.key,
+    name: g.name,
+    state: g.state,
+    kind: g.kind,
+    candidates: g.candidates.map((c) => ({ fdcId: c.fdcId, description: c.description })),
+  }));
+  try {
+    return await services.ai.resolve(items);
+  } catch (err) {
+    if (err instanceof MealAiUnavailableError && open.every((g) => g.estimate)) return [];
+    throw err;
+  }
 }
 
 async function searchCandidates(services: MealServices, group: Group): Promise<UsdaCandidate[]> {
@@ -73,6 +106,7 @@ export async function workOut(
   text: string,
   services: MealServices,
   kept: Kept = new Map(),
+  purpose: ParsePurpose = 'recipe',
 ): Promise<WorkedLine[]> {
   const input = text.trim();
   if (input.length === 0 || input.length > MAX_TEXT) {
@@ -80,7 +114,7 @@ export async function workOut(
   }
   const refs = await listSavedRefs(db, userId);
   const refIds = new Set(refs.map((r) => r.id));
-  const parsed = await services.ai.parse(input, refs);
+  const parsed = await services.ai.parse(input, refs, purpose);
   if (parsed.length === 0) throw new ValidationError({ text: "Couldn't find any ingredients in that." });
   if (parsed.length > MAX_LINES) throw new ValidationError({ text: 'Keep it to 40 ingredients.' });
 
@@ -112,7 +146,15 @@ export async function workOut(
         const key = `${normaliseName(name)}|${line.state}`;
         let group = groups.get(key);
         if (!group) {
-          group = { key: groups.size, name, state: line.state, kind: line.kind, search: line.search, candidates: [] };
+          group = {
+            key: groups.size,
+            name,
+            state: line.state,
+            kind: line.kind,
+            search: line.search,
+            estimate: usableEstimate(line.estimate),
+            candidates: [],
+          };
           groups.set(key, group);
         }
         groupOf[i] = group;
@@ -127,46 +169,23 @@ export async function workOut(
       g.candidates = await searchCandidates(services, g);
     }),
   );
+  const resolutions = await resolveGroups(services, newGroups);
   const created = new Map<number, IngredientRow>();
-  if (newGroups.length > 0) {
-    const items: ResolveItem[] = newGroups.map((g) => ({
-      key: g.key,
-      name: g.name,
-      state: g.state,
-      kind: g.kind,
-      candidates: g.candidates.map((c) => ({ fdcId: c.fdcId, description: c.description })),
-    }));
-    const resolutions = await services.ai.resolve(items);
-    const seen = new Set<number>();
-    for (const r of resolutions) {
-      const group = newGroups.find((g) => g.key === r.key);
-      if (!group || seen.has(r.key)) continue;
-      seen.add(r.key);
-      const candidate = r.fdcId === null ? undefined : group.candidates.find((c) => c.fdcId === r.fdcId);
-      const base = { name: group.name, state: group.state, kind: group.kind };
-      if (candidate) {
-        created.set(
-          group.key,
-          await createIngredient(db, userId, {
-            ...base,
-            per100g: candidate.per100g,
-            source: 'usda',
-            usdaFdcId: candidate.fdcId,
-          }),
-        );
-      } else if (r.estimate && per100gProblem(r.estimate) === null) {
-        const { kcal, proteinG, carbsG, fatG } = r.estimate;
-        created.set(
-          group.key,
-          await createIngredient(db, userId, { ...base, per100g: { kcal, proteinG, carbsG, fatG }, source: 'estimate' }),
-        );
-      }
+  for (const group of newGroups) {
+    const answer = resolutions.find((r) => r.key === group.key);
+    const candidate = answer && group.candidates.find((c) => c.fdcId === answer.fdcId);
+    const base = { name: group.name, state: group.state, kind: group.kind };
+    if (candidate) {
+      const { per100g, fdcId: usdaFdcId } = candidate;
+      created.set(group.key, await createIngredient(db, userId, { ...base, per100g, source: 'usda', usdaFdcId }));
+      continue;
     }
+    const per100g = usableEstimate(answer?.estimate) ?? group.estimate;
+    if (per100g) created.set(group.key, await createIngredient(db, userId, { ...base, per100g, source: 'estimate' }));
   }
 
   return parsed.map((line, i) => {
     const row = matched[i] ?? (groupOf[i] ? (created.get(groupOf[i].key) ?? null) : null);
-    const grams = cleanGrams(keptEntries[i]?.grams ?? line.grams);
-    return worked(line, grams, row);
+    return worked(line, keptEntries[i]?.grams ?? null, row);
   });
 }

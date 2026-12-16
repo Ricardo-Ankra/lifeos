@@ -24,6 +24,7 @@ type TypedLine = {
   name: string;
   state: IngredientState;
   grams: number | null;
+  amountGuessed: boolean;
   ingredient: TypedIngredient | null;
 };
 
@@ -48,6 +49,7 @@ const toTyped = (l: WorkedLine): TypedLine => ({
   name: l.name,
   state: l.state,
   grams: l.grams,
+  amountGuessed: l.amountGuessed,
   ingredient: l.ingredient,
 });
 
@@ -86,7 +88,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
       if (!(Number.isFinite(grams) && grams > 0 && grams <= MAX_GRAMS)) {
         return problem({ grams: 'Enter an amount above 0, up to 5,000 g.' });
       }
-      change(Number(key), { grams });
+      change(Number(key), { grams, amountGuessed: false });
       return OK;
     },
     onMatch: async (key, choice) => {
@@ -138,6 +140,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
     text: l.text,
     name: l.name,
     grams: l.grams,
+    amountGuessed: l.amountGuessed,
     kcal: l.grams !== null && l.ingredient ? forGrams(l.ingredient.per100g, l.grams).kcal : null,
     source: l.ingredient?.source ?? null,
   }));
@@ -147,7 +150,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
 
   const log = () => {
     start(async () => {
-      const ready = lines.flatMap((l) => (l.grams !== null && l.ingredient ? [{ name: labelOf(l), grams: l.grams, ingredientId: l.ingredient.id }] : []));
+      const ready = lines.flatMap((l) => (l.grams !== null && l.ingredient ? [{ name: labelOf(l), grams: l.grams, ingredientId: l.ingredient.id, amountGuessed: l.amountGuessed }] : []));
       const result = await attempt(() => logTypedAction({ text, lines: ready }), problem({ form: TRY_AGAIN }));
       if (Object.keys(result.errors).length > 0) {
         setFormError(result.errors.form ?? result.errors.text ?? null);

@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import {
+  EATEN_SYSTEM_PROMPT,
   MEAL_AI_MODEL,
   MealAiUnavailableError,
+  PARSE_SYSTEM_PROMPT,
   createGatewayMealAi,
   parsePrompt,
   type SavedRef,
@@ -41,6 +43,8 @@ describe('gateway meal AI', () => {
       quantity: 1,
       unit: 'cup',
       grams: 185,
+      amountGuessed: false,
+      estimate: { kcal: 360, proteinG: 7, carbsG: 80, fatG: 0.7 },
       kind: 'generic',
       savedId: 'abc',
       search: 'rice, basmati, raw',
@@ -53,6 +57,15 @@ describe('gateway meal AI', () => {
     expect(sent).toContain('Basmati rice');
     expect(sent).toContain('abc');
     expect(parsePrompt('x', saved)).toContain('Basmati rice');
+  });
+
+  it('only food that was eaten gets its missing amounts guessed', async () => {
+    const seen: { prompt?: unknown } = {};
+    const ai = createGatewayMealAi({ model: modelReturning({ lines: [] }, seen) });
+    await ai.parse('coffee with milk', [], 'eaten');
+    expect(JSON.stringify(seen.prompt)).toContain(JSON.stringify(EATEN_SYSTEM_PROMPT).slice(1, -1));
+    await ai.parse('coffee with milk', []);
+    expect(JSON.stringify(seen.prompt)).toContain(JSON.stringify(PARSE_SYSTEM_PROMPT).slice(1, -1));
   });
 
   it('gateway errors become MealAiUnavailableError and keep the cause', async () => {
@@ -133,6 +146,14 @@ describe('fake meal AI', () => {
     expect(lines.map((l) => l.grams)).toEqual([200, 100, null]);
     expect(lines.map((l) => l.name)).toEqual(['chicken breast', 'egg', 'salt']);
     expect(lines[0].text).toBe('200 g chicken breast');
+  });
+
+  it('fake parse guesses a missing amount only for food that was eaten', async () => {
+    const lines = await createFakeMealAi().parse('2 egg, bread', [], 'eaten');
+    expect(lines.map((l) => [l.grams, l.amountGuessed])).toEqual([
+      [100, false],
+      [100, true],
+    ]);
   });
 
   it('fake parse splits on newlines and reads ml', async () => {

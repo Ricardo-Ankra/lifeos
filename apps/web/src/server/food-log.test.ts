@@ -286,6 +286,26 @@ describe('logging from recipes and typed food', () => {
     expect(row?.sourceNote).toBe('Estimated: sauce.');
   });
 
+  it('flags typed food with a guessed amount, even when its figures are exact', async () => {
+    const milk = await food('milk', 61);
+    const egg = await food('egg', 143);
+    const { id, day } = await logTyped(
+      db,
+      userId,
+      {
+        text: 'milk, 2 egg',
+        lines: [
+          { name: 'milk', grams: 40, ingredientId: milk.id, amountGuessed: true },
+          { name: 'egg', grams: 100, ingredientId: egg.id, amountGuessed: false },
+        ],
+      },
+      now,
+    );
+    const row = (await listFood(db, userId, day)).find((r) => r.id === id);
+    expect(row?.isEstimate).toBe(true);
+    expect(row?.sourceNote).toBe('Estimated: milk.');
+  });
+
   it("typed food with another owner's ingredient is refused", async () => {
     const other = await addOtherUser(db);
     const theirs = await createIngredient(db, other, {

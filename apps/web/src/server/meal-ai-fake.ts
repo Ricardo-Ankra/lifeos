@@ -7,7 +7,7 @@ const WITH_COUNT = /^(\d+(?:\.\d+)?)\s+(.+)$/;
 /** Deterministic stand-in for the Gateway AI, used in development and tests. */
 export function createFakeMealAi(): MealAi {
   return {
-    async parse(text, saved) {
+    async parse(text, saved, purpose = 'recipe') {
       const fragments = text
         .split(/[,\n]/)
         .map((f) => f.trim())
@@ -29,6 +29,8 @@ export function createFakeMealAi(): MealAi {
           grams = quantity * 50;
           name = withCount[2];
         }
+        const amountGuessed = grams === null && purpose === 'eaten';
+        if (amountGuessed) grams = 100;
         const lower = name.toLowerCase();
         const state = lower.includes('cooked') ? 'cooked' : 'raw';
         const kind = /sauce|wrap|yoghurt/.test(lower) ? 'packaged' : 'generic';
@@ -40,6 +42,7 @@ export function createFakeMealAi(): MealAi {
           quantity,
           unit,
           grams,
+          amountGuessed,
           kind,
           savedId: match?.id ?? null,
           search: name,

@@ -192,7 +192,7 @@ export async function logRecipe(
   return { id: row.id, day };
 }
 
-export type TypedLineInput = { name: string; grams: number; ingredientId: string };
+export type TypedLineInput = { name: string; grams: number; ingredientId: string; amountGuessed?: boolean };
 
 const GRAMS_MESSAGE = 'Every line needs grams above 0, up to 5,000.';
 const STALE_MESSAGE = 'Something changed. Work it out again.';
@@ -217,10 +217,11 @@ export async function logTyped(
   const found = await getIngredients(db, userId, ids);
   const resolved = lines.map((l) => ({ line: l, row: found.get(l.ingredientId) }));
   if (resolved.some((r) => !r.row)) throw new ValidationError({ form: STALE_MESSAGE });
-  const rows = resolved.flatMap((r) => (r.row ? [{ name: r.line.name, grams: r.line.grams, row: r.row }] : []));
+  const rows = resolved.flatMap((r) => (r.row ? [{ ...r.line, row: r.row }] : []));
   const total = addUp(rows.map((r) => forGrams(per100gOf(r.row), r.grams)));
   if (tooBigToEdit(total)) throw new ValidationError({ form: TOO_BIG_TYPED_MESSAGE });
-  const items = rows.map((r) => ({ name: r.name, source: r.row.source }));
+  // A guessed amount makes the line an estimate, however good the food's own figures are.
+  const items = rows.map((r) => ({ name: r.name, source: r.amountGuessed ? ('estimate' as const) : r.row.source }));
   const [entry] = await db
     .insert(foodLog)
     .values({
