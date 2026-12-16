@@ -14,3 +14,12 @@ export const initialSettingsState: SettingsState = {
   goalWarning: false,
   values: null,
 };
+
+/** What the Refresh now button last did. `outcome` is null before the first press. */
+export type RefreshState = {
+  outcome: 'ok' | 'blocked' | 'error' | 'skipped' | null;
+  priced: number;
+  notFound: number;
+};
+
+export const initialRefreshState: RefreshState = { outcome: null, priced: 0, notFound: 0 };

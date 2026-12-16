@@ -113,7 +113,8 @@ test('logs a saved meal, which then comes first in the list', async ({ page }) =
   await expect(meal.locator('option:checked')).toHaveText('Egg on toast · 269 kcal per portion');
 
   await meal.selectOption({ label: 'Chicken wrap · 337 kcal per portion' });
-  await saved.getByLabel('Portions').fill('1.5');
+  // Exact: the meal list's label holds every option's text, which can run into "portionS".
+  await saved.getByLabel('Portions', { exact: true }).fill('1.5');
   await saved.getByRole('button', { name: 'Log meal' }).click();
 
   await expect(eaten).toHaveText('506 kcal');

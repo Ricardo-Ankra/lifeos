@@ -2,7 +2,22 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { closeTestDbs, createTestDb } from './test-db';
 import { addOtherUser, setup } from '../server/test-helpers';
-import { eater, foodLog, ingredient, planItem, planItemEater, profile, recipe, recipeLine, user, weighIn } from './schema';
+import {
+  eater,
+  foodLog,
+  ingredient,
+  ingredientProduct,
+  planItem,
+  planItemEater,
+  priceHistory,
+  product,
+  profile,
+  recipe,
+  recipeLine,
+  shopMark,
+  user,
+  weighIn,
+} from './schema';
 
 describe('db schema', () => {
   afterEach(closeTestDbs);
@@ -118,5 +133,61 @@ describe('db schema', () => {
     await expect(db.insert(foodLog).values(logRow(userId, item.id))).rejects.toThrow();
     await db.insert(foodLog).values(logRow(userId));
     await db.insert(foodLog).values(logRow(userId));
+  });
+
+  const productRow = (shopProductId = 'P1') => ({ shop: 'woolworths' as const, shopProductId, name: 'Basmati rice 1kg', pagePath: '/prod/basmati-rice/_/A-P1' });
+
+  it('product is unique per shop product id', async () => {
+    const { db } = await setup();
+    await db.insert(product).values(productRow());
+    await expect(db.insert(product).values(productRow())).rejects.toThrow();
+    await db.insert(product).values(productRow('P2'));
+  });
+
+  it('deleting a product removes its links and history', async () => {
+    const { db, userId } = await setup();
+    const [ing] = await db.insert(ingredient).values({ userId, name: 'Rice', normName: 'rice', state: 'raw', ...macros }).returning();
+    const [p] = await db.insert(product).values(productRow()).returning();
+    await db.insert(ingredientProduct).values({ userId, ingredientId: ing.id, productId: p.id, preferred: true });
+    await db.insert(priceHistory).values({ productId: p.id, priceCents: 4999, onSpecial: false, source: 'shop', checkedAt: new Date() });
+    await db.delete(product).where(eq(product.id, p.id));
+    expect(await db.select().from(ingredientProduct)).toHaveLength(0);
+    expect(await db.select().from(priceHistory)).toHaveLength(0);
+    expect(await db.select().from(ingredient).where(eq(ingredient.id, ing.id))).toHaveLength(1);
+  });
+
+  it('deleting an ingredient clears links and marks', async () => {
+    const { db, userId } = await setup();
+    const [ing] = await db.insert(ingredient).values({ userId, name: 'Rice', normName: 'rice', state: 'raw', ...macros }).returning();
+    const [p] = await db.insert(product).values(productRow()).returning();
+    await db.insert(ingredientProduct).values({ userId, ingredientId: ing.id, productId: p.id, preferred: false });
+    await db.insert(shopMark).values({ userId, weekStart: '2026-12-14', ingredientId: ing.id, ticked: true, alreadyHave: false });
+    await db.delete(ingredient).where(eq(ingredient.id, ing.id));
+    expect(await db.select().from(ingredientProduct)).toHaveLength(0);
+    expect(await db.select().from(shopMark)).toHaveLength(0);
+    expect(await db.select().from(product).where(eq(product.id, p.id))).toHaveLength(1);
+  });
+
+  it('deleting a product clears ingredient.nutrition_product_id', async () => {
+    const { db, userId } = await setup();
+    const [p] = await db.insert(product).values(productRow()).returning();
+    const [ing] = await db
+      .insert(ingredient)
+      .values({ userId, name: 'Rice', normName: 'rice', state: 'raw', ...macros, nutritionProductId: p.id })
+      .returning();
+    expect(ing.nutritionProductId).toBe(p.id);
+    await db.delete(product).where(eq(product.id, p.id));
+    const [after] = await db.select().from(ingredient).where(eq(ingredient.id, ing.id));
+    expect(after.nutritionProductId).toBeNull();
+  });
+
+  it('nutrition_source accepts product', async () => {
+    const { db, userId } = await setup();
+    const [ing] = await db
+      .insert(ingredient)
+      .values({ userId, name: 'Rice', normName: 'rice', state: 'raw', ...macros, source: 'product' })
+      .returning();
+    expect(ing.source).toBe('product');
+    expect(ing.boughtAsIs).toBe(false);
   });
 });

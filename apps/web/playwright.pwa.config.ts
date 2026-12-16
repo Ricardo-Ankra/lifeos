@@ -14,6 +14,8 @@ import {
 const env = {
   DATABASE_URL: '',
   E2E_SEED_MEAL: '1',
+  // The Shop tab talks to the fake Woolworths client, never the live site.
+  LIFEOS_FAKE_SHOP: '1',
   NEXT_DIST_DIR: '.next-pwa',
   PGLITE_DIR: PWA_PGLITE_DIR,
   E2E_PGLITE_DIR: PWA_PGLITE_DIR,

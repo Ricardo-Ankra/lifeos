@@ -4,12 +4,10 @@ import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import type { EntryState } from '@/components/entry-state';
 import type { Slot } from '@/domain/forecast';
-import { logUnexpected, NotFoundError, ValidationError } from '@/server/errors';
+import { logUnexpected, NotFoundError, SOMETHING_WRONG, ValidationError } from '@/server/errors';
 import { addPlanItems, checkPlanWeek, copyLastWeek, removePlanItem, setPlanItemEaters } from '@/server/plan';
 import { confirmPlanItem, logPlanItemPortion, skipPlanItem, undoConfirm, unskipPlanItem } from '@/server/plan-log';
 import { failed, readValues, required, revalidateScreens, succeeded } from '../form-fields';
-
-const SOMETHING_WRONG = 'Something went wrong. Try again.';
 
 export type PlanResult = { error?: string };
 

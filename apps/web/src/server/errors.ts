@@ -18,6 +18,12 @@ export class NotFoundError extends Error {
   }
 }
 
+/**
+ * What a button or form says after an unexpected server error. The offline queue reads this
+ * exact message as "try again later", so every action must use this constant, never a copy.
+ */
+export const SOMETHING_WRONG = 'Something went wrong. Try again.';
+
 /** First message per input field, keyed by the first path segment of each issue. */
 export function zodFields(error: ZodError): Record<string, string> {
   const fields: Record<string, string> = {};

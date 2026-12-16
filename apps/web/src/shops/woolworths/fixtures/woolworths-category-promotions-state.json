@@ -1,0 +1,296 @@
+{
+ "note": "plpReducer.data.response of /browse/food-south-africa/promotions-specials, plain GET 2026-12-16. No product had a non-zero *_wp field; current specials are bundle deals. Rosa Tomatoes 400 g: p10 46.99, p30 and p60 44.99.",
+ "total_num_results": 1269,
+ "results": [
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "6009233799709",
+    "bu": 50,
+    "url": "prod/Food/Christmas/Deli-Entertaining-Cheese-Platter/Deli-Entertaining/Our-Deli-Southern-Fried-Chicken-Bao-Sliders-8-pk/_/A-6009233799709",
+    "p10": 99.99,
+    "p60": 99.99,
+    "p30": 99.99,
+    "dept": 59,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "promo": [
+     "Buy any 4 pay for 3 Food For Entertaining"
+    ],
+    "p10_wp": 0,
+    "skucnt": 1,
+    "newimg": 0,
+    "p60_wp": 0,
+    "p30_wp": 0,
+    "liquor": 0,
+    "ratings": 3.6,
+    "stylcnt": 0,
+    "reviews": 10,
+    "subtype": "foods",
+    "variant": 1,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands",
+     "Buy any 4 pay for 3 Food For Entertaining": "/browse/south-africa/promotion-specials/buy-any-4-pay-for-3-food-for-entertaining"
+    },
+    "prodtype": "Food",
+    "showbrnd": 0,
+    "storepick": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Our-Deli-Southern-Fried-Chicken-Bao-Sliders-8-pk-6009233799709.jpg?V=dHB7&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI2LTEwLTMwLzYwMDkyMzM3OTk3MDlfaGVyby5qcGcifQ&",
+    "bulkpromo": [],
+    "fulfiller": "Food",
+    "visibility": [
+     "all"
+    ],
+    "badges": {
+     "SAVE": "/images/flashes/save_flash.png"
+    },
+    "description": "Our Deli Southern Fried Chicken Bao Sliders 8 pk",
+    "isn_oos_stores": [
+     "229",
+     "2561",
+     "414",
+     "399",
+     "349",
+     "3103",
+     "342",
+     "2554",
+     "126",
+     "105"
+    ],
+    "jda_oos_stores": [
+     "223",
+     "233",
+     "558",
+     "2553",
+     "2521"
+    ],
+    "product_promo_info": [
+     {
+      "bulk": "false",
+      "loyalty": "false",
+      "prd_promo_id": "promo13550314",
+      "prd_promomsg": "Buy any 4 pay for 3 Food For Entertaining",
+      "prd_promo_qty": "4",
+      "prd_promo_typ": "Multi"
+     }
+    ],
+    "group_ids": [
+     "cat800908",
+     "cat872508",
+     "cat766063",
+     "cat817409",
+     "ncat0010221",
+     "cat868564",
+     "cat855703",
+     "ncat0010227",
+     "cat861540",
+     "cat873115",
+     "cat868596",
+     "cat857207",
+     "cat853017",
+     "cat832483"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Our Deli Southern Fried Chicken Bao Sliders 8 pk",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "6009211217072",
+    "p60": 99.99,
+    "p30": 99.99,
+    "url": "prod/Food/Christmas/Deli-Entertaining-Cheese-Platter/Deli-Entertaining/Our-Deli-Chicken-Potstickers-12-pk/_/A-6009211217072",
+    "p10": 99.99,
+    "dept": 59,
+    "rnron": 1,
+    "promo": [
+     "Buy any 4 pay for 3 Food For Entertaining"
+    ],
+    "brand": "Woolies Brands",
+    "newimg": 0,
+    "liquor": 0,
+    "skucnt": 1,
+    "p30_wp": 0,
+    "p60_wp": 0,
+    "p10_wp": 0,
+    "variant": 1,
+    "subtype": "foods",
+    "reviews": 49,
+    "ratings": 4,
+    "stylcnt": 0,
+    "salerank": 1004,
+    "showbrnd": 0,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands",
+     "Buy any 4 pay for 3 Food For Entertaining": "/browse/south-africa/promotion-specials/buy-any-4-pay-for-3-food-for-entertaining"
+    },
+    "prodtype": "Food",
+    "storepick": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Our-Deli-Chicken-Potstickers-12-pk-6009211217072.jpg?V=l9uV&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI2LTExLTExLzYwMDkyMTEyMTcwNzJfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "bulkpromo": [],
+    "visibility": [
+     "all"
+    ],
+    "badges": {
+     "SAVE": "/images/flashes/save_flash.png"
+    },
+    "description": "Our Deli Chicken Potstickers 12 pk",
+    "jda_oos_stores": [
+     "229",
+     "395",
+     "533",
+     "2001",
+     "2561",
+     "3038",
+     "3089"
+    ],
+    "isn_oos_stores": [
+     "273",
+     "335",
+     "2555",
+     "3151",
+     "3175",
+     "2001",
+     "3073",
+     "1031",
+     "339",
+     "340",
+     "350",
+     "2540",
+     "529",
+     "531",
+     "249",
+     "346",
+     "558"
+    ],
+    "product_promo_info": [
+     {
+      "bulk": "false",
+      "loyalty": "false",
+      "prd_promo_id": "promo13550314",
+      "prd_promomsg": "Buy any 4 pay for 3 Food For Entertaining",
+      "prd_promo_qty": "4",
+      "prd_promo_typ": "Multi"
+     }
+    ],
+    "group_ids": [
+     "cat782853",
+     "cat853017",
+     "cat766063",
+     "cat872508",
+     "cat868564",
+     "ncat0010227",
+     "cat868596",
+     "cat817409",
+     "cat872557",
+     "cat857207",
+     "cat872603",
+     "cat800908",
+     "cat861540",
+     "cat871309",
+     "cat873115",
+     "cat855703"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Our Deli Chicken Potstickers 12 pk",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "20104894",
+    "bu": 50,
+    "url": "prod/Food/Promotions/Buy-2-Or-More-And-Save/Buy-any-2-save-R10/Specialty-Tomatoes/Rosa-Tomatoes-400-g/_/A-20104894",
+    "p10": 46.99,
+    "p60": 44.99,
+    "p30": 44.99,
+    "dept": 83,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "promo": [
+     "Buy any 2 save R10 Tomatoes"
+    ],
+    "p10_wp": 0,
+    "skucnt": 1,
+    "newimg": 0,
+    "p60_wp": 0,
+    "p30_wp": 0,
+    "liquor": 0,
+    "ratings": 4.28,
+    "stylcnt": 0,
+    "reviews": 32,
+    "subtype": "foods",
+    "variant": 1,
+    "salerank": 26281,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands",
+     "Buy any 2 save R10 Tomatoes": "/browse/south-africa/promotion-specials/buy-any-2-save-r10-tomatoes"
+    },
+    "prodtype": "Food",
+    "showbrnd": 0,
+    "storepick": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Rosa-Tomatoes-400-g-20104894.jpg?V=vpgU&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI1LTA0LTIyLzIwMTA0ODk0X2hlcm8uanBnIn0&",
+    "bulkpromo": [],
+    "fulfiller": "Food",
+    "visibility": [
+     "all"
+    ],
+    "badges": {
+     "SAVE": "/images/flashes/save_flash.png",
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "description": "Rosa Tomatoes 400 g",
+    "isn_oos_stores": [
+     "226",
+     "355",
+     "2523",
+     "3026",
+     "131",
+     "229",
+     "335",
+     "2541"
+    ],
+    "jda_oos_stores": [
+     "116",
+     "233",
+     "3039"
+    ],
+    "product_promo_info": [
+     {
+      "bulk": "false",
+      "loyalty": "false",
+      "prd_promo_id": "promo13070005",
+      "prd_promomsg": "Buy any 2 save R10 Tomatoes",
+      "prd_promo_qty": "2",
+      "prd_promo_typ": "Multi"
+     }
+    ],
+    "group_ids": [
+     "cat725821",
+     "cat867306",
+     "cat871312",
+     "cat869841",
+     "ncat0010038",
+     "cat858522",
+     "cat871626",
+     "cat840207",
+     "cat867806",
+     "cat735910",
+     "cat869839"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Rosa Tomatoes 400 g",
+   "is_slotted": false
+  }
+ ]
+}

@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { shopSeedDay } from '../src/db/e2e-seed';
+import { logDayFor } from '../src/domain/dates';
 import { PWA_STORAGE_STATE } from './test-owner';
 import { setProfile } from './profile';
 
@@ -94,4 +96,84 @@ test('every day of a loaded week reads offline', async ({ page, context }) => {
   await page.reload();
   await showsDay();
   await context.setOffline(false);
+});
+
+/** Opens `path`, then loads it again once the worker controls the page, so the worker saves it. */
+async function loadForOffline(page: Page, path: string) {
+  await page.goto(path);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+}
+
+// e2e-prepare seeds "Overnight oats" (240 g rolled oats, 60 g steel cut oats) as a breakfast
+// this week, so the Shop tab lists rolled oats. The tests below run in order and share it.
+const oatsLine = (page: Page) => page.getByRole('listitem', { name: 'Rolled oats', exact: true });
+
+test('the Shop tab reads offline', async ({ page, context }) => {
+  await setProfile(page);
+  await loadForOffline(page, '/shop');
+  await expect(oatsLine(page)).toBeVisible();
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Shop', level: 1 })).toBeVisible();
+  await expect(oatsLine(page)).toContainText('120 g');
+  await context.setOffline(false);
+});
+
+test('a tick made offline syncs', async ({ page, context }) => {
+  await setProfile(page);
+  await loadForOffline(page, '/shop');
+  const line = oatsLine(page);
+  const bought = line.getByRole('checkbox', { name: 'Bought rolled oats' });
+  await expect(bought).not.toBeChecked();
+
+  await context.setOffline(true);
+  await expect(page.getByText("You're offline. This needs a connection.")).toBeVisible();
+  await expect(bought).toBeEnabled();
+  await bought.check();
+  await expect(line.getByText('waiting to sync')).toBeVisible();
+  await expect(bought).toBeChecked();
+
+  // The queue outlives a reload: the saved page still shows the tick waiting.
+  await page.reload();
+  await expect(line.getByText('waiting to sync')).toBeVisible();
+  await expect(bought).toBeChecked();
+
+  await context.setOffline(false);
+  await expect(line.getByText('waiting to sync')).toHaveCount(0);
+  await expect(bought).toBeChecked();
+  await page.reload();
+  await expect(bought).toBeChecked();
+  await expect(line.getByText('waiting to sync')).toHaveCount(0);
+});
+
+// The brief asks for Today's seeded breakfast. No meal is seeded on today's date (a today-dated
+// seed would change the totals today.spec checks), so this confirms the seeded breakfast on
+// the Week tab instead, through the same queue. The seed lands on this week's Monday, or on
+// Tuesday when today is Monday; a meal can only be confirmed once its day has come, so the
+// test is skipped on a Monday, when the seed is still ahead.
+test('a confirm made offline syncs', async ({ page, context }) => {
+  const seedDay = shopSeedDay(new Date());
+  test.skip(seedDay > logDayFor(new Date()), 'The seeded breakfast is tomorrow, so it cannot be confirmed yet.');
+  await setProfile(page);
+  await loadForOffline(page, `/week?day=${seedDay}`);
+  const breakfast = page.getByRole('region', { name: 'Breakfast' });
+  const row = breakfast.getByRole('button', { name: /Overnight oats/ });
+  await expect(row).toBeVisible();
+
+  await context.setOffline(true);
+  await expect(page.getByText("You're offline. This needs a connection.")).toBeVisible();
+  await row.click();
+  const confirm = breakfast.getByRole('button', { name: 'Confirm' });
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(breakfast.getByText('waiting to sync').first()).toBeVisible();
+  await expect(confirm).toBeDisabled();
+
+  await context.setOffline(false);
+  await expect(breakfast.getByText('waiting to sync')).toHaveCount(0);
+  await expect(row).toContainText('Logged');
+  await page.reload();
+  await expect(breakfast.getByRole('button', { name: /Overnight oats/ })).toContainText('Logged');
 });

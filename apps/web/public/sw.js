@@ -1,7 +1,7 @@
 // LifeOS service worker. Bump CACHE whenever the caching rules below change, or the offline page does.
-const CACHE = 'lifeos-v3';
+const CACHE = 'lifeos-v4';
 const OFFLINE_URL = '/offline';
-const READABLE_PAGES = ['/today', '/week', '/progress'];
+const READABLE_PAGES = ['/today', '/week', '/progress', '/shop'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -51,16 +51,21 @@ async function pageNetworkFirst(request) {
   }
 }
 
+// The address field that names the week, on each page that shows one.
+const WEEK_PARAM = { '/week': 'start', '/shop': 'week' };
+
 // The Week page holds all seven days of its week and picks the one shown from the address,
-// so a saved copy of the same week answers for any day of it. Same week means the same
-// `start`, including none at all (this week, as /week shows it).
+// so a saved copy of the same week answers for any day of it. The Shop tab shows one week,
+// so a saved copy of that week answers for it too. Same week means the same `start` (Week)
+// or `week` (Shop), including none at all (this week, as the page shows it).
 async function sameWeek(request) {
   const url = new URL(request.url);
-  if (url.pathname !== '/week') return undefined;
-  const start = url.searchParams.get('start');
+  const param = WEEK_PARAM[url.pathname];
+  if (!param) return undefined;
+  const week = url.searchParams.get(param);
   const cache = await caches.open(CACHE);
   const saved = await cache.keys(request, { ignoreSearch: true });
-  const match = saved.find((key) => new URL(key.url).searchParams.get('start') === start);
+  const match = saved.find((key) => new URL(key.url).searchParams.get(param) === week);
   return match && cache.match(match);
 }
 
