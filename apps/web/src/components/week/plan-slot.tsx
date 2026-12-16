@@ -24,6 +24,7 @@ import { formAlert, initialEntryState, type EntryState } from '../entry-state';
 import { CloseIcon, PlusIcon, TrashIcon } from '../icons';
 import { MealPicker, type RecipeOption } from '../meal-picker';
 import { MoreDetail } from '../more-detail';
+import { useOfflineQueue } from '../offline-queue';
 import {
   dangerButton,
   errorText,
@@ -52,6 +53,15 @@ export function OfflineNote() {
     <p role="status" className="rounded-2xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral-ink">
       {OFFLINE_NOTE}
     </p>
+  );
+}
+
+/** Marks a change made offline that is queued until the connection returns. */
+export function WaitingToSync() {
+  return (
+    <span role="status" className="rounded-full bg-sunken px-2 py-0.5 text-xs font-bold whitespace-nowrap text-muted">
+      waiting to sync
+    </span>
   );
 }
 
@@ -229,6 +239,8 @@ export function PlanItemPanel({
 }) {
   const online = useOnline();
   const [error, setError] = useState<string | null>(null);
+  const queue = useOfflineQueue();
+  const waiting = queue.pending(item.id);
   // Only the latest thing tried here shows its refusal, so an old one never lingers.
   const [latest, setLatest] = useState<'change' | 'eaters' | 'portion' | null>(null);
   const [changing, start] = useTransition();
@@ -241,14 +253,19 @@ export function PlanItemPanel({
   const ownerFactor = eaters.find((e) => e.isOwner)?.factor ?? 1;
   const reached = item.day <= today;
 
-  const run = (change: () => Promise<PlanResult>, closeAfter = false) =>
+  const run = (change: () => Promise<PlanResult | null>, closeAfter = false) =>
     start(async () => {
       setLatest('change');
       setError(null);
       const result = await change();
-      setError(result.error ?? null);
-      if (!result.error && closeAfter) onDone?.();
+      setError(result?.error ?? null);
+      if (result && !result.error && closeAfter) onDone?.();
     });
+  // Confirm and Skip work offline too: they wait in the queue until the connection returns.
+  const confirmOrQueue = () =>
+    run(() => queue.sendOrQueue({ kind: 'confirm', planItemId: item.id }, () => confirmPlanItemAction(item.id)));
+  const skipOrQueue = () =>
+    run(() => queue.sendOrQueue({ kind: 'skip', planItemId: item.id }, () => skipPlanItemAction(item.id)));
   const remove = () =>
     run(() => {
       const form = new FormData();
@@ -273,13 +290,18 @@ export function PlanItemPanel({
       {reached && item.status === 'planned' && item.ownerEats && (
         <div className="flex flex-col gap-1">
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={off} onClick={() => run(() => confirmPlanItemAction(item.id))} className={primaryPair}>
+            <button type="button" disabled={busy || waiting} onClick={confirmOrQueue} className={primaryPair}>
               Confirm
             </button>
-            <button type="button" disabled={off} onClick={() => run(() => skipPlanItemAction(item.id))} className={secondaryPair}>
+            <button type="button" disabled={busy || waiting} onClick={skipOrQueue} className={secondaryPair}>
               Skip
             </button>
           </div>
+          {waiting && (
+            <p className="pt-1">
+              <WaitingToSync />
+            </p>
+          )}
           <MoreDetail summary="Log a different portion" open={Boolean(portionErrors.portions)}>
             <form
               action={portionAction}
@@ -373,6 +395,7 @@ function PlanRow({
   today: Day;
 }) {
   const [open, setOpen] = useState(false);
+  const waiting = useOfflineQueue().pending(item.id);
   return (
     <li className="border-t border-line first:border-t-0">
       <button
@@ -395,6 +418,11 @@ function PlanRow({
                 }`}
               >
                 {item.status === 'confirmed' ? 'Logged' : 'Skipped'}
+              </span>
+            )}
+            {waiting && (
+              <span className="ml-2">
+                <WaitingToSync />
               </span>
             )}
           </span>

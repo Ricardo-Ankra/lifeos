@@ -16,8 +16,10 @@ import type { ProductView } from '@/server/shop/catalogue';
 import type { ListLine, NotOnList } from '@/server/shop/list';
 import { formAlert } from '../entry-state';
 import { ChevronIcon } from '../icons';
+import { useOfflineQueue } from '../offline-queue';
 import { errorText, fieldLabel, input, noteText, primaryButton, quietButton, secondaryPair } from '../ui';
 import { useOnline } from '../use-online';
+import { WaitingToSync } from '../week/plan-slot';
 import { FieldError, panelBox, panelLink, useEntryForm } from './panel-parts';
 import { ProductPicker, usePickerSearch } from './product-picker';
 import { checkedText, lineName, pickText, wasPriceCents } from './shop-text';
@@ -157,24 +159,21 @@ function MarkChip({
   label,
   name,
   checked,
-  disabled,
   onChange,
 }: {
   label: string;
   name: string;
   checked: boolean;
-  disabled: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="relative flex min-h-11 items-center justify-center rounded-2xl px-4 text-sm font-bold text-ink ring-[1.5px] ring-line ring-inset transition-colors has-checked:bg-ink has-checked:text-white has-checked:ring-ink has-disabled:opacity-55">
+    <label className="relative flex min-h-11 items-center justify-center rounded-2xl px-4 text-sm font-bold text-ink ring-[1.5px] ring-line ring-inset transition-colors has-checked:bg-ink has-checked:text-white has-checked:ring-ink">
       <input
         type="checkbox"
         checked={checked}
-        disabled={disabled}
         aria-label={name}
         onChange={(e) => onChange(e.target.checked)}
-        className="absolute inset-0 cursor-pointer appearance-none rounded-2xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink disabled:cursor-not-allowed"
+        className="absolute inset-0 cursor-pointer appearance-none rounded-2xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink"
       />
       {label}
     </label>
@@ -196,6 +195,10 @@ export function ShopLine({ line, weekStart, now }: { line: ListLine; weekStart: 
   );
   const [, startMark] = useTransition();
   const [markError, setMarkError] = useState<string | null>(null);
+  const queue = useOfflineQueue();
+  // A mark made offline shows over the server's until it has synced.
+  const queuedMark = queue.queuedMark(weekStart, line.ingredientId);
+  const shown = { ...marks, ...queuedMark };
 
   const toggle = (panel: Panel) => {
     if (open === panel) return setOpen(null);
@@ -203,13 +206,16 @@ export function ShopLine({ line, weekStart, now }: { line: ListLine; weekStart: 
     if (panel === 'picker') picker.search();
   };
   const close = () => setOpen(null);
-  // Online only for now; this is the one place a queued write would go.
+  // Sent now when online; offline it waits in the queue and syncs when the connection returns.
   const saveMark = (change: { ticked?: boolean; alreadyHave?: boolean }) =>
     startMark(async () => {
       showMarks(change);
       setMarkError(null);
-      const result = await setMarkAction(weekStart, line.ingredientId, change);
-      setMarkError(result.error ?? null);
+      const result = await queue.sendOrQueue(
+        { kind: 'mark', weekStart, ingredientId: line.ingredientId, mark: change },
+        () => setMarkAction(weekStart, line.ingredientId, change),
+      );
+      setMarkError(result?.error ?? null);
     });
 
   const nameId = `shop-line-${line.ingredientId}`;
@@ -235,9 +241,9 @@ export function ShopLine({ line, weekStart, now }: { line: ListLine; weekStart: 
 
   return (
     <li aria-labelledby={nameId} className="flex flex-col gap-1 border-t border-line py-3 first:border-t-0">
-      <div className={`flex flex-col gap-1 ${marks.alreadyHave ? 'opacity-60' : ''}`}>
+      <div className={`flex flex-col gap-1 ${shown.alreadyHave ? 'opacity-60' : ''}`}>
         <div className="flex items-baseline justify-between gap-3">
-          <span id={nameId} className={`min-w-0 text-[0.9375rem] leading-5 font-bold ${marks.ticked ? 'text-muted line-through' : ''}`}>
+          <span id={nameId} className={`min-w-0 text-[0.9375rem] leading-5 font-bold ${shown.ticked ? 'text-muted line-through' : ''}`}>
             {name}
           </span>
           <span className="shrink-0 text-sm font-bold text-muted">{neededText(line)}</span>
@@ -294,21 +300,20 @@ export function ShopLine({ line, weekStart, now }: { line: ListLine; weekStart: 
         )}
       </div>
 
-      <div className="flex gap-2 pt-1">
+      <div className="flex flex-wrap items-center gap-2 pt-1">
         <MarkChip
           label="bought"
           name={`Bought ${line.name}`}
-          checked={marks.ticked}
-          disabled={!online}
+          checked={shown.ticked}
           onChange={(ticked) => saveMark({ ticked })}
         />
         <MarkChip
           label="already have"
           name={`Already have ${line.name}`}
-          checked={marks.alreadyHave}
-          disabled={!online}
+          checked={shown.alreadyHave}
           onChange={(alreadyHave) => saveMark({ alreadyHave })}
         />
+        {queuedMark && <WaitingToSync />}
       </div>
       {markError && (
         <p role="alert" className={errorText}>

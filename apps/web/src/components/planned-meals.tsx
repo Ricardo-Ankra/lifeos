@@ -8,8 +8,9 @@ import { SLOT_NAMES, SLOTS } from '@/domain/plan';
 import type { EaterView } from '@/server/eaters';
 import type { PlanItemView } from '@/server/plan';
 import { EnergyText } from './energy-text';
+import { useOfflineQueue } from './offline-queue';
 import { errorText, panel, primaryPair, secondaryPair, sectionTitle } from './ui';
-import { OfflineNote, PlanItemPanel } from './week/plan-slot';
+import { OfflineNote, PlanItemPanel, WaitingToSync } from './week/plan-slot';
 import { useOnline } from './use-online';
 
 function PlannedRow({
@@ -27,13 +28,15 @@ function PlannedRow({
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const queue = useOfflineQueue();
+  const waiting = queue.pending(item.id);
   const off = pending || !online;
   const planned = item.status === 'planned';
 
-  const run = (change: () => Promise<{ error?: string }>) =>
+  const run = (change: () => Promise<{ error?: string } | null>) =>
     start(async () => {
       const result = await change();
-      setError(result.error ?? null);
+      setError(result?.error ?? null);
     });
 
   return (
@@ -52,14 +55,22 @@ function PlannedRow({
                 {item.status === 'confirmed' ? 'Logged' : 'Skipped'}
               </span>
             )}
+            {waiting && (
+              <span className="ml-2">
+                <WaitingToSync />
+              </span>
+            )}
           </p>
         </div>
         {planned ? (
           <>
             <button
               type="button"
-              disabled={off}
-              onClick={() => run(() => confirmPlanItemAction(item.id))}
+              // Works offline too: the confirm waits in the queue until the connection returns.
+              disabled={pending || waiting}
+              onClick={() =>
+                run(() => queue.sendOrQueue({ kind: 'confirm', planItemId: item.id }, () => confirmPlanItemAction(item.id)))
+              }
               className={`${primaryPair} min-h-11`}
             >
               Confirm

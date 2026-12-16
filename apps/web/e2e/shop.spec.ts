@@ -172,8 +172,9 @@ test('changes need a connection, and say so', async ({ page, context }) => {
   await expect(page.getByText("You're offline. This needs a connection.")).toHaveCount(1);
   await expect(price).toBeDisabled();
   await expect(line.getByRole('button', { name: /Rolled Oats 1 kg/ })).toBeDisabled();
-  await expect(line.getByRole('checkbox', { name: 'Bought rolled oats' })).toBeDisabled();
-  await expect(line.getByRole('checkbox', { name: 'Already have rolled oats' })).toBeDisabled();
+  // Bought and already have wait in the offline queue instead, so they stay enabled.
+  await expect(line.getByRole('checkbox', { name: 'Bought rolled oats' })).toBeEnabled();
+  await expect(line.getByRole('checkbox', { name: 'Already have rolled oats' })).toBeEnabled();
   await context.setOffline(false);
   await expect(price).toBeEnabled();
 });
