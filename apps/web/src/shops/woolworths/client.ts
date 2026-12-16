@@ -45,6 +45,8 @@ const BROWSE_PREFIX = '/browse/food-south-africa/';
 const USER_AGENT = 'LifeOS/1.0 (personal price check)';
 const REQUEST_TIMEOUT_MS = 15_000;
 const BLOCK_STATUSES = new Set([403, 429, 503]);
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 2;
 const SAFE_PATH = /^[A-Za-z0-9_%-]+(?:\/[A-Za-z0-9_%-]+)*\/?$/;
 
 /** Accepts a Woolworths product link, with or without query or hash, and returns its `/prod/...` path. */
@@ -83,7 +85,7 @@ export function createWoolworthsClient(
   }
 
   /** Sends one request, after the polite gap that follows any earlier request. Returns status and body. */
-  async function send(url: string): Promise<{ status: number; body: string }> {
+  async function send(url: string): Promise<{ status: number; body: string; location: string | null }> {
     if (sentAny) await sleep(3000 + random() * 3000);
     sentAny = true;
     try {
@@ -92,7 +94,7 @@ export function createWoolworthsClient(
         redirect: 'manual',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
-      return { status: res.status, body: await res.text() };
+      return { status: res.status, body: await res.text(), location: res.headers.get('location') };
     } catch (err) {
       throw new ShopUnavailableError('The shop did not answer.', { cause: err });
     }
@@ -106,13 +108,45 @@ export function createWoolworthsClient(
     return rules;
   }
 
-  async function guardedGet(url: string): Promise<string> {
+  /** A redirect target is only followed when it is a plain browse or product URL without query or hash. */
+  function redirectTarget(from: string, location: string | null): string | null {
+    if (!location) return null;
+    let url: URL;
+    try {
+      url = new URL(location, from);
+    } catch {
+      return null;
+    }
+    if (url.protocol !== 'https:' || url.hostname !== 'www.woolworths.co.za') return null;
+    if (url.search || url.hash) return null;
+    const rest = url.pathname.startsWith(BROWSE_PREFIX)
+      ? url.pathname.slice(BROWSE_PREFIX.length)
+      : url.pathname.startsWith('/prod/')
+        ? url.pathname.slice(1)
+        : null;
+    if (rest === null || !SAFE_PATH.test(rest)) return null;
+    return url.href;
+  }
+
+  async function guardedGet(start: string): Promise<{ body: string; finalUrl: string }> {
     const active = await loadRules();
-    if (!isAllowed(active, new URL(url).pathname)) throw new ShopBlockedError(url, 'robots');
-    const { status, body } = await send(url);
-    if (BLOCK_STATUSES.has(status)) throw new ShopBlockedError(url, `status ${status}`);
-    if (status < 200 || status >= 300) throw new ShopUnavailableError(`The shop answered ${status}.`);
-    return body;
+    let url = start;
+    for (let hops = 0; ; hops += 1) {
+      if (!isAllowed(active, new URL(url).pathname)) {
+        if (hops === 0) throw new ShopBlockedError(url, 'robots');
+        throw new ShopUnavailableError('The shop redirected somewhere not allowed.');
+      }
+      const { status, body, location } = await send(url);
+      if (BLOCK_STATUSES.has(status)) throw new ShopBlockedError(url, `status ${status}`);
+      if (REDIRECT_STATUSES.has(status)) {
+        const next = hops < MAX_REDIRECTS ? redirectTarget(url, location) : null;
+        if (!next) throw new ShopUnavailableError(`The shop redirected (${status}) somewhere not allowed.`);
+        url = next;
+        continue;
+      }
+      if (status < 200 || status >= 300) throw new ShopUnavailableError(`The shop answered ${status}.`);
+      return { body, finalUrl: url };
+    }
   }
 
   function refuse(input: string): never {
@@ -139,7 +173,7 @@ export function createWoolworthsClient(
     async getCategory(path) {
       const url = categoryUrl(path);
       return enqueue(async () => {
-        const html = await guardedGet(url);
+        const { body: html } = await guardedGet(url);
         const state = extractInitialState(html);
         if (state === null) throw new ShopBlockedError(url, 'state');
         return parseCategoryState(state);
@@ -150,11 +184,12 @@ export function createWoolworthsClient(
       const path = productPath(pagePath);
       const url = `${SITE}${path}`;
       return enqueue(async () => {
-        const html = await guardedGet(url);
+        const { body: html, finalUrl } = await guardedGet(url);
+        const finalPath = new URL(finalUrl).pathname;
         const state = extractInitialState(html);
-        if (state === null) throw new ShopBlockedError(url, 'state');
+        if (state === null) throw new ShopBlockedError(finalUrl, 'state');
         const info = parseProductState(state);
-        if (!info) throw new ShopBlockedError(url, 'state');
+        if (!info) throw new ShopBlockedError(finalUrl, 'state');
         const product: ParsedProduct | null =
           info.priceCents === null
             ? null
@@ -167,7 +202,7 @@ export function createWoolworthsClient(
                 perKgCents: null,
                 wasPriceCents: null,
                 onSpecial: false,
-                pagePath: path,
+                pagePath: finalPath,
                 imageUrl: null,
               };
         return { shopProductId: info.shopProductId, name: info.name, per100g: info.per100g, product };

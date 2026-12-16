@@ -188,6 +188,47 @@ describe('woolworths client', () => {
   });
 });
 
+describe('redirects', () => {
+  const from = 'https://www.woolworths.co.za/prod/Food/Old/_/A-6009101343263';
+  const to = 'https://www.woolworths.co.za/prod/Food/New/_/A-6009101343263';
+  const redirect = (location: string | null, status = 301) =>
+    new Response(null, { status, headers: location ? { location } : {} });
+
+  it('follows a 301 between product paths, with a gap, and reports the new path', async () => {
+    const { client, calls, sleeps } = setup((url) =>
+      url === from ? redirect('/prod/Food/New/_/A-6009101343263') : new Response(pageWith(productState)),
+    );
+    const result = await client.getProduct(from);
+    expect(pageCalls(calls).map((c) => c.url)).toEqual([from, to]);
+    expect(sleeps).toHaveLength(2);
+    expect(result.product?.pagePath).toBe('/prod/Food/New/_/A-6009101343263');
+  });
+
+  it('a redirect to another host is unavailable and never fetched', async () => {
+    const { client, calls } = setup(() => redirect('https://evil.example/prod/x'));
+    await expect(client.getProduct(from)).rejects.toBeInstanceOf(ShopUnavailableError);
+    expect(calls.some((c) => c.url.includes('evil.example'))).toBe(false);
+  });
+
+  it('a redirect to a URL with a query is unavailable', async () => {
+    const { client, calls } = setup(() => redirect('/prod/Food/New/_/A-1?x=1', 302));
+    await expect(client.getProduct(from)).rejects.toBeInstanceOf(ShopUnavailableError);
+    expect(pageCalls(calls)).toHaveLength(1);
+  });
+
+  it('a missing Location is unavailable', async () => {
+    const { client } = setup(() => redirect(null));
+    await expect(client.getProduct(from)).rejects.toBeInstanceOf(ShopUnavailableError);
+  });
+
+  it('three redirects in a row are unavailable', async () => {
+    let n = 0;
+    const { client, calls } = setup(() => redirect(`/prod/Food/Hop${(n += 1)}/_/A-1`, 308));
+    await expect(client.getProduct(from)).rejects.toBeInstanceOf(ShopUnavailableError);
+    expect(pageCalls(calls)).toHaveLength(3);
+  });
+});
+
 describe('normaliseProductLink', () => {
   it('strips query and hash', () => {
     expect(normaliseProductLink(`${OATS_LINK}?foo=1#x`)).toBe(new URL(OATS_LINK).pathname);
