@@ -263,3 +263,23 @@ export function parseProductState(state: unknown): {
     per100g: nutritionFrom(d.multiAttributes),
   };
 }
+
+/** Builds the product a product page yields, or null when the page carries no price. */
+export function buildProductFromState(
+  info: NonNullable<ReturnType<typeof parseProductState>>,
+  pagePath: string,
+): ParsedProduct | null {
+  if (info.priceCents === null) return null;
+  return {
+    shopProductId: info.shopProductId,
+    name: info.name,
+    brand: info.brand,
+    pack: parsePackSize(info.name),
+    priceCents: info.priceCents,
+    perKgCents: null,
+    wasPriceCents: null,
+    onSpecial: false,
+    pagePath,
+    imageUrl: null,
+  };
+}

@@ -1,4 +1,4 @@
-import { parseCategoryState, parsePackSize, parseProductState, type ParsedProduct } from './parse';
+import { buildProductFromState, parseCategoryState, parseProductState } from './parse';
 import { ShopBlockedError, type ShopClient } from './client';
 import chickenFixture from './fixtures/woolworths-category-chicken-state.json';
 import eggsFixture from './fixtures/woolworths-category-eggs-state.json';
@@ -47,21 +47,10 @@ export function createFakeShopClient(opts: { blockAfter?: number } = {}): ShopCl
       if (pagePath.includes(`A-${OATS_ID}`)) {
         const info = parseProductState(productFixture);
         if (info) {
-          const product: ParsedProduct | null =
-            info.priceCents === null
-              ? null
-              : {
-                  shopProductId: info.shopProductId,
-                  name: info.name,
-                  brand: info.brand,
-                  pack: parsePackSize(info.name),
-                  priceCents: info.priceCents,
-                  perKgCents: null,
-                  wasPriceCents: null,
-                  onSpecial: false,
-                  pagePath: pagePath.startsWith('http') ? new URL(pagePath).pathname : pagePath,
-                  imageUrl: null,
-                };
+          const product = buildProductFromState(
+            info,
+            pagePath.startsWith('http') ? new URL(pagePath).pathname : pagePath,
+          );
           return { shopProductId: info.shopProductId, name: info.name, per100g: info.per100g, product };
         }
       }

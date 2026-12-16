@@ -188,6 +188,34 @@ describe('woolworths client', () => {
   });
 });
 
+describe('path characters', () => {
+  it.each([
+    '/prod/Food/Pantry/Milk-1.5-L/_/A-123',
+    "/prod/Food/Pantry/Ben's-Pasta/_/A-123",
+    '/prod/Food/Pantry/Mac%20%26-Cheese/_/A-123',
+    '/prod/Food/Pantry/Soup-(Tin)-410-g/_/A-123',
+  ])('fetches %s', async (path) => {
+    const { client, calls } = setup(() => new Response(pageWith(productState)));
+    await client.getProduct(path);
+    expect(pageCalls(calls).map((c) => c.url)).toEqual([`https://www.woolworths.co.za${path}`]);
+  });
+
+  it('fetches a dotted category slug', async () => {
+    const { client, calls } = setup();
+    await client.getCategory('milk-dairy-eggs/milk-1.5-l');
+    expect(pageCalls(calls)).toHaveLength(1);
+  });
+
+  it.each(['/prod/a/../b', '/prod/a/%2e%2e/b', '/prod/a\\b', '/prod/a b/c', '/prod/a%0Ab', '/prod/a%zz', '/prod/a//b'])(
+    'refuses %s before any fetch',
+    async (path) => {
+      const { client, calls } = setup();
+      await expect(client.getProduct(path)).rejects.toMatchObject({ reason: 'robots' });
+      expect(calls).toHaveLength(0);
+    },
+  );
+});
+
 describe('redirects', () => {
   const from = 'https://www.woolworths.co.za/prod/Food/Old/_/A-6009101343263';
   const to = 'https://www.woolworths.co.za/prod/Food/New/_/A-6009101343263';

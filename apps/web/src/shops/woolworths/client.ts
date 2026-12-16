@@ -4,7 +4,7 @@ import {
   extractInitialState,
   parseCategoryState,
   parseFoodSitemap,
-  parsePackSize,
+  buildProductFromState,
   parseProductState,
   type ParsedProduct,
 } from './parse';
@@ -47,7 +47,24 @@ const REQUEST_TIMEOUT_MS = 15_000;
 const BLOCK_STATUSES = new Set([403, 429, 503]);
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECTS = 2;
-const SAFE_PATH = /^[A-Za-z0-9_%-]+(?:\/[A-Za-z0-9_%-]+)*\/?$/;
+const SAFE_SEGMENT = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})+$/;
+
+/** True for a path (no leading slash) of legal URL characters: no `?`, `#`, backslash, whitespace, control characters or dot segments. */
+const SAFE_PATH = {
+  test(path: string): boolean {
+    const segments = path.replace(/\/$/, '').split('/');
+    return segments.every((segment) => {
+      if (!SAFE_SEGMENT.test(segment)) return false;
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(segment);
+      } catch {
+        return false;
+      }
+      return decoded !== '.' && decoded !== '..' && !/[/\\?#\u0000-\u001f\u007f]/.test(decoded);
+    });
+  },
+};
 
 /** Accepts a Woolworths product link, with or without query or hash, and returns its `/prod/...` path. */
 export function normaliseProductLink(input: string): string | null {
@@ -164,6 +181,9 @@ export function createWoolworthsClient(
   function productPath(input: string): string {
     const trimmed = input.trim();
     if (/[?#]/.test(trimmed)) refuse(input);
+    // Check the text as given: the URL parser would quietly resolve dot segments and flip backslashes.
+    const raw = trimmed.startsWith('/') ? trimmed : trimmed.replace(/^https:\/\/www\.woolworths\.co\.za(?=\/)/, '');
+    if (!raw.startsWith('/') || !SAFE_PATH.test(raw.slice(1))) refuse(input);
     const normalised = trimmed.startsWith('/prod/') ? normaliseProductLink(`${SITE}${trimmed}`) : normaliseProductLink(trimmed);
     if (!normalised || !SAFE_PATH.test(normalised.slice(1))) refuse(input);
     return normalised;
@@ -190,21 +210,7 @@ export function createWoolworthsClient(
         if (state === null) throw new ShopBlockedError(finalUrl, 'state');
         const info = parseProductState(state);
         if (!info) throw new ShopBlockedError(finalUrl, 'state');
-        const product: ParsedProduct | null =
-          info.priceCents === null
-            ? null
-            : {
-                shopProductId: info.shopProductId,
-                name: info.name,
-                brand: info.brand,
-                pack: parsePackSize(info.name),
-                priceCents: info.priceCents,
-                perKgCents: null,
-                wasPriceCents: null,
-                onSpecial: false,
-                pagePath: finalPath,
-                imageUrl: null,
-              };
+        const product = buildProductFromState(info, finalPath);
         return { shopProductId: info.shopProductId, name: info.name, per100g: info.per100g, product };
       });
     },
