@@ -116,7 +116,7 @@ describe('parseProductState', () => {
     const p = parseProductState(fixture('woolworths-product-state.json'));
     expect(p?.shopProductId).toBe('6009101343263');
     expect(p?.name).toBe('Rolled Oats 1 kg');
-    expect(p?.brand).toBeNull();
+    expect(p?.brand).toBe('Woolies Brands');
     expect(p?.priceCents).toBe(4799);
     expect(p?.per100g?.kcal).toBeCloseTo(365.9, 1);
     expect(p?.per100g?.proteinG).toBe(12.7);
@@ -132,10 +132,10 @@ describe('parseProductState', () => {
     expect(parseProductState(raw)?.per100g).toBeNull();
   });
 
-  it('reads the brand field when present', () => {
+  it('gives a null brand without a Brands attribute', () => {
     const raw = fixture('woolworths-product-state.json');
-    raw.pdp.productInfo.brand = 'Woolies Brands';
-    expect(parseProductState(raw)?.brand).toBe('Woolies Brands');
+    raw.pdp.productInfo.productAttributes = [];
+    expect(parseProductState(raw)?.brand).toBeNull();
   });
 
   it('counts "<3" as 3', () => {
@@ -153,12 +153,10 @@ describe('parseProductState', () => {
     expect(parseProductState(raw)?.priceCents).toBe(5050);
   });
 
-  it('falls back to the JSON-LD price, then null', () => {
+  it('gives a null price without productPrices', () => {
     const raw = fixture('woolworths-product-state.json');
     delete raw.pdp.productPrices;
     expect(parseProductState(raw)?.priceCents).toBeNull();
-    raw.jsonLd = { offers: { price: '45.50' } };
-    expect(parseProductState(raw)?.priceCents).toBe(4550);
   });
 
   it('returns null for an unusable state', () => {

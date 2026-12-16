@@ -178,7 +178,7 @@ const attributeSchema = z.object({
 const productInfoSchema = z.object({
   productId: z.union([z.string(), z.number()]).transform(String),
   displayName: z.string().min(1),
-  brand: z.string().nullish(),
+  productAttributes: z.array(z.unknown()).default([]),
   multiAttributes: z.array(z.unknown()).default([]),
 });
 
@@ -213,6 +213,21 @@ function nutritionFrom(rows: unknown[]): Per100g | null {
   return { kcal: found.energy, proteinG: found.protein, carbsG: found.carbs, fatG: found.fat };
 }
 
+const brandRowSchema = z.object({
+  attributeDisplayName: z.string().optional(),
+  attributeValue: z.string().optional(),
+});
+
+function brandFrom(rows: unknown[]): string | null {
+  for (const raw of rows) {
+    const row = brandRowSchema.safeParse(raw);
+    if (row.success && row.data.attributeDisplayName === 'Brands' && row.data.attributeValue) {
+      return row.data.attributeValue;
+    }
+  }
+  return null;
+}
+
 function priceCentsFrom(state: unknown, productId: string): number | null {
   const lists = dig(state, 'pdp', 'productPrices', productId);
   if (typeof lists === 'object' && lists !== null) {
@@ -222,30 +237,27 @@ function priceCentsFrom(state: unknown, productId: string): number | null {
       const n = typeof sale === 'string' ? Number(sale) : sale;
       if (typeof n === 'number' && Number.isFinite(n) && n > 0) values.push(toCents(n));
     }
-    // Every list agreeing gives that value; otherwise the first list in sorted key order wins.
+    // All lists agreeing gives that value; otherwise the first list in sorted key order wins.
     if (values.length > 0) return values[0];
   }
-  const ld = dig(state, 'jsonLd', 'offers');
-  const offer = Array.isArray(ld) ? ld[0] : ld;
-  const price = Number(dig(offer, 'price'));
-  return Number.isFinite(price) && price > 0 ? toCents(price) : null;
+  return null;
 }
 
-/** Null when the state carries no usable product info. */
+/** Returns null when the state carries no usable product info. */
 export function parseProductState(state: unknown): {
   shopProductId: string;
   name: string;
   brand: string | null;
   priceCents: number | null;
   per100g: Per100g | null;
-} | null {
+} | null /* null: unusable state */ {
   const info = productInfoSchema.safeParse(dig(state, 'pdp', 'productInfo'));
   if (!info.success) return null;
   const d = info.data;
   return {
     shopProductId: d.productId,
     name: d.displayName,
-    brand: d.brand || null,
+    brand: brandFrom(d.productAttributes),
     priceCents: priceCentsFrom(state, d.productId),
     per100g: nutritionFrom(d.multiAttributes),
   };
