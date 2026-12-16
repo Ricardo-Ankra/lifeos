@@ -1,0 +1,1129 @@
+{
+ "note": "window.__INITIAL_STATE__.pdp from a plain GET of https://www.woolworths.co.za/prod/Food/Pantry/Breakfast-Cereals-Bars/Porridge-Oats/Rolled-Oats-1-kg/_/A-6009101343263 on 2026-12-16. multiAttributes with type NUTRITIONAL: element1 per 100 g, element2 per serving, element3 unit.",
+ "pdp": {
+  "productInfo": {
+   "longDescription": "<p><strong>Note:</strong> Promotions in store and online may vary&nbsp;&nbsp;<br><br>Make your own Bircher muesli pot by adding coarsely grated apple, apple juice, yoghurt and cinnamon to raw rolled oat. Mix well and allow to stand in the fridge overnight. In the morning, serve with fresh fruit and nuts.</p><p>To create rolled oats, the groats are steamed and passed through rollers to be flaked and dried. Rolled oats cook faster than steel-cut oats and hold their shape relatively well during cooking. In addition to being used for breakfast, rolled oats are commonly used in granola bars, cookies, muffins and other baked goods.</p><p>&nbsp;</p><p><strong>HOW TO USE</strong></p><ul><li>Make your favourite pot of Bircher muesli or get your bake on and make your favourite baked treat.</li><li>To make a warm porridge, it can be boiled for 5 - 7 minutes on the hob or for 2 - 4 minutes in the microwave.&nbsp;</li></ul><p>&nbsp;</p><p><strong>THIS PRODUCT</strong></p><ul><li>1 kg</li><li>High in fibre</li><li>Vegan</li><li>Halaal</li><li>Kosher</li><li>This product is sold by weight not volume and therefore settling of this product might occur.&nbsp;&nbsp;<br>&nbsp;</li></ul><p><br><strong>DISCLAIMER</strong></p><ul><li>Although the greatest care has been taken to ensure the accuracy of product information on our website / APP, product recipes and ingredients change from time to time. Therefore, it is recommended that this information is used as a guideline only and that product labels are read with care.</li></ul><p>&nbsp;</p><p>Buy <a style=\"color:blue;\" href=\"https://www.woolworths.co.za/browse/food\"><u>Woolworths Food</u></a> for Woolies Exceptional Quality™ ingredients and everyday staples. Explore our range of <a style=\"color:blue;\" href=\"https://www.woolworths.co.za/browse/food-south-africa/pantry\"><u>pantry essentials</u></a> to keep your kitchen and cupboards stocked.</p><p>&nbsp;</p>",
+   "textualAttributes": {
+    "INGREDIENTS": "Oats."
+   },
+   "parentNavigationId": "",
+   "seoMetaDescription": "Shop the Woolworths Difference Online. Buy our Rolled Oats 1 kg and have it delivered straight to your home.",
+   "businessUnit": "FOODS",
+   "foodPairing": "",
+   "defaultStyleId": "101183205",
+   "lowStockThreshold": -1,
+   "displayName": "Rolled Oats 1 kg",
+   "relatedProducts": "",
+   "description": "Rolled Oats 1 kg",
+   "enableQuantity": true,
+   "thresholdQuantity": "",
+   "bulkPromoEnabled": false,
+   "reviewCount": 19,
+   "averageRating": 4.89,
+   "fulfillerType": "01",
+   "links": [],
+   "scrollableImageGridEnabled": false,
+   "colourSKUs": [
+    {
+     "swatchImage": {},
+     "colour": "",
+     "images": [
+      {
+       "internal": "/images/elasticera/products/hero/2024-12-20/6009101343263_hero.jpg",
+       "external": "https://assets.woolworthsstatic.co.za/Rolled-Oats-1-kg-6009101343263.jpg?V=xQPW&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI0LTEyLTIwLzYwMDkxMDEzNDMyNjNfaGVyby5qcGcifQ&",
+       "awsImage": "true"
+      }
+     ],
+     "size": "NO SZ",
+     "displayName": "Rolled Oats 1 kg",
+     "styleId": "101183205",
+     "secondarySize": "",
+     "description": "",
+     "primarySize": "",
+     "id": "6009101343263",
+     "video": {}
+    }
+   ],
+   "inStorePickupEnabled": false,
+   "productType": "FOODS",
+   "stockNotificationEnabled": false,
+   "images": [
+    {
+     "internal": "/images/elasticera/products/alternate/2020-03-20/6009101343263_back.jpg",
+     "external": "https://assets.woolworthsstatic.co.za/Rolled-Oats-1-kg-1-6009101343263-back.jpg?V=Mg6m&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvYWx0ZXJuYXRlLzIwMjAtMDMtMjAvNjAwOTEwMTM0MzI2M19iYWNrLmpwZyJ9&",
+     "awsImage": "true"
+    }
+   ],
+   "productId": "6009101343263",
+   "visibility": "all",
+   "canonicalURL": "/prod/_/A-6009101343263",
+   "p_department": "51",
+   "enableSizes": false,
+   "productAttributes": [
+    {
+     "attributeDisplayName": "Lifestyle",
+     "isConcatenated": false,
+     "attributeValue": "High in Fibre",
+     "imageURL": "",
+     "navigationURL": "",
+     "title": "",
+     "content": ""
+    },
+    {
+     "attributeDisplayName": "Brands",
+     "isConcatenated": false,
+     "attributeValue": "Woolies Brands",
+     "imageURL": "",
+     "navigationURL": "/browse/south-africa/brand/woolies-brands",
+     "title": "",
+     "content": ""
+    },
+    {
+     "attributeDisplayName": "Lifestyle",
+     "isConcatenated": false,
+     "attributeValue": "Vegan",
+     "imageURL": "",
+     "navigationURL": "",
+     "title": "",
+     "content": ""
+    },
+    {
+     "attributeDisplayName": "Certifications",
+     "isConcatenated": false,
+     "attributeValue": "Halaal",
+     "imageURL": "",
+     "navigationURL": "",
+     "title": "",
+     "content": ""
+    },
+    {
+     "attributeDisplayName": "Certifications",
+     "isConcatenated": false,
+     "attributeValue": "Kosher",
+     "imageURL": "",
+     "navigationURL": "",
+     "title": "",
+     "content": ""
+    },
+    {
+     "attributeDisplayName": "Lifestyle",
+     "isConcatenated": false,
+     "attributeValue": "Vitality",
+     "imageURL": "",
+     "navigationURL": "",
+     "title": "",
+     "content": ""
+    },
+    {
+     "attributeDisplayName": "VITALITY",
+     "isConcatenated": false,
+     "attributeValue": "VITALITY",
+     "imageURL": "/images/flashes/vitality_new_new.png",
+     "navigationURL": "",
+     "title": "",
+     "content": ""
+    },
+    {
+     "attributeDisplayName": "Lifestyle",
+     "isConcatenated": false,
+     "attributeValue": "Vegetarian",
+     "imageURL": "",
+     "navigationURL": "",
+     "title": "",
+     "content": ""
+    },
+    {
+     "attributeDisplayName": "WLIST",
+     "isConcatenated": false,
+     "attributeValue": "Wlist",
+     "imageURL": "/images/flashes/wlist_flash_new.png",
+     "navigationURL": "",
+     "title": "",
+     "content": ""
+    },
+    {
+     "attributeDisplayName": "Lifestyle",
+     "isConcatenated": false,
+     "attributeValue": "eatwell™",
+     "imageURL": "",
+     "navigationURL": "",
+     "title": "",
+     "content": ""
+    },
+    {
+     "attributeDisplayName": "EATWELL",
+     "isConcatenated": false,
+     "attributeValue": "EATWELL",
+     "imageURL": "/images/flashes/eatwell_flash.png",
+     "navigationURL": "",
+     "title": "EATWELL",
+     "content": ""
+    }
+   ],
+   "seoMetaKeyWords": "",
+   "productSpecifications": {},
+   "multiAttributes": [
+    {
+     "sequence": 1,
+     "element1": "1531",
+     "element2": "459",
+     "element3": "kJ",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "Energy",
+     "id": "217107025",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 12,
+     "element1": "2",
+     "element2": "1",
+     "element3": "mg",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "Sodium",
+     "id": "217107036",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 2,
+     "element1": "12.7",
+     "element2": "3.8",
+     "element3": "g",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "Protein",
+     "id": "217107026",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 101,
+     "element1": "Contains: Gluten and Wheat.",
+     "element2": "0",
+     "element3": "0",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "Contains: Gluten and Wheat.",
+     "id": "217107037",
+     "type": "ALLERGENS"
+    },
+    {
+     "sequence": 10,
+     "element1": "<3",
+     "element2": "<3",
+     "element3": "mg",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "Cholesterol",
+     "id": "217107034",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 0,
+     "element1": "Per 100 g",
+     "element2": "Per g serving",
+     "element3": "g",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "Average Values",
+     "id": "217107024",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 11,
+     "element1": "10.7",
+     "element2": "3.2",
+     "element3": "g",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "Dietary fibre#",
+     "id": "217107035",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 8,
+     "element1": "3.0",
+     "element2": "0.9",
+     "element3": "g",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "monounsaturated fat",
+     "id": "217107032",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 9,
+     "element1": "3.3",
+     "element2": "1.0",
+     "element3": "g",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "polyunsaturated fat",
+     "id": "217107033",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 6,
+     "element1": "1.5",
+     "element2": "0.5",
+     "element3": "g",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "saturated fat",
+     "id": "217107030",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 7,
+     "element1": "<0.1",
+     "element2": "<0.1",
+     "element3": "g",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "trans fat",
+     "id": "217107031",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 5,
+     "element1": "7.8",
+     "element2": "2.3",
+     "element3": "g",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "Total fat",
+     "id": "217107029",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 3,
+     "element1": "55",
+     "element2": "17",
+     "element3": "g",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "Carbohydrate",
+     "id": "217107027",
+     "type": "NUTRITIONAL"
+    },
+    {
+     "sequence": 100,
+     "element1": "Suitable for:  Vegetarian (Vegan – No milk & no eggs & no honey), Halaal and  Kosher (Kosher - Parev).",
+     "element2": "0",
+     "element3": "0",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "Dietary",
+     "id": "217107038",
+     "type": "DIETARY"
+    },
+    {
+     "sequence": 4,
+     "element1": "1.1",
+     "element2": "0.3",
+     "element3": "g",
+     "element4": "0",
+     "indenting": 1,
+     "element5": "0",
+     "element6": "0",
+     "text": "total sugar",
+     "id": "217107028",
+     "type": "NUTRITIONAL"
+    }
+   ],
+   "defaultCategoryIds": "",
+   "sizeGuideId": "",
+   "activeSkuIds": [
+    "6009101343263"
+   ],
+   "productVariant": "noVariant",
+   "enableColours": false,
+   "isDigitalDevice": false,
+   "isRnREnabled": true,
+   "isLiquor": false,
+   "styleIdSizeSKUsMap": {
+    "101183205": [
+     {
+      "colour": "",
+      "size": "NO SZ",
+      "displayName": "Rolled Oats 1 kg",
+      "styleId": "101183205",
+      "secondarySize": "",
+      "description": "",
+      "primarySize": "",
+      "id": "6009101343263"
+     }
+    ]
+   },
+   "onDemandThresholdQuantity": 35,
+   "productURL": "/prod/Food/Pantry/Breakfast-Cereals-Bars/Porridge-Oats/Rolled-Oats-1-kg/_/A-6009101343263",
+   "isnAvailable": true,
+   "breadcrumbs": {
+    "cat606520.cat824013.cat869814.cat869828": [
+     {
+      "label": "Food",
+      "navigationURL": "/browse/food-south-africa"
+     },
+     {
+      "label": "Wellbeing Shop",
+      "navigationURL": "/browse/food-south-africa/wellbeing-shop"
+     },
+     {
+      "label": "Happy Gut",
+      "navigationURL": "/browse/food-south-africa/wellbeing-plant-based/happy-gut"
+     },
+     {
+      "label": "Pantry",
+      "navigationURL": "/browse/food-south-africa/wellbeing-plant-based/happy-gut/pantry"
+     }
+    ],
+    "default": [
+     {
+      "label": "Food",
+      "navigationURL": "/browse/food-south-africa"
+     },
+     {
+      "label": "Pantry",
+      "navigationURL": "/browse/food-south-africa/pantry"
+     },
+     {
+      "label": "Breakfast Cereals & Bars",
+      "navigationURL": "/browse/food-south-africa/pantry/breakfast-cereals-bars"
+     },
+     {
+      "label": "Porridge & Oats",
+      "navigationURL": "/browse/food-south-africa/pantry/breakfast-cereals-bars/porridge-oats"
+     }
+    ],
+    "cat732261.cat873500.cat871046.cat871051": [
+     {
+      "label": "Online Feature",
+      "navigationURL": "/browse/online-feature-south-africa"
+     },
+     {
+      "label": "Food",
+      "navigationURL": "/browse/online-feature-south-africa/food"
+     },
+     {
+      "label": "Month End Top Ups",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/month-end-top-ups"
+     },
+     {
+      "label": "Lunchbox & Breakfast Top-ups",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/month-end-top-ups/lunchbox-breakfast-top-ups"
+     }
+    ],
+    "cat606520.cat707311.cat707419.cat810712.cat814500.cat814517": [
+     {
+      "label": "Food",
+      "navigationURL": "/browse/food-south-africa"
+     },
+     {
+      "label": "Food Basket",
+      "navigationURL": "/browse/food-south-africa/food-basket"
+     },
+     {
+      "label": "Banners",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners"
+     },
+     {
+      "label": "WList",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/wlist"
+     },
+     {
+      "label": "Pantry",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/everyday-wlist/pantry"
+     },
+     {
+      "label": "Cereal, Oats, Maize, Jam, Peanut Butter",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/everyday-wlist/pantry/cereal-oats-maize-jam-peanut-butter"
+     }
+    ],
+    "cat732261.cat873500.cat871300.cat871307": [
+     {
+      "label": "Online Feature",
+      "navigationURL": "/browse/online-feature-south-africa"
+     },
+     {
+      "label": "Food",
+      "navigationURL": "/browse/online-feature-south-africa/food"
+     },
+     {
+      "label": "Mid-Month Top-Ups",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/mid-month-top-ups"
+     },
+     {
+      "label": "Pantry Basics",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/mid-month-top-ups/pantry-basics"
+     }
+    ],
+    "cat732261.cat873500.cat867306.cat867805": [
+     {
+      "label": "Online Feature",
+      "navigationURL": "/browse/online-feature-south-africa"
+     },
+     {
+      "label": "Food",
+      "navigationURL": "/browse/online-feature-south-africa/food"
+     },
+     {
+      "label": "Fuel Up For The Marathon",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/fuel-up-for-the-marathon"
+     },
+     {
+      "label": "Nutrition Before Exercise & Races",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/fuel-up-for-the-marathon/nutrition-before-exercise-races"
+     }
+    ],
+    "cat606520.cat707311.cat707419.cat810712.cat814500": [
+     {
+      "label": "Food",
+      "navigationURL": "/browse/food-south-africa"
+     },
+     {
+      "label": "Food Basket",
+      "navigationURL": "/browse/food-south-africa/food-basket"
+     },
+     {
+      "label": "Banners",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners"
+     },
+     {
+      "label": "WList",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/wlist"
+     },
+     {
+      "label": "Pantry",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/everyday-wlist/pantry"
+     }
+    ],
+    "cat732261.cat873500.cat867306": [
+     {
+      "label": "Online Feature",
+      "navigationURL": "/browse/online-feature-south-africa"
+     },
+     {
+      "label": "Food",
+      "navigationURL": "/browse/online-feature-south-africa/food"
+     },
+     {
+      "label": "Fuel Up For The Marathon",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/fuel-up-for-the-marathon"
+     }
+    ],
+    "cat606520.cat824013.cat869814.cat872419": [
+     {
+      "label": "Food",
+      "navigationURL": "/browse/food-south-africa"
+     },
+     {
+      "label": "Wellbeing Shop",
+      "navigationURL": "/browse/food-south-africa/wellbeing-shop"
+     },
+     {
+      "label": "Happy Gut",
+      "navigationURL": "/browse/food-south-africa/wellbeing-plant-based/happy-gut"
+     },
+     {
+      "label": "Breakfast",
+      "navigationURL": "/browse/food-south-africa/wellbeing-shop/happy-gut/breakfast"
+     }
+    ],
+    "cat732261.cat873500.cat871046.cat871051.cat871081": [
+     {
+      "label": "Online Feature",
+      "navigationURL": "/browse/online-feature-south-africa"
+     },
+     {
+      "label": "Food",
+      "navigationURL": "/browse/online-feature-south-africa/food"
+     },
+     {
+      "label": "Month End Top Ups",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/month-end-top-ups"
+     },
+     {
+      "label": "Lunchbox & Breakfast Top-ups",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/month-end-top-ups/lunchbox-breakfast-top-ups"
+     },
+     {
+      "label": "Cereals, Oats, Muesli & Granola",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/month-end-top-ups/lunchbox-breakfast-top-ups/cereals-oats-muesli-granola"
+     }
+    ],
+    "cat732261.cat873500.cat818410": [
+     {
+      "label": "Online Feature",
+      "navigationURL": "/browse/online-feature-south-africa"
+     },
+     {
+      "label": "Food",
+      "navigationURL": "/browse/online-feature-south-africa/food"
+     },
+     {
+      "label": "Brekkie Winners",
+      "navigationURL": "/browse/food-south-africa/food-basket/banners/dash-categories/brekkie-winners"
+     }
+    ],
+    "cat606520.cat824013.cat869814": [
+     {
+      "label": "Food",
+      "navigationURL": "/browse/food-south-africa"
+     },
+     {
+      "label": "Wellbeing Shop",
+      "navigationURL": "/browse/food-south-africa/wellbeing-shop"
+     },
+     {
+      "label": "Happy Gut",
+      "navigationURL": "/browse/food-south-africa/wellbeing-plant-based/happy-gut"
+     }
+    ]
+   },
+   "tastingNotes": ""
+  },
+  "productInfoInProgress": false,
+  "productReviews": {
+   "Limit": 3,
+   "Offset": 0,
+   "TotalResults": 19,
+   "Results": [
+    {
+     "Id": "1146035874",
+     "Badges": {
+      "verifiedPurchaser": {
+       "ContentType": "REVIEW",
+       "Id": "verifiedPurchaser",
+       "BadgeType": "Custom"
+      }
+     },
+     "ProductId": "6009101343263",
+     "OriginalProductName": "Rolled Oats 1 kg",
+     "CampaignId": "BV_PIE",
+     "AuthorId": "1670544800",
+     "IsFeatured": false,
+     "Rating": 5,
+     "SecondaryRatingsOrder": [
+      "Quality"
+     ],
+     "IsRecommended": true,
+     "Helpfulness": 1,
+     "TotalPositiveFeedbackCount": 2,
+     "SubmissionTime": "2023-09-11T12:26:50.000+00:00",
+     "ReviewText": "I love making overnight oats with it and it is so soft and delicious",
+     "Title": "Soft oats",
+     "UserNickname": "Meriam Fufu",
+     "SecondaryRatings": {
+      "Quality": {
+       "Value": 5,
+       "Id": "Quality",
+       "MaxLabel": null,
+       "Label": "Product Quality",
+       "ValueRange": 5,
+       "DisplayType": "NORMAL",
+       "ValueLabel": null,
+       "MinLabel": null
+      }
+     },
+     "TagDimensions": {},
+     "Photos": [],
+     "ClientResponses": [],
+     "AdditionalFields": {},
+     "ContextDataValuesOrder": [],
+     "ContextDataValues": {},
+     "UserLocation": null,
+     "AdditionalFieldsOrder": [],
+     "RatingRange": 5,
+     "IsSyndicated": false,
+     "TagDimensionsOrder": []
+    },
+    {
+     "Id": "1180126067",
+     "Badges": {
+      "verifiedPurchaser": {
+       "ContentType": "REVIEW",
+       "Id": "verifiedPurchaser",
+       "BadgeType": "Custom"
+      }
+     },
+     "ProductId": "6009101343263",
+     "OriginalProductName": "Rolled Oats 1 kg",
+     "CampaignId": "BV_PIE",
+     "AuthorId": "535407457",
+     "IsFeatured": false,
+     "Rating": 5,
+     "SecondaryRatingsOrder": [
+      "Quality"
+     ],
+     "IsRecommended": true,
+     "Helpfulness": 1,
+     "TotalPositiveFeedbackCount": 1,
+     "SubmissionTime": "2025-02-03T11:13:13.000+00:00",
+     "ReviewText": "I only use these oats. If they aren't in stock then I go without oats, when they are in stock I take 3!! A cupboard staple.",
+     "Title": "Best rolled oats. Love!!",
+     "UserNickname": "ClairMaxie",
+     "SecondaryRatings": {
+      "Quality": {
+       "Value": 5,
+       "Id": "Quality",
+       "MaxLabel": null,
+       "Label": "Product Quality",
+       "ValueRange": 5,
+       "DisplayType": "NORMAL",
+       "ValueLabel": null,
+       "MinLabel": null
+      }
+     },
+     "TagDimensions": {},
+     "Photos": [],
+     "ClientResponses": [],
+     "AdditionalFields": {},
+     "ContextDataValuesOrder": [],
+     "ContextDataValues": {},
+     "UserLocation": null,
+     "AdditionalFieldsOrder": [],
+     "RatingRange": 5,
+     "IsSyndicated": false,
+     "TagDimensionsOrder": []
+    },
+    {
+     "Id": "1216999518",
+     "Badges": {
+      "verifiedPurchaser": {
+       "ContentType": "REVIEW",
+       "Id": "verifiedPurchaser",
+       "BadgeType": "Custom"
+      }
+     },
+     "ProductId": "6009101343263",
+     "OriginalProductName": "Rolled Oats 1 kg",
+     "CampaignId": "BV_PIE",
+     "AuthorId": "1236175588",
+     "IsFeatured": false,
+     "Rating": 5,
+     "SecondaryRatingsOrder": [
+      "Quality"
+     ],
+     "IsRecommended": true,
+     "TotalPositiveFeedbackCount": 0,
+     "SubmissionTime": "2026-04-10T04:50:18.000+00:00",
+     "ReviewText": "The quality and taste of this oats is the best I have found.",
+     "Title": "Best oates",
+     "UserNickname": "FJReview",
+     "SecondaryRatings": {
+      "Quality": {
+       "Value": 5,
+       "Id": "Quality",
+       "MaxLabel": null,
+       "Label": "Product Quality",
+       "ValueRange": 5,
+       "DisplayType": "NORMAL",
+       "ValueLabel": null,
+       "MinLabel": null
+      }
+     },
+     "TagDimensions": {},
+     "Photos": [],
+     "ClientResponses": [],
+     "AdditionalFields": {},
+     "ContextDataValuesOrder": [],
+     "ContextDataValues": {},
+     "UserLocation": null,
+     "AdditionalFieldsOrder": [],
+     "RatingRange": 5,
+     "IsSyndicated": false,
+     "TagDimensionsOrder": [],
+     "Helpfulness": null
+    }
+   ],
+   "Includes": {
+    "Products": {
+     "6009101343263": {
+      "Name": "Rolled Oats 1 kg",
+      "Description": "Rolled Oats 1 kg",
+      "ImageUrl": "https://assets.woolworthsstatic.co.za/Rolled-Oats-1-kg-6009101343263.jpg?V=xQPW&h=600&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI0LTEyLTIwLzYwMDkxMDEzNDMyNjNfaGVyby5qcGcifQ&q=85&w=600",
+      "Id": "6009101343263",
+      "CategoryId": "adklor545x1wkh7osxeutgfo3",
+      "Brand": {
+       "Id": "do1maoij8dqongp2jt5kbo04h",
+       "Name": "Woolies Brands"
+      },
+      "Active": true,
+      "ProductPageUrl": "https://www.woolworths.co.za/prod/Food/Pantry/Breakfast-Cereals-Bars/Porridge-Oats/Rolled-Oats-1-kg/_/A-6009101343263",
+      "Disabled": false,
+      "ReviewStatistics": {
+       "TotalReviewCount": 19,
+       "RecommendedCount": 19,
+       "SecondaryRatingsAveragesOrder": [
+        "Quality"
+       ],
+       "SecondaryRatingsAverages": {
+        "Quality": {
+         "Id": "Quality",
+         "AverageRating": 4.894736842105263,
+         "DisplayType": "NORMAL",
+         "MaxLabel": null,
+         "MinLabel": null,
+         "ValueRange": 5,
+         "Label": "Product Quality"
+        }
+       },
+       "AverageOverallRating": 4.894736842105263,
+       "RatingDistribution": [
+        {
+         "RatingValue": 5,
+         "Count": 17
+        },
+        {
+         "RatingValue": 4,
+         "Count": 2
+        }
+       ],
+       "TotalVideoCount": 0,
+       "HelpfulVoteCount": 3,
+       "TotalPhotoCount": 1,
+       "TotalMediaCount": 1,
+       "OverallRatingRange": 5,
+       "IntelligentTrustMarkDisplayEligible": true
+      },
+      "TotalReviewCount": 19
+     }
+    },
+    "ProductsOrder": [
+     "6009101343263"
+    ]
+   },
+   "HasErrors": false,
+   "Errors": [],
+   "SortOptions": [
+    {
+     "label": "Newest",
+     "value": "Newest",
+     "selected": false
+    },
+    {
+     "label": "Oldest",
+     "value": "Oldest",
+     "selected": false
+    },
+    {
+     "label": "Most Helpful",
+     "value": "Helpful",
+     "selected": false
+    },
+    {
+     "label": "Highest Rating",
+     "value": "Highest",
+     "selected": false
+    },
+    {
+     "label": "Lowest Rating",
+     "value": "Lowest",
+     "selected": false
+    }
+   ],
+   "Refinements": [
+    {
+     "label": "Verified Buyer Only",
+     "value": "Verified",
+     "selected": false
+    },
+    {
+     "label": "Reviews With Photos",
+     "value": "Media",
+     "selected": false
+    },
+    {
+     "label": "5 Star Rating",
+     "value": "5",
+     "selected": false
+    },
+    {
+     "label": "4 Star Rating",
+     "value": "4",
+     "selected": false
+    },
+    {
+     "label": "3 Star Rating",
+     "value": "3",
+     "selected": false
+    },
+    {
+     "label": "2 Star Rating",
+     "value": "2",
+     "selected": false
+    },
+    {
+     "label": "1 Star Rating",
+     "value": "1",
+     "selected": false
+    }
+   ]
+  },
+  "productReviewsInProgress": false,
+  "productPricesInProgress": false,
+  "productInventory": {},
+  "productInventoryInProgress": false,
+  "recentlyViewedProductsInProgress": false,
+  "hasProductInventory": false,
+  "nonDeliverable": "",
+  "nonDeliverableProducts": "",
+  "newSuburb": false,
+  "isFetchingInventories": false,
+  "productInfoQuickView": {},
+  "pdpQuickViewInventories": {},
+  "inventories": {},
+  "productPrices": {
+   "6009101343263": {
+    "plist3620006": {
+     "priceMin": 47.99,
+     "styleIdPricesMap": {
+      "101183205": {
+       "priceMin": 47.99,
+       "priceMax": 0,
+       "onSale": false,
+       "priceRange": false
+      }
+     },
+     "priceMax": 0,
+     "skuPrices": {
+      "6009101343263": {
+       "SalePrice": 47.99,
+       "ListPrice": ""
+      }
+     },
+     "randomMassProduct": false,
+     "priceRange": false
+    },
+    "plist3620009": {
+     "priceMin": 47.99,
+     "styleIdPricesMap": {
+      "101183205": {
+       "priceMin": 47.99,
+       "priceMax": 0,
+       "onSale": false,
+       "priceRange": false
+      }
+     },
+     "priceMax": 0,
+     "skuPrices": {
+      "6009101343263": {
+       "SalePrice": 47.99,
+       "ListPrice": ""
+      }
+     },
+     "randomMassProduct": false,
+     "priceRange": false
+    },
+    "plist3620008": {
+     "priceMin": 47.99,
+     "styleIdPricesMap": {
+      "101183205": {
+       "priceMin": 47.99,
+       "priceMax": 0,
+       "onSale": false,
+       "priceRange": false
+      }
+     },
+     "priceMax": 0,
+     "skuPrices": {
+      "6009101343263": {
+       "SalePrice": 47.99,
+       "ListPrice": ""
+      }
+     },
+     "randomMassProduct": false,
+     "priceRange": false
+    },
+    "expireTime": 1797464762337
+   }
+  },
+  "recentlyViewedProducts": {
+   "recentlyViewedItems": [
+    {
+     "productId": "6009101343263",
+     "productType": "FOODS",
+     "displayName": "Rolled Oats 1 kg",
+     "productURL": "/prod/Food/Pantry/Breakfast-Cereals-Bars/Porridge-Oats/Rolled-Oats-1-kg/_/A-6009101343263",
+     "skuId": "6009101343263",
+     "colourSKUs": [
+      {
+       "swatchImage": {},
+       "colour": "",
+       "images": [
+        {
+         "internal": "/images/elasticera/products/hero/2024-12-20/6009101343263_hero.jpg",
+         "external": "https://assets.woolworthsstatic.co.za/Rolled-Oats-1-kg-6009101343263.jpg?V=xQPW&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI0LTEyLTIwLzYwMDkxMDEzNDMyNjNfaGVyby5qcGcifQ&",
+         "awsImage": "true"
+        }
+       ],
+       "size": "NO SZ",
+       "displayName": "Rolled Oats 1 kg",
+       "styleId": "101183205",
+       "secondarySize": "",
+       "description": "",
+       "primarySize": "",
+       "id": "6009101343263",
+       "video": {}
+      }
+     ],
+     "defaultStyleId": "101183205",
+     "productVariant": "noVariant",
+     "productAttributes": [
+      {
+       "attributeDisplayName": "Lifestyle",
+       "isConcatenated": false,
+       "attributeValue": "High in Fibre",
+       "imageURL": "",
+       "navigationURL": "",
+       "title": "",
+       "content": ""
+      },
+      {
+       "attributeDisplayName": "Brands",
+       "isConcatenated": false,
+       "attributeValue": "Woolies Brands",
+       "imageURL": "",
+       "navigationURL": "/browse/south-africa/brand/woolies-brands",
+       "title": "",
+       "content": ""
+      },
+      {
+       "attributeDisplayName": "Lifestyle",
+       "isConcatenated": false,
+       "attributeValue": "Vegan",
+       "imageURL": "",
+       "navigationURL": "",
+       "title": "",
+       "content": ""
+      },
+      {
+       "attributeDisplayName": "Certifications",
+       "isConcatenated": false,
+       "attributeValue": "Halaal",
+       "imageURL": "",
+       "navigationURL": "",
+       "title": "",
+       "content": ""
+      },
+      {
+       "attributeDisplayName": "Certifications",
+       "isConcatenated": false,
+       "attributeValue": "Kosher",
+       "imageURL": "",
+       "navigationURL": "",
+       "title": "",
+       "content": ""
+      },
+      {
+       "attributeDisplayName": "Lifestyle",
+       "isConcatenated": false,
+       "attributeValue": "Vitality",
+       "imageURL": "",
+       "navigationURL": "",
+       "title": "",
+       "content": ""
+      },
+      {
+       "attributeDisplayName": "VITALITY",
+       "isConcatenated": false,
+       "attributeValue": "VITALITY",
+       "imageURL": "/images/flashes/vitality_new_new.png",
+       "navigationURL": "",
+       "title": "",
+       "content": ""
+      },
+      {
+       "attributeDisplayName": "Lifestyle",
+       "isConcatenated": false,
+       "attributeValue": "Vegetarian",
+       "imageURL": "",
+       "navigationURL": "",
+       "title": "",
+       "content": ""
+      },
+      {
+       "attributeDisplayName": "WLIST",
+       "isConcatenated": false,
+       "attributeValue": "Wlist",
+       "imageURL": "/images/flashes/wlist_flash_new.png",
+       "navigationURL": "",
+       "title": "",
+       "content": ""
+      },
+      {
+       "attributeDisplayName": "Lifestyle",
+       "isConcatenated": false,
+       "attributeValue": "eatwell™",
+       "imageURL": "",
+       "navigationURL": "",
+       "title": "",
+       "content": ""
+      },
+      {
+       "attributeDisplayName": "EATWELL",
+       "isConcatenated": false,
+       "attributeValue": "EATWELL",
+       "imageURL": "/images/flashes/eatwell_flash.png",
+       "navigationURL": "",
+       "title": "EATWELL",
+       "content": ""
+      }
+     ],
+     "colourSKUsFromStore": [
+      {
+       "swatchImage": {},
+       "colour": "",
+       "images": [
+        {
+         "internal": "/images/elasticera/products/hero/2024-12-20/6009101343263_hero.jpg",
+         "external": "https://assets.woolworthsstatic.co.za/Rolled-Oats-1-kg-6009101343263.jpg?V=xQPW&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI0LTEyLTIwLzYwMDkxMDEzNDMyNjNfaGVyby5qcGcifQ&",
+         "awsImage": "true"
+        }
+       ],
+       "size": "NO SZ",
+       "displayName": "Rolled Oats 1 kg",
+       "styleId": "101183205",
+       "secondarySize": "",
+       "description": "",
+       "primarySize": "",
+       "id": "6009101343263",
+       "video": {}
+      }
+     ],
+     "isRnREnabled": true,
+     "averageRating": 4.89,
+     "reviewCount": 19
+    }
+   ]
+  }
+ }
+}
