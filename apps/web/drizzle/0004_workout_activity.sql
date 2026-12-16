@@ -1,0 +1,1 @@
+ALTER TABLE "manual_workout" ADD COLUMN "activity" text;

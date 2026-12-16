@@ -27,7 +27,7 @@ test('logs food and a workout, edits and deletes the food, and the balance follo
   await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
   const addWorkout = page.getByRole('form', { name: 'Add workout' });
   await addWorkout.getByLabel('Name').fill('Run');
-  await addWorkout.getByLabel('Energy burnt (kcal)').fill('500');
+  await addWorkout.getByLabel('Burnt (kcal)').fill('500');
   await addWorkout.getByLabel('Minutes').fill('45');
   await addWorkout.getByRole('button', { name: 'Add workout' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Run' })).toBeVisible();
@@ -46,6 +46,40 @@ test('logs food and a workout, edits and deletes the food, and the balance follo
   await page.getByRole('button', { name: 'Delete Oats' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Oats' })).toHaveCount(0);
   await expect(eaten).toHaveText('0 kcal');
+});
+
+test('estimates a workout from its activity, and again when the minutes change', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/today');
+  await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
+  const add = page.getByRole('form', { name: 'Add workout' });
+  await add.getByLabel('Minutes').fill('60');
+  await add.getByRole('button', { name: 'Add workout' }).click();
+  await expect(add.getByText('Enter the energy, or choose an activity to estimate it.')).toBeVisible();
+
+  await add.getByRole('combobox', { name: 'Activity' }).selectOption('Squash');
+  await add.getByRole('button', { name: 'Add workout' }).click();
+  const entry = page.getByRole('listitem').filter({ hasText: 'Squash' });
+  await expect(entry.getByText('estimate', { exact: true })).toBeVisible();
+  await expect(add.getByRole('combobox', { name: 'Activity' })).toHaveValue('');
+
+  const kcalOf = async () => Number((await entry.getByRole('button').getAttribute('aria-label'))?.match(/([\d,]+) kcal/)?.[1].replace(',', ''));
+  const hour = await kcalOf();
+  expect(hour).toBeGreaterThan(0);
+  await entry.getByRole('button').click();
+  const edit = page.getByRole('form', { name: 'Edit Squash' });
+  await expect(edit.getByRole('combobox', { name: 'Activity' })).toHaveValue('squash');
+  await expect(edit.getByLabel('Burnt (kcal)')).toHaveValue('');
+  await expect(edit.getByLabel('Burnt (kcal)')).toHaveAttribute('placeholder', `about ${hour}`);
+  await edit.getByLabel('Minutes').fill('30');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toHaveCount(0);
+  // Both figures are rounded to 10 kcal, so half is within 5.
+  await expect.poll(async () => Math.abs((await kcalOf()) - hour / 2)).toBeLessThanOrEqual(5);
+
+  await page.getByRole('button', { name: /^Edit Squash/ }).click();
+  await page.getByRole('button', { name: 'Delete Squash' }).click();
+  await expect(entry).toHaveCount(0);
 });
 
 test('shows the problem under the field and keeps what was typed', async ({ page }) => {

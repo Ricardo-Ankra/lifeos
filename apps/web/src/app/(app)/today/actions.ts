@@ -19,7 +19,7 @@ const FOOD_FIELDS = ['name', 'value', 'proteinG', 'carbsG', 'fatG', 'day'] as co
 const RECIPE_FIELDS = ['recipeId', 'portions', 'day'] as const;
 const AI_UNAVAILABLE = "Couldn't work that out right now. Your text is kept, so try again in a moment.";
 const TRY_AGAIN = "Couldn't do that right now. Try again in a moment.";
-const WORKOUT_FIELDS = ['name', 'kcal', 'minutes', 'day'] as const;
+const WORKOUT_FIELDS = ['activity', 'name', 'kcal', 'minutes', 'day'] as const;
 
 async function foodInput(userId: string, values: Record<string, string>) {
   const { energyUnit } = await getProfile(getDb(), userId);
@@ -34,7 +34,12 @@ async function foodInput(userId: string, values: Record<string, string>) {
 }
 
 function workoutInput(values: Record<string, string>) {
-  return { name: values.name, kcal: required(values.kcal), minutes: required(values.minutes) };
+  return {
+    activity: values.activity || undefined,
+    name: values.name,
+    kcal: optional(values.kcal),
+    minutes: required(values.minutes),
+  };
 }
 
 export async function addFood(previous: EntryState, form: FormData): Promise<EntryState> {

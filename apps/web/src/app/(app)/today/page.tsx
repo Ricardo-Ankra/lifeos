@@ -224,6 +224,8 @@ export default async function TodayPage() {
                       name: e.w.name,
                       kcal: e.w.kcal,
                       minutes: e.w.minutes,
+                      isEstimate: e.w.isEstimate,
+                      activity: e.w.activity,
                       day: e.w.day,
                       loggedAt: e.w.createdAt.toISOString(),
                     }}
