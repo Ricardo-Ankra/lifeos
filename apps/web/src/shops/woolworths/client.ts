@@ -1,0 +1,188 @@
+import type { Per100g } from '@/domain/nutrition';
+import { isAllowed, parseRobots, type RobotsRules } from '../robots';
+import {
+  extractInitialState,
+  parseCategoryState,
+  parseFoodSitemap,
+  parsePackSize,
+  parseProductState,
+  type ParsedProduct,
+} from './parse';
+
+export class ShopBlockedError extends Error {
+  constructor(
+    public url: string,
+    public reason: string,
+  ) {
+    super(`Shop blocked the request (${reason}): ${url}`);
+    this.name = 'ShopBlockedError';
+  }
+}
+
+/** The shop could not be reached, timed out, or answered with an unusable status. */
+export class ShopUnavailableError extends Error {
+  constructor(message = 'The shop is unavailable.', options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'ShopUnavailableError';
+  }
+}
+
+export interface ShopClient {
+  getCategory(path: string): Promise<{ products: ParsedProduct[]; total: number }>;
+  getProduct(pagePath: string): Promise<{
+    shopProductId: string;
+    name: string;
+    per100g: Per100g | null;
+    product: ParsedProduct | null;
+  }>;
+  getFoodCategories(): Promise<string[]>;
+}
+
+const SITE = 'https://www.woolworths.co.za';
+const ROBOTS_URL = `${SITE}/robots.txt`;
+const SITEMAP_URL = 'https://content.woolworthsstatic.co.za/sitemap/food.xml';
+const BROWSE_PREFIX = '/browse/food-south-africa/';
+const USER_AGENT = 'LifeOS/1.0 (personal price check)';
+const REQUEST_TIMEOUT_MS = 15_000;
+const BLOCK_STATUSES = new Set([403, 429, 503]);
+const SAFE_PATH = /^[A-Za-z0-9_%-]+(?:\/[A-Za-z0-9_%-]+)*\/?$/;
+
+/** Accepts a Woolworths product link, with or without query or hash, and returns its `/prod/...` path. */
+export function normaliseProductLink(input: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.hostname !== 'www.woolworths.co.za') return null;
+  if (!url.pathname.startsWith('/prod/') || url.pathname.length <= '/prod/'.length) return null;
+  return url.pathname;
+}
+
+export function createWoolworthsClient(
+  opts: {
+    fetch?: typeof fetch;
+    sleep?: (ms: number) => Promise<void>;
+    random?: () => number;
+  } = {},
+): ShopClient {
+  const doFetch = opts.fetch ?? fetch;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const random = opts.random ?? Math.random;
+
+  let rules: RobotsRules | null = null;
+  let sentAny = false;
+  let tail: Promise<unknown> = Promise.resolve();
+
+  /** One call at a time per client, in arrival order, even when callers overlap. */
+  function enqueue<T>(job: () => Promise<T>): Promise<T> {
+    const run = tail.then(job, job);
+    tail = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Sends one request, after the polite gap that follows any earlier request. Returns status and body. */
+  async function send(url: string): Promise<{ status: number; body: string }> {
+    if (sentAny) await sleep(3000 + random() * 3000);
+    sentAny = true;
+    try {
+      const res = await doFetch(url, {
+        headers: { 'User-Agent': USER_AGENT },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      return { status: res.status, body: await res.text() };
+    } catch (err) {
+      throw new ShopUnavailableError('The shop did not answer.', { cause: err });
+    }
+  }
+
+  async function loadRules(): Promise<RobotsRules> {
+    if (rules) return rules;
+    const { status, body } = await send(ROBOTS_URL);
+    if (status !== 200) throw new ShopUnavailableError(`robots.txt answered ${status}.`);
+    rules = parseRobots(body);
+    return rules;
+  }
+
+  async function guardedGet(url: string): Promise<string> {
+    const active = await loadRules();
+    if (!isAllowed(active, new URL(url).pathname)) throw new ShopBlockedError(url, 'robots');
+    const { status, body } = await send(url);
+    if (BLOCK_STATUSES.has(status)) throw new ShopBlockedError(url, `status ${status}`);
+    if (status < 200 || status >= 300) throw new ShopUnavailableError(`The shop answered ${status}.`);
+    return body;
+  }
+
+  function refuse(input: string): never {
+    throw new ShopBlockedError(input, 'robots');
+  }
+
+  function categoryUrl(path: string): string {
+    let rest = path.trim();
+    if (rest.startsWith(BROWSE_PREFIX)) rest = rest.slice(BROWSE_PREFIX.length);
+    rest = rest.replace(/^\/+/, '');
+    if (!SAFE_PATH.test(rest)) refuse(path);
+    return `${SITE}${BROWSE_PREFIX}${rest}`;
+  }
+
+  function productPath(input: string): string {
+    const trimmed = input.trim();
+    if (/[?#]/.test(trimmed)) refuse(input);
+    const normalised = trimmed.startsWith('/prod/') ? normaliseProductLink(`${SITE}${trimmed}`) : normaliseProductLink(trimmed);
+    if (!normalised || !SAFE_PATH.test(normalised.slice(1))) refuse(input);
+    return normalised;
+  }
+
+  return {
+    async getCategory(path) {
+      const url = categoryUrl(path);
+      return enqueue(async () => {
+        const html = await guardedGet(url);
+        const state = extractInitialState(html);
+        if (state === null) throw new ShopBlockedError(url, 'state');
+        return parseCategoryState(state);
+      });
+    },
+
+    async getProduct(pagePath) {
+      const path = productPath(pagePath);
+      const url = `${SITE}${path}`;
+      return enqueue(async () => {
+        const html = await guardedGet(url);
+        const state = extractInitialState(html);
+        if (state === null) throw new ShopBlockedError(url, 'state');
+        const info = parseProductState(state);
+        if (!info) throw new ShopBlockedError(url, 'state');
+        const product: ParsedProduct | null =
+          info.priceCents === null
+            ? null
+            : {
+                shopProductId: info.shopProductId,
+                name: info.name,
+                brand: info.brand,
+                pack: parsePackSize(info.name),
+                priceCents: info.priceCents,
+                perKgCents: null,
+                wasPriceCents: null,
+                onSpecial: false,
+                pagePath: path,
+                imageUrl: null,
+              };
+        return { shopProductId: info.shopProductId, name: info.name, per100g: info.per100g, product };
+      });
+    },
+
+    getFoodCategories() {
+      return enqueue(async () => {
+        const active = await loadRules();
+        if (!isAllowed(active, new URL(SITEMAP_URL).pathname)) throw new ShopBlockedError(SITEMAP_URL, 'robots');
+        const { status, body } = await send(SITEMAP_URL);
+        if (BLOCK_STATUSES.has(status)) throw new ShopBlockedError(SITEMAP_URL, `status ${status}`);
+        if (status < 200 || status >= 300) throw new ShopUnavailableError(`The shop answered ${status}.`);
+        return parseFoodSitemap(body);
+      });
+    },
+  };
+}
