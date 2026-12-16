@@ -114,17 +114,18 @@ export function parsePackSize(name: string): PackSize | null {
 
 const toCents = (rand: number) => Math.round(rand * 100);
 
+function centsField(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? toCents(value) : null;
+}
+
 const resultSchema = z.object({
   data: z.object({
     id: z.union([z.string(), z.number()]).transform(String),
     description: z.string().min(1),
     brand: z.string().nullish(),
-    p10: z.number().nullish(),
-    p10_kg: z.number().nullish(),
-    p10_wp: z.number().nullish(),
-    url: z.string().nullish(),
+    url: z.string().min(1),
     image_url: z.string().nullish(),
-  }),
+  }).catchall(z.unknown()),
 });
 
 const responseSchema = z.object({
@@ -149,9 +150,9 @@ export function parseCategoryState(state: unknown): { products: ParsedProduct[];
     const parsed = resultSchema.safeParse(raw);
     if (!parsed.success) continue;
     const d = parsed.data.data;
-    const price = d.p10 != null && d.p10 > 0 ? toCents(d.p10) : null;
-    const perKg = d.p10_kg != null && d.p10_kg > 0 ? toCents(d.p10_kg) : null;
-    const was = d.p10_wp != null && d.p10_wp > 0 ? toCents(d.p10_wp) : null;
+    const price = centsField(d[WOOLWORTHS_PRICE_FIELD]);
+    const perKg = centsField(d[`${WOOLWORTHS_PRICE_FIELD}_kg`]);
+    const was = centsField(d[`${WOOLWORTHS_PRICE_FIELD}_wp`]);
     products.push({
       shopProductId: d.id,
       name: d.description,
@@ -161,7 +162,7 @@ export function parseCategoryState(state: unknown): { products: ParsedProduct[];
       perKgCents: perKg,
       wasPriceCents: was,
       onSpecial: was !== null,
-      pagePath: d.url ? `/${d.url.replace(/^\//, '')}` : '',
+      pagePath: `/${d.url.replace(/^\//, '')}`,
       imageUrl: d.image_url || null,
     });
   }

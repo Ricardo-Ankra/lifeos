@@ -85,6 +85,23 @@ describe('parseCategoryState', () => {
     expect(p.onSpecial).toBe(true);
   });
 
+  it('uses the p10 field, not p30 or p60', () => {
+    const raw = fixture('woolworths-category-chicken-state.json');
+    raw.results[0].data.p10 = 100;
+    raw.results[0].data.p30 = 111;
+    raw.results[0].data.p60 = 122;
+    const p = parseCategoryState({ plpReducer: { data: { response: raw } } }).products[0];
+    expect(p.priceCents).toBe(10000);
+  });
+
+  it('skips a result without a link', () => {
+    const raw = fixture('woolworths-category-state.json');
+    delete raw.results[0].data.url;
+    const parsed = parseCategoryState({ plpReducer: { data: { response: raw } } });
+    expect(parsed.products).toHaveLength(7);
+    expect(parsed.products.every((p) => p.pagePath.startsWith('/prod/'))).toBe(true);
+  });
+
   it('skips products without an id or description and survives junk', () => {
     const raw = fixture('woolworths-category-state.json');
     delete raw.results[0].data.id;
