@@ -3,7 +3,7 @@
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import type { EntryState } from '@/components/entry-state';
-import { logUnexpected, NotFoundError, ValidationError } from '@/server/errors';
+import { logUnexpected, NotFoundError, SOMETHING_WRONG, ValidationError } from '@/server/errors';
 import {
   findCandidates,
   linkProduct,
@@ -20,7 +20,6 @@ import { setBoughtAsIs, setGramsPerItem, setMark, setRawLink, suggestRawYield } 
 import { getShopServices } from '@/server/shop/services';
 import { failed, readValues, required, revalidateScreens, succeeded } from '../form-fields';
 
-const SOMETHING_WRONG = 'Something went wrong. Try again.';
 const GONE = 'That entry no longer exists.';
 const NO_LABEL_MESSAGE = 'This product has no label values.';
 // useProductNutrition throws this when the product has no nutrition table.

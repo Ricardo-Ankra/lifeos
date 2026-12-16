@@ -5,6 +5,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { setMarkAction } from '@/app/(app)/shop/actions';
 import { confirmPlanItemAction, skipPlanItemAction } from '@/app/(app)/week/actions';
 import type { Day } from '@/domain/dates';
+import { SOMETHING_WRONG } from '@/server/errors';
 
 /**
  * The few changes that may be made offline: bought and already have on the Shop tab, and
@@ -28,9 +29,13 @@ export type OfflineQueue = {
   list(): QueuedAction[];
   replay(run: (a: QueuedAction) => Promise<Outcome>): Promise<void>;
   subscribe(fn: () => void): () => void;
+  /** Reads storage again, for a change another tab made; subscribers hear of any difference. */
+  reload(): void;
 };
 
 const QUEUE_KEY = 'lifeos-offline-queue';
+/** How long one replayed action may take before it counts as a retry. */
+const ACTION_TIMEOUT_MS = 30_000;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isFlag = (v: unknown) => v === undefined || typeof v === 'boolean';
@@ -49,6 +54,15 @@ function isQueuedAction(v: unknown): v is QueuedAction {
   );
 }
 
+function parse(raw: string | null): QueuedAction[] {
+  try {
+    const parsed: unknown = JSON.parse(raw ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter(isQueuedAction) : [];
+  } catch {
+    return [];
+  }
+}
+
 function newId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
@@ -56,88 +70,136 @@ function newId(): string {
 const sameLine = (a: QueuedAction, weekStart: Day, ingredientId: string) =>
   a.kind === 'mark' && a.weekStart === weekStart && a.ingredientId === ingredientId;
 
+/** The action's outcome, or a retry when it throws or has not settled within `ms`. */
+function settleWithin(ms: number, run: () => Promise<Outcome>): Promise<Outcome> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve('retry'), ms);
+    Promise.resolve()
+      .then(run)
+      .then(
+        (outcome) => resolve(outcome),
+        () => resolve('retry'),
+      )
+      .finally(() => clearTimeout(timer));
+  });
+}
+
 /**
- * A queue kept in `storage` under `key`. The list in memory is the truth while the page runs;
- * storage is written after each change and read once, so storage that is corrupt, refuses
- * reads or is full never reaches the screen as an error.
+ * A queue kept in `storage` under `key`. Storage is read again before each add and each step
+ * of a replay, so two tabs (the installed app and a browser tab) share one queue. While the
+ * storage works it is the truth; once it refuses a read or a write, the list in memory is, so
+ * storage that is corrupt, blocked or full never reaches the screen as an error. The list
+ * keeps its identity until its contents change.
  */
 export function createOfflineQueue(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   key = QUEUE_KEY,
+  { actionTimeoutMs = ACTION_TIMEOUT_MS }: { actionTimeoutMs?: number } = {},
 ): OfflineQueue {
   let actions: QueuedAction[] | null = null;
+  // The stored text last read or written, so an unchanged storage keeps the same list.
+  let lastRaw: string | null = null;
+  let storageWorks = true;
   let running: Promise<void> | null = null;
   const listeners = new Set<() => void>();
 
-  const read = (): QueuedAction[] => {
-    if (actions) return actions;
+  const notify = () => {
+    for (const fn of [...listeners]) fn();
+  };
+
+  /** Brings the list up to date with storage; true when it changed. */
+  const load = (): boolean => {
+    if (actions && !storageWorks) return false;
+    let raw: string | null;
     try {
-      const parsed: unknown = JSON.parse(storage.getItem(key) ?? '[]');
-      actions = Array.isArray(parsed) ? parsed.filter(isQueuedAction) : [];
+      raw = storage.getItem(key);
     } catch {
+      storageWorks = false;
+      if (actions) return false;
       actions = [];
+      return true;
     }
-    return actions;
+    if (actions && raw === lastRaw) return false;
+    lastRaw = raw;
+    actions = parse(raw);
+    return true;
+  };
+
+  const current = (): QueuedAction[] => {
+    load();
+    return actions ?? [];
   };
 
   const write = (next: QueuedAction[]) => {
     actions = next;
-    try {
-      storage.setItem(key, JSON.stringify(next));
-    } catch {
-      // Kept in memory for this visit; nothing more can be done about a full or blocked storage.
+    if (storageWorks) {
+      try {
+        const raw = JSON.stringify(next);
+        storage.setItem(key, raw);
+        lastRaw = raw;
+      } catch {
+        // Kept in memory for this visit; nothing more can be done about a full or blocked storage.
+        storageWorks = false;
+      }
     }
-    for (const fn of [...listeners]) fn();
+    notify();
   };
 
   const add = (action: NewQueuedAction): QueuedAction => {
-    const current = read();
+    const now = current();
     if (action.kind === 'mark') {
       // Last write wins for a line: the earlier mark goes, its other flag carried into this one.
-      const earlier = current.find((a) => sameLine(a, action.weekStart, action.ingredientId));
+      const earlier = now.find((a) => sameLine(a, action.weekStart, action.ingredientId));
       const mark = earlier?.kind === 'mark' ? { ...earlier.mark, ...action.mark } : { ...action.mark };
       const queued: QueuedAction = { ...action, mark, id: newId() };
-      write([...current.filter((a) => a !== earlier), queued]);
+      write([...now.filter((a) => a !== earlier), queued]);
       return queued;
     }
     const queued: QueuedAction = { ...action, id: newId() };
-    write([...current, queued]);
+    write([...now, queued]);
     return queued;
   };
 
   const remove = (id: string) => {
-    const current = read();
-    if (current.some((a) => a.id === id)) write(current.filter((a) => a.id !== id));
+    const now = current();
+    if (now.some((a) => a.id === id)) write(now.filter((a) => a.id !== id));
+  };
+
+  const reload = () => {
+    if (load()) notify();
   };
 
   const replay = (run: (a: QueuedAction) => Promise<Outcome>): Promise<void> => {
     // One replay at a time: a second call while one runs waits for that one.
     if (running) return running;
-    running = (async () => {
-      try {
-        for (;;) {
-          const next = read()[0];
-          if (!next) return;
-          let outcome: Outcome;
-          try {
-            outcome = await run(next);
-          } catch {
-            outcome = 'retry';
-          }
-          if (outcome === 'retry') return;
-          remove(next.id);
-        }
-      } finally {
-        running = null;
+    const steps = async () => {
+      for (;;) {
+        // Read again each step: another tab may have sent or replaced the next action.
+        reload();
+        const next = actions?.[0];
+        if (!next) return;
+        const outcome = await settleWithin(actionTimeoutMs, () => run(next));
+        if (outcome === 'retry') return;
+        remove(next.id);
       }
-    })();
-    return running;
+    };
+    // Cleared in a finally that runs after the assignment, even when the steps end at once
+    // (a try/finally inside the async function would clear it before it was set).
+    const current = steps().finally(() => {
+      running = null;
+    });
+    running = current;
+    return current;
   };
 
   return {
     add,
-    list: read,
+    list() {
+      if (!actions) load();
+      return actions ?? [];
+    },
     replay,
+    reload,
     subscribe(fn) {
       listeners.add(fn);
       return () => {
@@ -147,17 +209,70 @@ export function createOfflineQueue(
   };
 }
 
-const SOMETHING_WRONG = 'Something went wrong. Try again.';
-
 /**
- * Reads an action's result without changing its shape. No error is done; the generic error
- * means the server stumbled, so it is tried again later; any other error is a not-found or a
- * validation refusal, so the change can no longer be made and is dropped.
+ * Reads an action's result without changing its shape. No error is done; the generic
+ * SOMETHING_WRONG means the server stumbled, so it is tried again later; any other error is
+ * a not-found or a validation refusal, so the change can no longer be made and is dropped.
  */
 export function outcomeOf(result: { error?: string } | undefined): Outcome {
   if (!result) return 'retry';
   if (!result.error) return 'ok';
   return result.error === SOMETHING_WRONG ? 'retry' : 'gone';
+}
+
+/**
+ * Runs replays for a page: one at a time however many screens ask, and one refresh after a
+ * replay that settled at least one action, so the screen shows what the server now holds.
+ * A replay that settled nothing (the first action failed on the way) does not refresh, so a
+ * server that cannot be reached never sets off a reload loop.
+ */
+export function createReplayer({
+  queue,
+  send,
+  online,
+  refresh,
+}: {
+  queue: OfflineQueue;
+  send: (a: QueuedAction) => Promise<Outcome>;
+  online: () => boolean;
+  refresh: () => void;
+}) {
+  let driving: Promise<void> | null = null;
+  let again = false;
+
+  const replayNow = (): Promise<void> => {
+    if (driving) return driving;
+    const pass = async () => {
+      if (!online()) return;
+      queue.reload();
+      if (queue.list().length === 0) return;
+      let settled = 0;
+      await queue.replay(async (a) => {
+        const outcome = await send(a);
+        if (outcome !== 'retry') settled++;
+        return outcome;
+      });
+      if (settled > 0) refresh();
+    };
+    // As in the queue's replay: cleared only after it has been set, even when the pass ends at once.
+    const current = pass().finally(() => {
+      driving = null;
+      if (again) {
+        again = false;
+        void replayNow();
+      }
+    });
+    driving = current;
+    return current;
+  };
+
+  /** For a change just queued: replays now, or once more after the replay in flight. */
+  const replaySoon = () => {
+    if (driving) again = true;
+    else void replayNow();
+  };
+
+  return { replayNow, replaySoon };
 }
 
 async function send(action: QueuedAction): Promise<Outcome> {
@@ -171,10 +286,13 @@ async function send(action: QueuedAction): Promise<Outcome> {
   }
 }
 
-// One queue for the whole page, so every screen shows the same waiting changes and only one
-// replay runs at a time.
-let browserQueue: OfflineQueue | null = null;
+// One queue and one replayer for the whole page, so every screen shows the same waiting
+// changes, and one replay and one refresh follow the connection's return.
 const NO_ACTIONS: QueuedAction[] = [];
+let browserQueue: OfflineQueue | null = null;
+let browserReplayer: ReturnType<typeof createReplayer> | null = null;
+let refreshPage: (() => void) | null = null;
+let listening = false;
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const items = new Map<string, string>();
@@ -195,6 +313,26 @@ function theQueue(): OfflineQueue {
   return browserQueue;
 }
 
+function theReplayer() {
+  browserReplayer ??= createReplayer({
+    queue: theQueue(),
+    send,
+    online: () => navigator.onLine,
+    refresh: () => refreshPage?.(),
+  });
+  return browserReplayer;
+}
+
+/** The page's own listeners, added once: the connection returning, and another tab's change. */
+function listenOnce() {
+  if (listening) return;
+  listening = true;
+  window.addEventListener('online', () => void theReplayer().replayNow());
+  window.addEventListener('storage', (e) => {
+    if (e.key === QUEUE_KEY || e.key === null) theQueue().reload();
+  });
+}
+
 const subscribe = (fn: () => void) => theQueue().subscribe(fn);
 const snapshot = () => theQueue().list();
 const serverSnapshot = () => NO_ACTIONS;
@@ -206,27 +344,18 @@ function targets(a: QueuedAction, change: NewQueuedAction): boolean {
 }
 
 /**
- * The offline queue for a screen. It replays on mount and whenever the connection returns,
- * then refreshes the screen so it shows what the server now holds.
+ * The offline queue for a screen. The page replays on mount and whenever the connection
+ * returns; however many screens use this, one replay runs and one refresh follows it.
  */
 export function useOfflineQueue() {
   const router = useRouter();
   const actions = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
 
-  const replay = useCallback(async () => {
-    if (!navigator.onLine) return;
-    const queue = theQueue();
-    if (queue.list().length === 0) return;
-    await queue.replay(send);
-    router.refresh();
-  }, [router]);
-
   useEffect(() => {
-    const onOnline = () => void replay();
-    onOnline();
-    window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
-  }, [replay]);
+    refreshPage = () => router.refresh();
+    listenOnce();
+    void theReplayer().replayNow();
+  }, [router]);
 
   /** Whether a change to this ingredient or planned meal is waiting to sync. */
   const pending = useCallback(
@@ -252,7 +381,7 @@ export function useOfflineQueue() {
       const queue = theQueue();
       if (!navigator.onLine || queue.list().some((a) => targets(a, change))) {
         queue.add(change);
-        void replay();
+        theReplayer().replaySoon();
         return null;
       }
       try {
@@ -262,7 +391,7 @@ export function useOfflineQueue() {
         return null;
       }
     },
-    [replay],
+    [],
   );
 
   return { pending, queuedMark, sendOrQueue };

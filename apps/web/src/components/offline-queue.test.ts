@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { createOfflineQueue, outcomeOf, type QueuedAction } from './offline-queue';
+import { describe, expect, it, vi } from 'vitest';
+import { SOMETHING_WRONG } from '@/server/errors';
+import { createOfflineQueue, createReplayer, outcomeOf, type Outcome, type QueuedAction } from './offline-queue';
 
 /** localStorage as far as the queue uses it, kept in a map so a "reload" can read it again. */
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -12,6 +13,8 @@ function memoryStorage(initial: Record<string, string> = {}) {
 }
 
 const WEEK = '2026-12-14';
+
+const planId = (a: QueuedAction) => (a.kind === 'mark' ? a.ingredientId : a.planItemId);
 
 describe('createOfflineQueue', () => {
   it('keeps order across reloads', () => {
@@ -172,6 +175,86 @@ describe('createOfflineQueue', () => {
     expect(queue.list()).toHaveLength(1);
   });
 
+  it('shares one queue between two tabs over the same storage', async () => {
+    const storage = memoryStorage();
+    const app = createOfflineQueue(storage);
+    const tab = createOfflineQueue(storage);
+    app.add({ kind: 'confirm', planItemId: 'A' });
+    tab.add({ kind: 'skip', planItemId: 'B' });
+    // Each add reads storage first, so neither tab overwrites the other's change.
+    expect(tab.list().map(planId)).toEqual(['A', 'B']);
+
+    const heard = vi.fn();
+    app.subscribe(heard);
+    app.reload();
+    expect(app.list().map(planId)).toEqual(['A', 'B']);
+    expect(heard).toHaveBeenCalledTimes(1);
+    const same = app.list();
+    app.reload();
+    expect(app.list()).toBe(same);
+    expect(heard).toHaveBeenCalledTimes(1);
+
+    const ran: string[] = [];
+    await tab.replay(async (a) => {
+      ran.push(planId(a));
+      return 'ok';
+    });
+    expect(ran).toEqual(['A', 'B']);
+    // The other tab has nothing stale left to send.
+    await app.replay(async (a) => {
+      ran.push(planId(a));
+      return 'ok';
+    });
+    expect(ran).toEqual(['A', 'B']);
+    expect(app.list()).toEqual([]);
+  });
+
+  it('does not replay an action another tab has already sent', async () => {
+    const storage = memoryStorage();
+    const app = createOfflineQueue(storage);
+    const tab = createOfflineQueue(storage);
+    app.add({ kind: 'confirm', planItemId: 'A' });
+    app.add({ kind: 'confirm', planItemId: 'B' });
+    const ran: string[] = [];
+    await app.replay(async (a) => {
+      ran.push(planId(a));
+      // While A is on its way, the other tab replays the whole queue, B included.
+      if (planId(a) === 'A') await tab.replay(async () => 'ok');
+      return 'ok';
+    });
+    expect(ran).toEqual(['A']);
+  });
+
+  it('counts an action that never settles as a retry, and can replay again after', async () => {
+    const queue = createOfflineQueue(memoryStorage(), undefined, { actionTimeoutMs: 20 });
+    queue.add({ kind: 'confirm', planItemId: 'A' });
+    await queue.replay(() => new Promise<Outcome>(() => {}));
+    expect(queue.list()).toHaveLength(1);
+    await queue.replay(async () => 'ok');
+    expect(queue.list()).toEqual([]);
+  });
+
+  it('counts an action that throws before it starts as a retry', async () => {
+    const queue = createOfflineQueue(memoryStorage());
+    queue.add({ kind: 'confirm', planItemId: 'A' });
+    await queue.replay(() => {
+      throw new Error('boom');
+    });
+    expect(queue.list()).toHaveLength(1);
+  });
+
+  it('replays again after a replay that found nothing to send', async () => {
+    const queue = createOfflineQueue(memoryStorage());
+    await queue.replay(async () => 'ok');
+    queue.add({ kind: 'confirm', planItemId: 'A' });
+    const ran: string[] = [];
+    await queue.replay(async (a) => {
+      ran.push(planId(a));
+      return 'ok';
+    });
+    expect(ran).toEqual(['A']);
+  });
+
   it('uses the key it is given', () => {
     const storage = memoryStorage();
     createOfflineQueue(storage, 'other-key').add({ kind: 'confirm', planItemId: 'A' });
@@ -190,7 +273,99 @@ describe('outcomeOf', () => {
   });
 
   it('reads an unexpected server error, or no result at all, as a retry', () => {
-    expect(outcomeOf({ error: 'Something went wrong. Try again.' })).toBe('retry');
+    expect(outcomeOf({ error: SOMETHING_WRONG })).toBe('retry');
     expect(outcomeOf(undefined)).toBe('retry');
+  });
+});
+
+describe('createReplayer', () => {
+  function setUp(outcomes: Record<string, Outcome>, online = true) {
+    const queue = createOfflineQueue(memoryStorage());
+    const sent: string[] = [];
+    const refresh = vi.fn();
+    const replayer = createReplayer({
+      queue,
+      online: () => online,
+      refresh,
+      send: async (a) => {
+        sent.push(planId(a));
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        return outcomes[planId(a)] ?? 'ok';
+      },
+    });
+    return { queue, sent, refresh, replayer };
+  }
+
+  it('refreshes once after a replay that settled actions, however many screens ask', async () => {
+    const { queue, sent, refresh, replayer } = setUp({ B: 'gone' });
+    queue.add({ kind: 'confirm', planItemId: 'A' });
+    queue.add({ kind: 'skip', planItemId: 'B' });
+    await Promise.all(Array.from({ length: 30 }, () => replayer.replayNow()));
+    expect(sent).toEqual(['A', 'B']);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(queue.list()).toEqual([]);
+  });
+
+  it('does not refresh when the first action fails on the way', async () => {
+    const { queue, sent, refresh, replayer } = setUp({ A: 'retry' });
+    queue.add({ kind: 'confirm', planItemId: 'A' });
+    queue.add({ kind: 'confirm', planItemId: 'B' });
+    await replayer.replayNow();
+    expect(sent).toEqual(['A']);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(queue.list()).toHaveLength(2);
+  });
+
+  it('refreshes when a later action fails after an earlier one went through', async () => {
+    const { queue, refresh, replayer } = setUp({ B: 'retry' });
+    queue.add({ kind: 'confirm', planItemId: 'A' });
+    queue.add({ kind: 'confirm', planItemId: 'B' });
+    await replayer.replayNow();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(queue.list().map(planId)).toEqual(['B']);
+  });
+
+  it('does nothing offline or with an empty queue', async () => {
+    const offline = setUp({}, false);
+    offline.queue.add({ kind: 'confirm', planItemId: 'A' });
+    await offline.replayer.replayNow();
+    expect(offline.sent).toEqual([]);
+
+    const empty = setUp({});
+    await empty.replayer.replayNow();
+    expect(empty.refresh).not.toHaveBeenCalled();
+  });
+
+  it('replays once the connection is back, after a pass made offline or with nothing queued', async () => {
+    let online = false;
+    const queue = createOfflineQueue(memoryStorage());
+    const sent: string[] = [];
+    const replayer = createReplayer({
+      queue,
+      online: () => online,
+      refresh: vi.fn(),
+      send: async (a) => {
+        sent.push(planId(a));
+        return 'ok';
+      },
+    });
+    await replayer.replayNow();
+    queue.add({ kind: 'confirm', planItemId: 'A' });
+    await replayer.replayNow();
+    expect(sent).toEqual([]);
+    online = true;
+    await replayer.replayNow();
+    expect(sent).toEqual(['A']);
+  });
+
+  it('sends a change queued during a replay once that replay ends', async () => {
+    const { queue, sent, replayer } = setUp({});
+    queue.add({ kind: 'confirm', planItemId: 'A' });
+    const first = replayer.replayNow();
+    queue.add({ kind: 'confirm', planItemId: 'B' });
+    replayer.replaySoon();
+    await first;
+    await vi.waitFor(() => expect(queue.list()).toEqual([]));
+    expect(sent).toEqual(['A', 'B']);
   });
 });
