@@ -86,7 +86,7 @@ ALTER TABLE "ingredient" ADD COLUMN "nutrition_product_id" uuid;--> statement-br
 ALTER TABLE "ingredient" ADD COLUMN "raw_ingredient_id" uuid;--> statement-breakpoint
 ALTER TABLE "ingredient" ADD COLUMN "raw_grams_per_100_cooked" double precision;--> statement-breakpoint
 ALTER TABLE "ingredient" ADD COLUMN "grams_per_item" double precision;--> statement-breakpoint
-ALTER TABLE "ingredient" ADD COLUMN "bought_as_is" boolean DEFAULT false;--> statement-breakpoint
+ALTER TABLE "ingredient" ADD COLUMN "bought_as_is" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "ingredient_product" ADD CONSTRAINT "ingredient_product_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ingredient_product" ADD CONSTRAINT "ingredient_product_ingredient_id_ingredient_id_fk" FOREIGN KEY ("ingredient_id") REFERENCES "public"."ingredient"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ingredient_product" ADD CONSTRAINT "ingredient_product_product_id_product_id_fk" FOREIGN KEY ("product_id") REFERENCES "public"."product"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

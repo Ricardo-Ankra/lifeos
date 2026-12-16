@@ -1,5 +1,5 @@
 {
-  "id": "4c9aff38-6aea-4377-815e-2765853ff58b",
+  "id": "da106d87-7d03-49f9-98cc-55774625c59f",
   "prevId": "e8d252bd-7a08-43a9-9bac-40f9a7485fa8",
   "version": "7",
   "dialect": "postgresql",
@@ -419,7 +419,7 @@
           "name": "bought_as_is",
           "type": "boolean",
           "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "default": false
         },
         "created_at": {
