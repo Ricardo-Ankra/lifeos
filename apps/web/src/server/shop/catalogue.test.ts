@@ -153,6 +153,78 @@ describe('catalogue', () => {
     expect(counted.calls()).toBeGreaterThan(after);
   });
 
+  /** A shop whose categories hold the given product names, each at its own price. */
+  const shopOf = (shelves: Record<string, [string, number][]>): ShopClient & { read: string[] } => {
+    const read: string[] = [];
+    return {
+      ...createFakeShopClient(),
+      read,
+      getFoodCategories: async () => Object.keys(shelves).map((p) => `/browse/food-south-africa/${p}`),
+      getCategory: async (path) => {
+        const key = path.replace('/browse/food-south-africa/', '');
+        read.push(key);
+        const products = shelves[key].map(([name, priceCents]) => parsed({ shopProductId: name, name, priceCents }));
+        return { products, total: products.length };
+      },
+    };
+  };
+
+  it('looks in fresh food before deli and snacks, closest category name first', async () => {
+    const client = shopOf({
+      'deli-entertaining/deli-meats/simply-add-cold-meats-chicken': [],
+      'chocolates-sweets-snacks/biltong-droewors/chicken-venison-ostrich': [],
+      'ready-meals/chicken': [],
+      'meat-poultry-fish/poultry/roasts-whole-chickens': [['Whole Chicken 1 kg', 8000]],
+      'meat-poultry-fish/poultry/chicken-portions-other': [
+        ['Chicken Livers 250 g', 2000],
+        ['Skinless Chicken Breast 450 g', 8399],
+      ],
+      'meat-poultry-fish/braai/chicken-chops': [['Chicken Chops 1 kg', 9000]],
+    });
+    const breast = await make('chicken breast');
+    const { products } = await findCandidates(db, userId, { client, ai: createFakeShopAi() }, breast.id, T0);
+    expect(client.read[0]).toBe('meat-poultry-fish/braai/chicken-chops');
+    expect([...client.read].sort()).toEqual([
+      'meat-poultry-fish/braai/chicken-chops',
+      'meat-poultry-fish/poultry/chicken-portions-other',
+      'meat-poultry-fish/poultry/roasts-whole-chickens',
+    ]);
+    expect(products[0].name).toBe('Skinless Chicken Breast 450 g');
+  });
+
+  it('puts the closest category first among equal names, and hides what shares no word', async () => {
+    const client = shopOf({
+      'pantry/jams-honey-spreads/nut-butters': [
+        ['Peanut Butter 400 g', 4599],
+        ['Honey 500 g', 3000],
+      ],
+      'milk-dairy-eggs/butter': [
+        ['Salted Butter 500 g', 9999],
+        ['Margarine 500 g', 2999],
+      ],
+    });
+    const butter = await make('butter');
+    const { products } = await findCandidates(db, userId, { client, ai: createFakeShopAi() }, butter.id, T0);
+    expect(products.map((p) => p.name)).toEqual(['Salted Butter 500 g', 'Peanut Butter 400 g']);
+  });
+
+  it('puts the plainest product first, before its category or price', async () => {
+    const client = shopOf({
+      'meat-poultry-fish/braai/chicken': [['Tikka Marinated Chicken Breast Fillets Avg 750 g', 5000]],
+      'meat-poultry-fish/poultry/chicken-portions-other': [
+        ['Chicken Mini Breast Fillets Avg 450 g', 6975],
+        ['Skinless Chicken Breast Avg 450 g', 8399],
+      ],
+    });
+    const breast = await make('chicken breast');
+    const { products } = await findCandidates(db, userId, { client, ai: createFakeShopAi() }, breast.id, T0);
+    expect(products.map((p) => p.name)).toEqual([
+      'Skinless Chicken Breast Avg 450 g',
+      'Chicken Mini Breast Fillets Avg 450 g',
+      'Tikka Marinated Chicken Breast Fillets Avg 750 g',
+    ]);
+  });
+
   it('falls back to the AI when no word matches', async () => {
     const porridge = await make('porridge');
     const ai: ShopAi = {

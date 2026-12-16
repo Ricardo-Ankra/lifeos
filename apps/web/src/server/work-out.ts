@@ -1,5 +1,6 @@
 import type { Db } from '@/db/client';
 import type { IngredientKind, IngredientState, NutritionSource } from '@/db/schema';
+import { sameFood } from '@/domain/food-words';
 import { normaliseName, per100gProblem, type Per100g } from '@/domain/nutrition';
 import { logUnexpected, ValidationError } from './errors';
 import {
@@ -51,6 +52,16 @@ function usableEstimate(e: Per100g | null | undefined): Per100g | null {
 
 function cleanGrams(g: number | null | undefined): number | null {
   return typeof g === 'number' && Number.isFinite(g) && g > 0 && g <= MAX_GRAMS ? g : null;
+}
+
+/**
+ * The AI's pick of a saved food, but only when it is the same food. The AI also picks near ones, such
+ * as "Chicken" for "chicken breast", which would give the line the wrong nutrition and shopping.
+ */
+function savedMatch(line: ParsedLine, row: IngredientRow | undefined): IngredientRow | null {
+  if (!row || !sameFood(line.name, row.name)) return null;
+  const states = [line.state, row.state];
+  return states.includes('raw') && states.includes('cooked') ? null : row;
 }
 
 function worked(line: ParsedLine, keptGrams: number | null, row: IngredientRow | null): WorkedLine {
@@ -141,7 +152,7 @@ export async function workOut(
       matched[i] = keptRow;
     } else if (normaliseName(name)) {
       const saved = line.savedId && refIds.has(line.savedId) ? byId.get(line.savedId) : undefined;
-      matched[i] = saved ?? (await findByName(db, userId, name, line.state));
+      matched[i] = (await findByName(db, userId, name, line.state)) ?? savedMatch(line, saved);
       if (!matched[i]) {
         const key = `${normaliseName(name)}|${line.state}`;
         let group = groups.get(key);

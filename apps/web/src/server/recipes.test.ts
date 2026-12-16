@@ -47,15 +47,14 @@ const noAi: MealServices = {
   },
   usda: null,
 };
-/** The AI matches every line to the saved ingredient called `savedName`, right or wrong. */
-const matchingAllTo = (savedName: string): MealServices => ({
-  ai: {
-    parse: async (text, saved) =>
-      (await fake.ai.parse(text, saved)).map((l) => ({ ...l, savedId: saved.find((s) => s.name === savedName)?.id ?? null })),
-    resolve: fake.ai.resolve,
-  },
-  usda: fake.usda,
-});
+/** Saves a meal whose every line points at `ingredientId`, as a wrong match by the AI used to leave it. */
+async function saveWronglyMatched(db: Db, userId: string, name: string, text: string, ingredientId: string): Promise<string> {
+  const id = await saveRecipe(db, userId, null, { name, portions: 1, text }, fake);
+  for (const l of (await getRecipe(db, userId, id)).lines) {
+    await matchLine(db, userId, l.id, { kind: 'saved', id: ingredientId }, fake);
+  }
+  return id;
+}
 const TEXT = '200 g chicken breast, 100 g basmati rice, 40 g sweet chilli sauce';
 const input = { name: 'Chicken rice', portions: 2, text: TEXT };
 
@@ -184,13 +183,7 @@ describe('recipes', () => {
     const latteBefore = await getRecipe(db, userId, latte);
     expect(latteBefore.lines[0].ingredient?.id).toBe(milk.id);
 
-    const oat = await saveRecipe(
-      db,
-      userId,
-      null,
-      { name: 'Oat latte', portions: 1, text: '200 g oat milk, 50 g almond milk' },
-      matchingAllTo('milk'),
-    );
+    const oat = await saveWronglyMatched(db, userId, 'Oat latte', '200 g oat milk, 50 g almond milk', milk.id);
     const wrong = await getRecipe(db, userId, oat);
     expect(wrong.lines.map((l) => l.ingredient?.id)).toEqual([milk.id, milk.id]);
 
@@ -222,7 +215,7 @@ describe('recipes', () => {
       per100g: { kcal: 46, proteinG: 1, carbsG: 6.7, fatG: 1.5 },
       source: 'label',
     });
-    const id = await saveRecipe(db, userId, null, { name: 'Oat latte', portions: 1, text: '200 g oat milk' }, matchingAllTo('milk'));
+    const id = await saveWronglyMatched(db, userId, 'Oat latte', '200 g oat milk', milk.id);
     const line = (await getRecipe(db, userId, id)).lines[0];
     await matchLine(db, userId, line.id, { kind: 'saved', id: oatMilk.id }, fake);
     expect((await getRecipe(db, userId, id)).lines[0].ingredient?.id).toBe(oatMilk.id);

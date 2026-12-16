@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { ingredient, ingredientProduct, priceHistory, product, shopCategory, type Shop } from '@/db/schema';
+import { foodWords, sharedWords } from '@/domain/food-words';
 import { normaliseProductLink, ShopBlockedError, ShopUnavailableError } from '@/shops/woolworths/client';
 import { aisleOf, parsePackSize, type PackSize, type ParsedProduct } from '@/shops/woolworths/parse';
 import { NotFoundError, ValidationError } from '../errors';
@@ -29,6 +30,8 @@ const HOUR_MS = 3_600_000;
 const CATEGORY_CACHE_MS = 24 * HOUR_MS;
 const NUTRITION_MAX_AGE_MS = 30 * 24 * HOUR_MS;
 const MAX_CATEGORIES = 3;
+/** Aisles of made-up food, searched for an ingredient only after the rest. */
+const PREPARED_AISLES = new Set(['Ready meals', 'Deli', 'Drinks', 'Snacks and sweets']);
 const PRICE_MESSAGE = 'Enter a price from R0.01 to R10,000.';
 const PACK_MESSAGE = 'Enter a pack size from 1 to 100,000.';
 const LINK_MESSAGE = 'Paste a link to a Woolworths product page.';
@@ -58,17 +61,9 @@ function isShopFailure(err: unknown): boolean {
   return err instanceof ShopBlockedError || err instanceof ShopUnavailableError;
 }
 
-/** Lower-case words of 3 or more letters, each with one trailing 's' removed. */
-function wordsOf(text: string): string[] {
-  return text
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .filter((w) => w.length >= 3)
-    .map((w) => (w.endsWith('s') ? w.slice(0, -1) : w));
-}
-
-function sharedWords(a: Set<string>, text: string): number {
-  return new Set(wordsOf(text).filter((w) => a.has(w))).size;
+/** How many words a product name has, without "Avg", which only marks a pack sold by weight. */
+function nameLength(name: string): number {
+  return foodWords(name.replace(/\bavg\b/i, '')).size;
 }
 
 function categoryName(path: string): string {
@@ -258,11 +253,17 @@ export async function findCandidates(
   }
 
   const candidates = rows.filter((r) => aisleOf(r.path) !== 'Other');
-  const wanted = new Set(wordsOf(ing.name));
+  const wanted = foodWords(ing.name);
   const matched = candidates
-    .map((r) => ({ row: r, score: sharedWords(wanted, categoryName(r.path)) }))
+    .map((r) => ({
+      row: r,
+      score: sharedWords(wanted, categoryName(r.path)),
+      prepared: Number(PREPARED_AISLES.has(aisleOf(r.path))),
+      size: foodWords(categoryName(r.path)).size,
+    }))
     .filter((m) => m.score > 0)
-    .sort((a, b) => b.score - a.score)
+    // Most shared words, then fresh and pantry food, then the name with the fewest other words.
+    .sort((a, b) => b.score - a.score || a.prepared - b.prepared || a.size - b.size)
     .slice(0, MAX_CATEGORIES)
     .map((m) => m.row);
 
@@ -278,8 +279,9 @@ export async function findCandidates(
     chosen.sort((a, b) => picked.indexOf(a.path) - picked.indexOf(b.path));
   }
 
-  const shopIds = new Set<string>();
-  for (const row of chosen) {
+  // Each product with the place of the best category it was found in.
+  const shopIds = new Map<string, number>();
+  for (const [place, row] of chosen.entries()) {
     let results = Array.isArray(row.results) ? (row.results as ParsedProduct[]) : null;
     const fresh = row.checkedAt !== null && results !== null && now.getTime() - row.checkedAt.getTime() < CATEGORY_CACHE_MS;
     if (!fresh && !unavailable) {
@@ -296,20 +298,29 @@ export async function findCandidates(
         unavailable = true;
       }
     }
-    for (const p of results ?? []) shopIds.add(p.shopProductId);
+    for (const p of results ?? []) if (!shopIds.has(p.shopProductId)) shopIds.set(p.shopProductId, place);
   }
 
-  const found = await productsByShopIds(db, [...shopIds]);
+  const found = await productsByShopIds(db, [...shopIds.keys()]);
   const ranked = found
-    .map((row) => ({ row, score: sharedWords(wanted, row.name) }))
+    .map((row) => {
+      const score = sharedWords(wanted, row.name);
+      return { row, score, extra: nameLength(row.name) - score, place: shopIds.get(row.shopProductId) ?? 0 };
+    })
+    // Most shared words, then the plainest name ("Basmati Rice" before "Savoury Basmati Rice Mix"),
+    // then the best category, then the lowest price.
     .sort((a, b) => {
       if (a.score !== b.score) return b.score - a.score;
+      if (a.extra !== b.extra) return a.extra - b.extra;
+      if (a.place !== b.place) return a.place - b.place;
       if (a.row.priceCents === null || b.row.priceCents === null) {
         return a.row.priceCents === b.row.priceCents ? 0 : a.row.priceCents === null ? 1 : -1;
       }
       return a.row.priceCents - b.row.priceCents;
     });
-  return { products: ranked.map((r) => toView(r.row)), unavailable };
+  // The AI picks categories by meaning ("brinjal" for aubergine), so their products may share no word.
+  const related = matched.length > 0 ? ranked.filter((r) => r.score > 0) : ranked;
+  return { products: (related.length > 0 ? related : ranked).map((r) => toView(r.row)), unavailable };
 }
 
 /** Adds the product behind a pasted Woolworths link to the catalogue and returns it. */
