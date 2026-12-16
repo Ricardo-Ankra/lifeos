@@ -275,6 +275,39 @@ export function createReplayer({
   return { replayNow, replaySoon };
 }
 
+/** How long after a failed direct call, while the browser says it is online, its queued change is replayed. */
+export const RETRY_AFTER_FAILURE_MS = 3_000;
+
+/** Whether `a` already waits to change this target, so a new change must queue behind it. */
+function targets(a: QueuedAction, change: NewQueuedAction): boolean {
+  if (change.kind === 'mark') return sameLine(a, change.weekStart, change.ingredientId);
+  return a.kind !== 'mark' && a.planItemId === change.planItemId;
+}
+
+/**
+ * Sends a change now, or queues it when there is no connection, when the call fails on the way,
+ * or when an earlier change to the same target is still waiting. Null means queued. A change
+ * queued after a failed call is replayed a few seconds later, not only on the next page load.
+ */
+export async function sendOrQueueWith<R>(
+  { queue, replayer, online }: { queue: OfflineQueue; replayer: { replaySoon(): void }; online: () => boolean },
+  change: NewQueuedAction,
+  direct: () => Promise<R>,
+): Promise<R | null> {
+  if (!online() || queue.list().some((a) => targets(a, change))) {
+    queue.add(change);
+    replayer.replaySoon();
+    return null;
+  }
+  try {
+    return await direct();
+  } catch {
+    queue.add(change);
+    setTimeout(() => replayer.replaySoon(), RETRY_AFTER_FAILURE_MS);
+    return null;
+  }
+}
+
 async function send(action: QueuedAction): Promise<Outcome> {
   switch (action.kind) {
     case 'mark':
@@ -337,12 +370,6 @@ const subscribe = (fn: () => void) => theQueue().subscribe(fn);
 const snapshot = () => theQueue().list();
 const serverSnapshot = () => NO_ACTIONS;
 
-/** Whether `a` already waits to change this target, so a new change must queue behind it. */
-function targets(a: QueuedAction, change: NewQueuedAction): boolean {
-  if (change.kind === 'mark') return sameLine(a, change.weekStart, change.ingredientId);
-  return a.kind !== 'mark' && a.planItemId === change.planItemId;
-}
-
 /**
  * The offline queue for a screen. The page replays on mount and whenever the connection
  * returns; however many screens use this, one replay runs and one refresh follows it.
@@ -377,20 +404,8 @@ export function useOfflineQueue() {
    * the way, or when an earlier change to the same target is still waiting. Null means queued.
    */
   const sendOrQueue = useCallback(
-    async <R extends { error?: string }>(change: NewQueuedAction, direct: () => Promise<R>): Promise<R | null> => {
-      const queue = theQueue();
-      if (!navigator.onLine || queue.list().some((a) => targets(a, change))) {
-        queue.add(change);
-        theReplayer().replaySoon();
-        return null;
-      }
-      try {
-        return await direct();
-      } catch {
-        queue.add(change);
-        return null;
-      }
-    },
+    <R extends { error?: string }>(change: NewQueuedAction, direct: () => Promise<R>): Promise<R | null> =>
+      sendOrQueueWith({ queue: theQueue(), replayer: theReplayer(), online: () => navigator.onLine }, change, direct),
     [],
   );
 

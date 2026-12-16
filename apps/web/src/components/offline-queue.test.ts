@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SOMETHING_WRONG } from '@/server/errors';
-import { createOfflineQueue, createReplayer, outcomeOf, type Outcome, type QueuedAction } from './offline-queue';
+import {
+  createOfflineQueue,
+  createReplayer,
+  outcomeOf,
+  sendOrQueueWith,
+  type Outcome,
+  type QueuedAction,
+} from './offline-queue';
 
 /** localStorage as far as the queue uses it, kept in a map so a "reload" can read it again. */
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -367,5 +374,50 @@ describe('createReplayer', () => {
     await first;
     await vi.waitFor(() => expect(queue.list()).toEqual([]));
     expect(sent).toEqual(['A', 'B']);
+  });
+});
+
+describe('sendOrQueueWith', () => {
+  it('replays a change about 3 seconds after its direct call failed while online', async () => {
+    vi.useFakeTimers();
+    try {
+      const queue = createOfflineQueue(memoryStorage());
+      const sent: string[] = [];
+      const replayer = createReplayer({
+        queue,
+        online: () => true,
+        refresh: vi.fn(),
+        send: async (a) => {
+          sent.push(planId(a));
+          return 'ok';
+        },
+      });
+      const result = await sendOrQueueWith({ queue, replayer, online: () => true }, { kind: 'confirm', planItemId: 'A' }, () =>
+        Promise.reject(new TypeError('Failed to fetch')),
+      );
+      expect(result).toBeNull();
+      expect(queue.list().map(planId)).toEqual(['A']);
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(sent).toEqual([]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(sent).toEqual(['A']);
+      expect(queue.list()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends directly when online with nothing waiting, and queues offline', async () => {
+    const queue = createOfflineQueue(memoryStorage());
+    const replayer = { replaySoon: vi.fn() };
+    const direct = vi.fn(async () => ({ error: undefined }));
+    expect(await sendOrQueueWith({ queue, replayer, online: () => true }, { kind: 'skip', planItemId: 'A' }, direct)).toEqual({
+      error: undefined,
+    });
+    expect(queue.list()).toEqual([]);
+    expect(await sendOrQueueWith({ queue, replayer, online: () => false }, { kind: 'skip', planItemId: 'B' }, direct)).toBeNull();
+    expect(direct).toHaveBeenCalledTimes(1);
+    expect(queue.list().map(planId)).toEqual(['B']);
+    expect(replayer.replaySoon).toHaveBeenCalledTimes(1);
   });
 });

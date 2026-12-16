@@ -14,6 +14,9 @@ import { ValidationError } from '@/server/errors';
 import { checkPlanWeek } from '@/server/plan';
 import { loadShoppingList, rawCandidates } from '@/server/shop/list';
 
+// For this page's actions: robots, sitemap and 3 categories at up to 21 s each (15 s timeout plus 6 s gap) is well over the default when Woolworths is slow, and the AI pick is up to 20 s.
+export const maxDuration = 60;
+
 /** The Monday asked for, or null when it is not a Monday inside the planning window. */
 function plannableWeek(start: string, now: Date): Day | null {
   try {
