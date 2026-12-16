@@ -29,6 +29,13 @@
       "when": 1797434288628,
       "tag": "0003_orange_sharon_carter",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797453947903,
+      "tag": "0004_workout_activity",
+      "breakpoints": true
     }
   ]
 }

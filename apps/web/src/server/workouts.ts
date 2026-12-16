@@ -1,35 +1,73 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db/client';
-import { manualWorkout } from '@/db/schema';
+import { manualWorkout, weighIn } from '@/db/schema';
+import { ACTIVITIES, activityOf, estimateWorkoutKcal } from '@/domain/activities';
 import { logDayFor, type Day } from '@/domain/dates';
+import { currentWeight } from '@/domain/targets';
 import { NotFoundError, ValidationError, zodFields } from './errors';
+import { getProfile } from './profile';
 import { checkDay, checkId, dayString, dayTooFarAhead, FUTURE_DAY_MESSAGE, numberIn } from './schemas';
 
 export { NotFoundError, ValidationError } from './errors';
 
-export type WorkoutInput = { name: string; kcal: number; minutes: number; day?: Day };
+/** `kcal` left out asks for an estimate, which needs an `activity`. With an activity, a blank name becomes its label. */
+export type WorkoutInput = { name: string; kcal?: number; minutes: number; activity?: string; day?: Day };
+
+const MAX_KCAL = 5000;
 
 const workoutSchema = z.object({
-  name: z
-    .string({ error: 'Enter a name.' })
-    .trim()
-    .min(1, 'Enter a name.')
-    .max(200, 'Keep the name to 200 characters.'),
-  kcal: numberIn(0, 5000, 'Calories burned must be from 0 to 5,000 kcal.'),
+  name: z.string({ error: 'Enter a name.' }).trim().max(200, 'Keep the name to 200 characters.'),
+  kcal: numberIn(0, MAX_KCAL, 'Calories burned must be from 0 to 5,000 kcal.').optional(),
   minutes: numberIn(1, 1440, 'Duration must be from 1 to 1,440 minutes.').int(
     'Duration must be a whole number of minutes.',
   ),
   day: dayString.optional(),
 });
 
-function prepare(input: WorkoutInput, now: Date) {
+async function prepare(db: Db, userId: string, input: WorkoutInput, now: Date) {
   const result = workoutSchema.safeParse(input);
   const fields: Record<string, string> = result.success ? {} : zodFields(result.error);
   const data = result.success ? result.data : null;
   if (!fields.day && input.day && dayTooFarAhead(input.day, now)) fields.day = FUTURE_DAY_MESSAGE;
+  const activity = activityOf(input.activity ?? null);
+  if (input.activity && !activity) {
+    fields.form = 'Choose an activity from the list.';
+  } else if (!activity) {
+    if (!fields.name && !input.name.trim()) fields.name = 'Enter a name, or choose an activity.';
+    if (input.kcal === undefined) fields.kcal = 'Enter the energy, or choose an activity to estimate it.';
+  }
   if (Object.keys(fields).length > 0 || !data) throw new ValidationError(fields);
-  return data;
+
+  const day = data.day ?? logDayFor(now);
+  // A name that is blank or only an activity's label follows the activity, so changing one changes the other.
+  const ownName = data.name !== '' && !ACTIVITIES.some((a) => a.label === data.name);
+  const row = {
+    day,
+    name: activity && !ownName ? activity.label : data.name,
+    minutes: data.minutes,
+    activity: activity?.key ?? null,
+  };
+  if (data.kcal !== undefined || !activity) return { ...row, kcal: data.kcal ?? 0, isEstimate: false };
+
+  const weightKg = await weightOn(db, userId, day);
+  if (weightKg === null) {
+    throw new ValidationError({ kcal: 'Add your weight in Settings to get an estimate, or enter the energy.' });
+  }
+  const kcal = estimateWorkoutKcal({ activity: activity.key, weightKg, minutes: data.minutes });
+  if (kcal > MAX_KCAL) {
+    throw new ValidationError({ minutes: 'That is too long to estimate. Enter the energy yourself.' });
+  }
+  return { ...row, kcal, isEstimate: true };
+}
+
+/** The latest weigh-in on or before `day`, or else the starting weight. */
+async function weightOn(db: Db, userId: string, day: Day): Promise<number | null> {
+  const weighIns = await db
+    .select({ day: weighIn.day, weightKg: weighIn.weightKg })
+    .from(weighIn)
+    .where(and(eq(weighIn.userId, userId), lte(weighIn.day, day)));
+  return currentWeight(weighIns, (await getProfile(db, userId)).startWeightKg);
 }
 
 export async function addWorkout(
@@ -38,13 +76,12 @@ export async function addWorkout(
   input: WorkoutInput,
   now: Date,
 ): Promise<{ id: string; day: Day }> {
-  const { day: given, ...data } = prepare(input, now);
-  const day = given ?? logDayFor(now);
+  const data = await prepare(db, userId, input, now);
   const [row] = await db
     .insert(manualWorkout)
-    .values({ userId, day, ...data })
+    .values({ userId, ...data })
     .returning({ id: manualWorkout.id });
-  return { id: row.id, day };
+  return { id: row.id, day: data.day };
 }
 
 export async function updateWorkout(
@@ -55,7 +92,7 @@ export async function updateWorkout(
   now: Date = new Date(),
 ): Promise<void> {
   checkId(id, 'Workout');
-  const data = prepare(input, now);
+  const data = await prepare(db, userId, input, now);
   const rows = await db
     .update(manualWorkout)
     .set(data)

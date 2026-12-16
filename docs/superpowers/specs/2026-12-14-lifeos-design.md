@@ -3,6 +3,8 @@
 Date: 2026-12-14
 Status: approved by the owner, 2026-12-14
 
+> Changed 2026-12-16: Strava is dropped for now and workouts are entered by hand. Everything below about Strava is kept for reference only. See `2026-12-16-lifeos-workout-estimate-design.md`.
+
 ## 1. Intent and why
 
 LifeOS is a personal app, installed on the owner's phone from the browser (a PWA), that ties together what they eat, what it costs at the shops they use, how much they train, and whether they are on track for a fat-loss target.

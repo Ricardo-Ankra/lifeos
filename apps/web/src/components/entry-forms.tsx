@@ -3,6 +3,7 @@
 import { useActionState, useState, type ReactNode } from 'react';
 import { addFood, addWorkoutEntry, deleteFood, deleteWorkoutEntry, updateFood, updateWorkoutEntry } from '@/app/(app)/today/actions';
 import { carryIntoNextWeek, saveWeighIn } from '@/app/(app)/progress/actions';
+import { ACTIVITIES } from '@/domain/activities';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { initialEntryState, typedValue, type CarryState, type EntryState } from './entry-state';
 import { CloseIcon, RunIcon, TrashIcon } from './icons';
@@ -101,7 +102,16 @@ export type FoodEntry = {
   sourceNote: string | null;
 };
 
-export type WorkoutEntry = { id: string; name: string; kcal: number; minutes: number; day: string; loggedAt: string };
+export type WorkoutEntry = {
+  id: string;
+  name: string;
+  kcal: number;
+  minutes: number;
+  isEstimate: boolean;
+  activity: string | null;
+  day: string;
+  loggedAt: string;
+};
 
 const energyLabel = (unit: EnergyUnit) => `Energy (${unit === 'kj' ? 'kJ' : 'kcal'})`;
 
@@ -274,14 +284,41 @@ export function FoodRow({ entry, unit }: { entry: FoodEntry; unit: EnergyUnit })
   );
 }
 
-function WorkoutFields({ field, shows }: { field: FieldFn; shows: ShowsFn }) {
+function WorkoutFields({
+  field,
+  shows,
+  activity,
+  estimate,
+}: {
+  field: FieldFn;
+  shows: ShowsFn;
+  activity: string;
+  /** The estimate a blank energy field stands for now. */
+  estimate?: number;
+}) {
   return (
     <>
-      {field('name', 'Name', { type: 'text', autoComplete: 'off', enterKeyHint: 'next', 'data-autofocus': '' })}
+      <label className={fieldLabel}>
+        Activity
+        <select name="activity" defaultValue={activity} data-autofocus="" className={input}>
+          <option value="">Not listed</option>
+          {ACTIVITIES.map((a) => (
+            <option key={a.key} value={a.key}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {field('name', 'Name', { type: 'text', autoComplete: 'off', enterKeyHint: 'next' })}
       <div className="grid grid-cols-2 gap-2">
-        {field('kcal', 'Energy burnt (kcal)', numberProps)}
-        {field('minutes', 'Minutes', { type: 'number', inputMode: 'numeric', step: 1, enterKeyHint: 'done' })}
+        {field('minutes', 'Minutes', { type: 'number', inputMode: 'numeric', step: 1, enterKeyHint: 'next' })}
+        {field('kcal', 'Burnt (kcal)', {
+          ...numberProps,
+          enterKeyHint: 'done',
+          ...(estimate === undefined ? {} : { placeholder: `about ${estimate}` }),
+        })}
       </div>
+      <p className={noteText}>Choose an activity and you can leave the name and energy blank. The energy is then estimated from your weight.</p>
       <MoreDetail summary="Another day" open={shows(['day'])}>
         {field('day', 'Day', dayProps)}
       </MoreDetail>
@@ -292,7 +329,7 @@ function WorkoutFields({ field, shows }: { field: FieldFn; shows: ShowsFn }) {
 export function AddWorkoutForm({ defaultDay }: { defaultDay: string }) {
   return (
     <EntryForm key={defaultDay} label="Add workout" action={addWorkoutEntry} initial={{ day: defaultDay }} submitLabel="Add workout">
-      {(field, shows) => <WorkoutFields field={field} shows={shows} />}
+      {(field, shows, values) => <WorkoutFields field={field} shows={shows} activity={values.activity ?? ''} />}
     </EntryForm>
   );
 }
@@ -309,10 +346,24 @@ export function WorkoutRow({ entry, unit }: { entry: WorkoutEntry; unit: EnergyU
             action={updateWorkoutEntry}
             submitLabel="Save"
             onDone={() => setEditing(false)}
-            initial={{ name: entry.name, kcal: String(entry.kcal), minutes: String(entry.minutes), day: entry.day }}
+            initial={{
+              activity: entry.activity ?? '',
+              name: entry.name,
+              // Blank keeps an estimate an estimate, so new minutes work it out again.
+              kcal: entry.isEstimate ? '' : String(entry.kcal),
+              minutes: String(entry.minutes),
+              day: entry.day,
+            }}
             extra={<input type="hidden" name="id" value={entry.id} />}
           >
-            {(field, shows) => <WorkoutFields field={field} shows={shows} />}
+            {(field, shows, values) => (
+              <WorkoutFields
+                field={field}
+                shows={shows}
+                activity={values.activity ?? ''}
+                estimate={entry.isEstimate ? entry.kcal : undefined}
+              />
+            )}
           </EntryForm>
         </EditPanel>
       ) : (
@@ -322,6 +373,7 @@ export function WorkoutRow({ entry, unit }: { entry: WorkoutEntry; unit: EnergyU
           kcal={entry.kcal}
           unit={unit}
           burnt
+          estimate={entry.isEstimate}
           onOpen={() => setEditing(true)}
         />
       )}

@@ -340,7 +340,10 @@ export const manualWorkout = pgTable(
     name: text('name').notNull(),
     kcal: doublePrecision('kcal').notNull(),
     minutes: integer('minutes').notNull(),
+    /** True when `kcal` was worked out from `activity`, not typed. */
     isEstimate: boolean('is_estimate').notNull().default(false),
+    /** A key from domain/activities, or null when none was chosen. */
+    activity: text('activity'),
     createdAt: createdAt(),
   },
   (t) => [index('manual_workout_user_day_idx').on(t.userId, t.day)],
