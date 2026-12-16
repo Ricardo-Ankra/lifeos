@@ -1,0 +1,252 @@
+import { z } from 'zod';
+import { kjToKcal } from '@/domain/energy';
+import type { Per100g } from '@/domain/nutrition';
+
+export const WOOLWORTHS_PRICE_FIELD = 'p10';
+
+export type PackSize = { amount: number; unit: 'g' | 'ml' | 'each'; soldByWeight: boolean };
+
+export type ParsedProduct = {
+  shopProductId: string;
+  name: string;
+  brand: string | null;
+  pack: PackSize | null;
+  priceCents: number | null;
+  perKgCents: number | null;
+  wasPriceCents: number | null;
+  onSpecial: boolean;
+  pagePath: string;
+  imageUrl: string | null;
+};
+
+const AISLE_ROWS: readonly (readonly [string, string])[] = [
+  ['fruit-vegetables-salads', 'Fruit and veg'],
+  ['meat-poultry-fish', 'Meat, poultry and fish'],
+  ['milk-dairy-eggs', 'Dairy and eggs'],
+  ['bakery', 'Bakery'],
+  ['pantry', 'Pantry'],
+  ['frozen-food', 'Frozen'],
+  ['ready-meals', 'Ready meals'],
+  ['deli-entertaining', 'Deli'],
+  ['beverages-juices', 'Drinks'],
+  ['chocolates-sweets-snacks', 'Snacks and sweets'],
+];
+
+export const AISLES: readonly string[] = [...AISLE_ROWS.map(([, name]) => name), 'Other'];
+
+const CATEGORY_PREFIX = '/browse/food-south-africa/';
+
+function aisleSegment(categoryPath: string): string | null {
+  if (!categoryPath.startsWith(CATEGORY_PREFIX)) return null;
+  const first = categoryPath.slice(CATEGORY_PREFIX.length).split('/')[0] ?? '';
+  return AISLE_ROWS.some(([segment]) => segment === first) ? first : null;
+}
+
+export function aisleOf(categoryPath: string | null): string {
+  if (!categoryPath) return 'Other';
+  const segment = aisleSegment(categoryPath);
+  return AISLE_ROWS.find(([s]) => s === segment)?.[1] ?? 'Other';
+}
+
+export function parseFoodSitemap(xml: string): string[] {
+  const paths: string[] = [];
+  for (const match of xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)) {
+    let path: string;
+    try {
+      path = new URL(match[1], 'https://www.woolworths.co.za').pathname;
+    } catch {
+      continue;
+    }
+    if (aisleSegment(path) && !paths.includes(path)) paths.push(path);
+  }
+  return paths;
+}
+
+export function extractInitialState(html: string): unknown | null {
+  const marker = /window\.__INITIAL_STATE__\s*=\s*/.exec(html);
+  if (!marker) return null;
+  const start = marker.index + marker[0].length;
+  if (html[start] !== '{') return null;
+  // Walk the braces, skipping string contents, so trailing script text is ignored.
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < html.length; i++) {
+    const ch = html[i];
+    if (inString) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        try {
+          return JSON.parse(html.slice(start, i + 1)) as unknown;
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+export function parsePackSize(name: string): PackSize | null {
+  const m = /(?:(\d+)\s*x\s*)?(\d+(?:\.\d+)?)\s*(kg|g|ml|l|pk)\s*$/i.exec(name.trim());
+  if (!m) return null;
+  const count = m[1] ? Number(m[1]) : 1;
+  const size = Number(m[2]);
+  const unit = m[3].toLowerCase();
+  const soldByWeight = /\bavg\b/i.test(name);
+  let amount: number;
+  let packUnit: PackSize['unit'];
+  if (unit === 'kg') [amount, packUnit] = [size * 1000, 'g'];
+  else if (unit === 'g') [amount, packUnit] = [size, 'g'];
+  else if (unit === 'l') [amount, packUnit] = [size * 1000, 'ml'];
+  else if (unit === 'ml') [amount, packUnit] = [size, 'ml'];
+  else [amount, packUnit] = [size, 'each'];
+  amount = Math.round(amount * count * 1000) / 1000;
+  if (!(amount > 0)) return null;
+  return { amount, unit: packUnit, soldByWeight };
+}
+
+const toCents = (rand: number) => Math.round(rand * 100);
+
+const resultSchema = z.object({
+  data: z.object({
+    id: z.union([z.string(), z.number()]).transform(String),
+    description: z.string().min(1),
+    brand: z.string().nullish(),
+    p10: z.number().nullish(),
+    p10_kg: z.number().nullish(),
+    p10_wp: z.number().nullish(),
+    url: z.string().nullish(),
+    image_url: z.string().nullish(),
+  }),
+});
+
+const responseSchema = z.object({
+  total_num_results: z.number().nullish(),
+  results: z.array(z.unknown()).default([]),
+});
+
+function dig(value: unknown, ...keys: string[]): unknown {
+  let cur = value;
+  for (const key of keys) {
+    if (typeof cur !== 'object' || cur === null) return undefined;
+    cur = (cur as Record<string, unknown>)[key];
+  }
+  return cur;
+}
+
+export function parseCategoryState(state: unknown): { products: ParsedProduct[]; total: number } {
+  const response = responseSchema.safeParse(dig(state, 'plpReducer', 'data', 'response'));
+  if (!response.success) return { products: [], total: 0 };
+  const products: ParsedProduct[] = [];
+  for (const raw of response.data.results) {
+    const parsed = resultSchema.safeParse(raw);
+    if (!parsed.success) continue;
+    const d = parsed.data.data;
+    const price = d.p10 != null && d.p10 > 0 ? toCents(d.p10) : null;
+    const perKg = d.p10_kg != null && d.p10_kg > 0 ? toCents(d.p10_kg) : null;
+    const was = d.p10_wp != null && d.p10_wp > 0 ? toCents(d.p10_wp) : null;
+    products.push({
+      shopProductId: d.id,
+      name: d.description,
+      brand: d.brand || null,
+      pack: parsePackSize(d.description),
+      priceCents: price,
+      perKgCents: perKg,
+      wasPriceCents: was,
+      onSpecial: was !== null,
+      pagePath: d.url ? `/${d.url.replace(/^\//, '')}` : '',
+      imageUrl: d.image_url || null,
+    });
+  }
+  return { products, total: response.data.total_num_results ?? products.length };
+}
+
+const attributeSchema = z.object({
+  type: z.string().optional(),
+  text: z.string().optional(),
+  element1: z.union([z.string(), z.number()]).optional(),
+  element3: z.string().optional(),
+});
+
+const productInfoSchema = z.object({
+  productId: z.union([z.string(), z.number()]).transform(String),
+  displayName: z.string().min(1),
+  brand: z.string().nullish(),
+  multiAttributes: z.array(z.unknown()).default([]),
+});
+
+function nutrientValue(element1: string | number | undefined): number | null {
+  if (element1 === undefined) return null;
+  const text = String(element1).trim().replace(/^</, '');
+  if (!/^\d+(\.\d+)?$/.test(text)) return null;
+  return Number(text);
+}
+
+function nutritionFrom(rows: unknown[]): Per100g | null {
+  const found: Record<'energy' | 'protein' | 'carbs' | 'fat', number | null> = {
+    energy: null,
+    protein: null,
+    carbs: null,
+    fat: null,
+  };
+  for (const raw of rows) {
+    const row = attributeSchema.safeParse(raw);
+    if (!row.success || row.data.type !== 'NUTRITIONAL') continue;
+    const label = (row.data.text ?? '').trim().toLowerCase();
+    const value = nutrientValue(row.data.element1);
+    if (value === null) continue;
+    if (label === 'energy') {
+      const unit = (row.data.element3 ?? 'kj').trim().toLowerCase();
+      found.energy = unit === 'kcal' ? value : kjToKcal(value);
+    } else if (label === 'protein') found.protein = value;
+    else if (/^(total )?carbohydrates?$/.test(label)) found.carbs = value;
+    else if (/^(total )?fat$/.test(label)) found.fat = value;
+  }
+  if (found.energy === null || found.protein === null || found.carbs === null || found.fat === null) return null;
+  return { kcal: found.energy, proteinG: found.protein, carbsG: found.carbs, fatG: found.fat };
+}
+
+function priceCentsFrom(state: unknown, productId: string): number | null {
+  const lists = dig(state, 'pdp', 'productPrices', productId);
+  if (typeof lists === 'object' && lists !== null) {
+    const values: number[] = [];
+    for (const key of Object.keys(lists).sort()) {
+      const sale = dig((lists as Record<string, unknown>)[key], 'skuPrices', productId, 'SalePrice');
+      const n = typeof sale === 'string' ? Number(sale) : sale;
+      if (typeof n === 'number' && Number.isFinite(n) && n > 0) values.push(toCents(n));
+    }
+    // Every list agreeing gives that value; otherwise the first list in sorted key order wins.
+    if (values.length > 0) return values[0];
+  }
+  const ld = dig(state, 'jsonLd', 'offers');
+  const offer = Array.isArray(ld) ? ld[0] : ld;
+  const price = Number(dig(offer, 'price'));
+  return Number.isFinite(price) && price > 0 ? toCents(price) : null;
+}
+
+/** Null when the state carries no usable product info. */
+export function parseProductState(state: unknown): {
+  shopProductId: string;
+  name: string;
+  brand: string | null;
+  priceCents: number | null;
+  per100g: Per100g | null;
+} | null {
+  const info = productInfoSchema.safeParse(dig(state, 'pdp', 'productInfo'));
+  if (!info.success) return null;
+  const d = info.data;
+  return {
+    shopProductId: d.productId,
+    name: d.displayName,
+    brand: d.brand || null,
+    priceCents: priceCentsFrom(state, d.productId),
+    per100g: nutritionFrom(d.multiAttributes),
+  };
+}

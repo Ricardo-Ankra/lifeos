@@ -1,0 +1,444 @@
+{
+ "note": "plpReducer.data.response of /browse/food-south-africa/milk-dairy-eggs/eggs, plain GET 2026-12-16. Count packs: \"18 pk\", \"6 pk\", \"2 x 18 pk\".",
+ "total_num_results": 18,
+ "results": [
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "6009226497094",
+    "p60": 91.99,
+    "p30": 91.99,
+    "url": "prod/Food/Wellbeing-Shop/Lasting-Energy/Poultry-Eggs/Free-Range-Large-Chilled-Eggs-18-pk/_/A-6009226497094",
+    "p10": 91.99,
+    "dept": 6190,
+    "rnron": 1,
+    "brand": "Woolies Brands",
+    "newimg": 0,
+    "liquor": 0,
+    "skucnt": 1,
+    "p30_wp": 0,
+    "p60_wp": 0,
+    "p10_wp": 0,
+    "variant": 1,
+    "subtype": "foods",
+    "reviews": 8,
+    "ratings": 4.25,
+    "stylcnt": 0,
+    "showbrnd": 0,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "prodtype": "Food",
+    "storepick": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Free-Range-Large-Chilled-Eggs-18-pk-6009226497094.jpg?V=F3zK&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIzLTExLTI3LzYwMDkyMjY0OTcwOTRfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "visibility": [
+     "all"
+    ],
+    "description": "Free Range Large Chilled Eggs 18 pk",
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "isn_oos_stores": [
+     "512",
+     "126"
+    ],
+    "group_ids": [
+     "cat858520",
+     "cat867002",
+     "cat871314",
+     "ncat0010059",
+     "ncat0010049",
+     "cat869834",
+     "cat868100",
+     "cat858519"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Free Range Large Chilled Eggs 18 pk",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "6009226497117",
+    "bu": 50,
+    "url": "prod/Food/Wellbeing-Shop/Lasting-Energy/Poultry-Eggs/Free-Range-Large-Chilled-Eggs-6-pk/_/A-6009226497117",
+    "p10": 31.99,
+    "p60": 31.99,
+    "p30": 31.99,
+    "dept": 6190,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "p10_wp": 0,
+    "skucnt": 1,
+    "newimg": 0,
+    "p60_wp": 0,
+    "p30_wp": 0,
+    "liquor": 0,
+    "ratings": 4.33,
+    "stylcnt": 0,
+    "reviews": 6,
+    "subtype": "foods",
+    "variant": 1,
+    "salerank": 50,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "prodtype": "Food",
+    "showbrnd": 0,
+    "storepick": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Free-Range-Large-Chilled-Eggs-6-pk-6009226497117.jpg?V=jHJX&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIzLTEwLTE5LzYwMDkyMjY0OTcxMTdfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "visibility": [
+     "all"
+    ],
+    "description": "Free Range Large Chilled Eggs 6 pk",
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "group_ids": [
+     "cat847506",
+     "cat869834",
+     "ncat0010059",
+     "cat866931",
+     "cat871314",
+     "ncat0010049"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Free Range Large Chilled Eggs 6 pk",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "6009226497087",
+    "url": "prod/Food/Wellbeing-Shop/Lasting-Energy/Poultry-Eggs/Free-Range-Extra-Large-Chilled-Eggs-18-pk/_/A-6009226497087",
+    "p30": 109.99,
+    "p60": 109.99,
+    "p10": 109.99,
+    "dept": 6190,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "newimg": 0,
+    "liquor": 0,
+    "p30_wp": 0,
+    "p10_wp": 0,
+    "skucnt": 1,
+    "p60_wp": 0,
+    "reviews": 7,
+    "subtype": "foods",
+    "ratings": 5,
+    "stylcnt": 0,
+    "variant": 1,
+    "showbrnd": 0,
+    "prodtype": "Food",
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "storepick": 0,
+    "fulfiller": "Food",
+    "image_url": "https://assets.woolworthsstatic.co.za/Free-Range-Extra-Large-Chilled-Eggs-18-pk-6009226497087.jpg?V=3MXT&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIzLTExLTI3LzYwMDkyMjY0OTcwODdfaGVyby5qcGcifQ&",
+    "visibility": [
+     "all"
+    ],
+    "description": "Free Range Extra Large Chilled Eggs 18 pk",
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "isn_oos_stores": [
+     "278"
+    ],
+    "group_ids": [
+     "ncat0010059",
+     "ncat0010049",
+     "cat871314",
+     "cat869834"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Free Range Extra Large Chilled Eggs 18 pk",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "6009226497124",
+    "p60": 39.99,
+    "p30": 39.99,
+    "p10": 39.99,
+    "url": "prod/Food/Wellbeing-Shop/Lasting-Energy/Poultry-Eggs/Free-Range-Extra-Large-Chilled-Eggs-6-pk/_/A-6009226497124",
+    "dept": 6190,
+    "rnron": 1,
+    "brand": "Woolies Brands",
+    "liquor": 0,
+    "p30_wp": 0,
+    "p10_wp": 0,
+    "newimg": 0,
+    "skucnt": 1,
+    "p60_wp": 0,
+    "subtype": "foods",
+    "variant": 1,
+    "stylcnt": 0,
+    "reviews": 5,
+    "ratings": 5,
+    "prodtype": "Food",
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "showbrnd": 0,
+    "salerank": 19,
+    "fulfiller": "Food",
+    "storepick": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Free-Range-Extra-Large-Chilled-Eggs-6-pk-6009226497124.jpg?V=y9Os&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIzLTEwLTE5LzYwMDkyMjY0OTcxMjRfaGVyby5qcGcifQ&",
+    "visibility": [
+     "all"
+    ],
+    "description": "Free Range Extra Large Chilled Eggs 6 pk",
+    "isn_oos_stores": [
+     "359"
+    ],
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "group_ids": [
+     "cat871314",
+     "ncat0010049",
+     "ncat0010059",
+     "cat869834"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Free Range Extra Large Chilled Eggs 6 pk",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "6009226497100",
+    "bu": 50,
+    "p30": 129.99,
+    "url": "prod/Food/Wellbeing-Shop/Lasting-Energy/Poultry-Eggs/Free-Range-Jumbo-Chilled-Eggs-18-pk/_/A-6009226497100",
+    "p60": 129.99,
+    "p10": 129.99,
+    "dept": 6190,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "liquor": 0,
+    "newimg": 0,
+    "p30_wp": 0,
+    "p10_wp": 0,
+    "p60_wp": 0,
+    "skucnt": 1,
+    "variant": 1,
+    "ratings": 4.5,
+    "stylcnt": 0,
+    "reviews": 4,
+    "subtype": "foods",
+    "showbrnd": 0,
+    "prodtype": "Food",
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "image_url": "https://assets.woolworthsstatic.co.za/Free-Range-Jumbo-Chilled-Eggs-18-pk-6009226497100.jpg?V=iHZR&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIzLTExLTI3LzYwMDkyMjY0OTcxMDBfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Free Range Jumbo Chilled Eggs 18 pk",
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "group_ids": [
+     "cat871314",
+     "cat869834",
+     "ncat0010049",
+     "ncat0010059"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Free Range Jumbo Chilled Eggs 18 pk",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "6009226497254",
+    "bu": 50,
+    "url": "prod/Food/Wellbeing-Shop/Lasting-Energy/Poultry-Eggs/Free-Range-Extra-Large-Chilled-Eggs-2-x-18-pk/_/A-6009226497254",
+    "p60": 199.99,
+    "p30": 199.99,
+    "p10": 199.99,
+    "dept": 6190,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "p30_wp": 0,
+    "liquor": 0,
+    "skucnt": 1,
+    "newimg": 0,
+    "p10_wp": 0,
+    "p60_wp": 0,
+    "stylcnt": 0,
+    "ratings": 5,
+    "variant": 1,
+    "reviews": 3,
+    "subtype": "foods",
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "prodtype": "Food",
+    "showbrnd": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Free-Range-Extra-Large-Chilled-Eggs-2-x-18-pk-6009226497254.jpg?V=xqdq&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIzLTEyLTIwLzYwMDkyMjY0OTcyNTRfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Free Range Extra Large Chilled Eggs 2 x 18 pk",
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "group_ids": [
+     "ncat0010049",
+     "cat869834",
+     "cat871314",
+     "ncat0010059"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Free Range Extra Large Chilled Eggs 2 x 18 pk",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "6009226497131",
+    "p30": 49.99,
+    "url": "prod/Food/Wellbeing-Shop/Lasting-Energy/Poultry-Eggs/Free-Range-Jumbo-Chilled-Eggs-6-pk/_/A-6009226497131",
+    "p60": 49.99,
+    "p10": 49.99,
+    "dept": 6190,
+    "rnron": 1,
+    "brand": "Woolies Brands",
+    "p10_wp": 0,
+    "skucnt": 1,
+    "liquor": 0,
+    "p30_wp": 0,
+    "newimg": 0,
+    "p60_wp": 0,
+    "subtype": "foods",
+    "variant": 1,
+    "stylcnt": 0,
+    "ratings": 4.5,
+    "reviews": 2,
+    "showbrnd": 0,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "salerank": 15,
+    "prodtype": "Food",
+    "image_url": "https://assets.woolworthsstatic.co.za/Free-Range-Jumbo-Chilled-Eggs-6-pk-6009226497131.jpg?V=8Phs&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIzLTEwLTE5LzYwMDkyMjY0OTcxMzFfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Free Range Jumbo Chilled Eggs 6 pk",
+    "jda_oos_stores": [
+     "3074"
+    ],
+    "isn_oos_stores": [
+     "568",
+     "3083"
+    ],
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "group_ids": [
+     "ncat0010059",
+     "ncat0010049",
+     "cat869834",
+     "cat871314"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Free Range Jumbo Chilled Eggs 6 pk",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "6009226497155",
+    "bu": 50,
+    "url": "prod/Food/Wellbeing-Shop/Lasting-Energy/Poultry-Eggs/Free-Range-Large-Chilled-Eggs-2-x-18-pk/_/A-6009226497155",
+    "p10": 174.99,
+    "p30": 174.99,
+    "p60": 174.99,
+    "dept": 6190,
+    "rnron": 1,
+    "brand": "Woolies Brands",
+    "p10_wp": 0,
+    "newimg": 0,
+    "liquor": 0,
+    "p60_wp": 0,
+    "p30_wp": 0,
+    "skucnt": 1,
+    "subtype": "foods",
+    "variant": 1,
+    "stylcnt": 0,
+    "reviews": 6,
+    "ratings": 4.33,
+    "showbrnd": 0,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "prodtype": "Food",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Free-Range-Large-Chilled-Eggs-2-x-18-pk-6009226497155.jpg?V=iXRW&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIzLTEyLTIwLzYwMDkyMjY0OTcxNTVfaGVyby5qcGcifQ&",
+    "visibility": [
+     "all"
+    ],
+    "description": "Free Range Large Chilled Eggs 2 x 18 pk",
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "isn_oos_stores": [
+     "126",
+     "2002"
+    ],
+    "group_ids": [
+     "cat869834",
+     "ncat0010049",
+     "cat871314",
+     "ncat0010059"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Free Range Large Chilled Eggs 2 x 18 pk",
+   "is_slotted": false
+  }
+ ]
+}

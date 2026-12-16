@@ -1,0 +1,117 @@
+# Woolworths South Africa
+
+User-agent: *
+Disallow: /dashboard
+Disallow: /checkout
+Disallow: /login
+Disallow: /registration
+Disallow: /account
+Disallow: /cart
+
+# Internal Search and Low-Value URLs
+Disallow: /*searchterm
+
+# Sorting
+Disallow: /*sort_by
+Disallow: /*sort_order
+
+# Pagination
+Disallow: /*page=
+
+# Tracking Parameters
+Disallow: /*utm_
+Disallow: /*gclid
+Disallow: /*fbclid
+Disallow: /*?ibn
+
+# Error Pages
+Disallow: /*400
+Disallow: /*404
+Disallow: /*500
+
+# Sitemap
+Sitemap: https://content.woolworthsstatic.co.za/sitemap/index.xml
+
+###################################################
+# Search Engines
+###################################################
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Googlebot-Image
+Allow: /
+
+User-agent: Storebot-Google
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: AdIdxBot
+Allow: /
+
+###################################################
+# AI Search, LLM, GEO and Agentic Crawlers
+###################################################
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-Web
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+
+User-agent: Bytespider
+Allow: /
+
+User-agent: Meta-ExternalAgent
+Allow: /
+
+User-agent: Meta-ExternalFetcher
+Allow: /
+
+###################################################
+# Block Low-Value Crawlers
+###################################################
+
+User-agent: Sogou
+Disallow: /
+
+User-agent: omgili
+Disallow: /
+
+User-agent: V-BOT
+Disallow: /
+
+User-agent: MJ12bot
+Disallow: /
+
+User-agent: Mail.RU_Bot
+Disallow: /
+
+User-agent: Baiduspider
+Disallow: /
+
+User-agent: Yandex
+Disallow: /

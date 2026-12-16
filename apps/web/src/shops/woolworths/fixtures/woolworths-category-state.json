@@ -1,0 +1,426 @@
+{
+ "note": "window.__INITIAL_STATE__.plpReducer.data.response from a plain GET of https://www.woolworths.co.za/browse/food-south-africa/pantry/breakfast-cereals-bars/porridge-oats on 2026-12-16 (status 200, no browser). Trimmed to 8 results. Later pages use a page parameter that robots.txt disallows.",
+ "total_num_results": 36,
+ "results": [
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "6009101343263",
+    "p10": 47.99,
+    "p60": 47.99,
+    "p30": 47.99,
+    "url": "prod/Food/Pantry/Breakfast-Cereals-Bars/Porridge-Oats/Rolled-Oats-1-kg/_/A-6009101343263",
+    "dept": 51,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "p10_wp": 0,
+    "liquor": 0,
+    "skucnt": 1,
+    "p30_wp": 0,
+    "p60_wp": 0,
+    "newimg": 0,
+    "ratings": 5,
+    "subtype": "foods",
+    "reviews": 19,
+    "stylcnt": 0,
+    "variant": 1,
+    "salerank": 3225,
+    "prodtype": "Food",
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "showbrnd": 0,
+    "storepick": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Rolled-Oats-1-kg-6009101343263.jpg?V=xQPW&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI0LTEyLTIwLzYwMDkxMDEzNDMyNjNfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "visibility": [
+     "all"
+    ],
+    "description": "Rolled Oats 1 kg",
+    "badges": {
+     "WLIST": "/images/flashes/wlist_flash_new.png",
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "group_ids": [
+     "cat814500",
+     "cat818410",
+     "cat814517",
+     "cat869814",
+     "cat871081",
+     "cat871307",
+     "cat869828",
+     "cat871051",
+     "cat867306",
+     "cat872419",
+     "cat705117",
+     "cat867805"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Rolled Oats 1 kg",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "6001275000003",
+    "bu": 50,
+    "p10": 48.99,
+    "p30": 48.99,
+    "p60": 48.99,
+    "url": "prod/Food/Pantry/Breakfast-Cereals-Bars/Porridge-Oats/Jungle-Oats-1-kg/_/A-6001275000003",
+    "dept": 51,
+    "brand": "Other Brands",
+    "rnron": 1,
+    "skucnt": 1,
+    "p60_wp": 0,
+    "p10_wp": 0,
+    "p30_wp": 0,
+    "liquor": 0,
+    "newimg": 0,
+    "variant": 1,
+    "ratings": 5,
+    "subtype": "foods",
+    "reviews": 13,
+    "stylcnt": 0,
+    "facetseo": {
+     "Other Brands": "/browse/south-africa/brand/other-brands"
+    },
+    "prodtype": "Food",
+    "showbrnd": 0,
+    "salerank": 4251,
+    "image_url": "https://assets.woolworthsstatic.co.za/Jungle-Oats-1-kg-6001275000003.jpg?V=lqJB&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI1LTA1LTE5LzYwMDEyNzUwMDAwMDNfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Jungle Oats 1 kg",
+    "badges": {
+     "WLIST": "/images/flashes/wlist_flash_new.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "group_ids": [
+     "cat705117",
+     "cat871081",
+     "cat871307",
+     "cat814500",
+     "cat871051"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Jungle Oats 1 kg",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "6001275100864",
+    "bu": 50,
+    "p10": 79.99,
+    "p30": 79.99,
+    "p60": 79.99,
+    "url": "prod/Food/Pantry/Breakfast-Cereals-Bars/Porridge-Oats/Jungle-Oatso-Easy-Original-Flavour-500-g/_/A-6001275100864",
+    "dept": 51,
+    "brand": "Other Brands",
+    "rnron": 1,
+    "skucnt": 1,
+    "p60_wp": 0,
+    "p10_wp": 0,
+    "p30_wp": 0,
+    "liquor": 0,
+    "newimg": 0,
+    "variant": 1,
+    "ratings": 3.5,
+    "subtype": "foods",
+    "reviews": 2,
+    "stylcnt": 0,
+    "facetseo": {
+     "Other Brands": "/browse/south-africa/brand/other-brands"
+    },
+    "prodtype": "Food",
+    "showbrnd": 0,
+    "salerank": 663,
+    "image_url": "https://assets.woolworthsstatic.co.za/Jungle-Oatso-Easy-Original-Flavour-500-g-6001275100864.jpg?V=4p4M&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI1LTA1LTE5LzYwMDEyNzUxMDA4NjRfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Jungle Oatso Easy Original Flavour 500 g",
+    "group_ids": [
+     "cat705117",
+     "cat738901",
+     "cat867805",
+     "cat867306"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Jungle Oatso Easy Original Flavour 500 g",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "6001571015596",
+    "bu": 50,
+    "p10": 44.99,
+    "p30": 44.99,
+    "url": "prod/Food/Pantry/Pasta-Rice-Noodles/Maize-Meal/White-Star-Super-Maize-Meal-2-5-kg/_/A-6001571015596",
+    "p60": 44.99,
+    "dept": 52,
+    "rnron": 1,
+    "brand": "Other Brands",
+    "p30_wp": 0,
+    "p10_wp": 0,
+    "liquor": 0,
+    "skucnt": 1,
+    "newimg": 0,
+    "p60_wp": 0,
+    "variant": 1,
+    "ratings": 5,
+    "stylcnt": 0,
+    "subtype": "foods",
+    "reviews": 17,
+    "showbrnd": 0,
+    "facetseo": {
+     "Other Brands": "/browse/south-africa/brand/other-brands"
+    },
+    "prodtype": "Food",
+    "salerank": 963,
+    "fulfiller": "Food",
+    "storepick": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/White-Star-Super-Maize-Meal-2-5-kg-6001571015596.jpg?V=JJzG&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI1LTA1LTE5LzYwMDE1NzEwMTU1OTZfaGVyby5qcGcifQ&",
+    "visibility": [
+     "all"
+    ],
+    "description": "White Star Super Maize Meal 2.5 kg",
+    "badges": {
+     "WLIST": "/images/flashes/wlist_flash_new.png"
+    },
+    "isn_oos_stores": [
+     "3241"
+    ],
+    "group_ids": [
+     "cat700103",
+     "cat814500",
+     "cat814518",
+     "cat871081",
+     "cat705117"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "White Star Super Maize Meal 2.5 kg",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "6009101343287",
+    "bu": 50,
+    "p60": 61.99,
+    "p30": 61.99,
+    "url": "prod/Food/Pantry/Breakfast-Cereals-Bars/Porridge-Oats/Instant-Oats-750-g/_/A-6009101343287",
+    "p10": 61.99,
+    "dept": 51,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "p10_wp": 0,
+    "liquor": 0,
+    "p60_wp": 0,
+    "p30_wp": 0,
+    "newimg": 0,
+    "skucnt": 1,
+    "subtype": "foods",
+    "stylcnt": 0,
+    "variant": 1,
+    "reviews": 9,
+    "ratings": 5,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "prodtype": "Food",
+    "salerank": 1372,
+    "showbrnd": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Instant-Oats-750-g-6009101343287.jpg?V=iHO$&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI1LTEwLTA5LzYwMDkxMDEzNDMyODdfaGVyby5qcGcifQ&",
+    "storepick": 0,
+    "fulfiller": "Food",
+    "visibility": [
+     "all"
+    ],
+    "description": "Instant Oats 750 g",
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "group_ids": [
+     "cat705117",
+     "cat872419",
+     "cat869828",
+     "cat869814",
+     "cat871081"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Instant Oats 750 g",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "6009182265072",
+    "bu": 50,
+    "p10": 77.99,
+    "p30": 77.99,
+    "p60": 77.99,
+    "url": "prod/Food/Pantry/Breakfast-Cereals-Bars/Breakfast-Cereals/Banana-Flavoured-Hi-Energy-Cereal-500-g/_/A-6009182265072",
+    "dept": 51,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "skucnt": 1,
+    "p60_wp": 0,
+    "p10_wp": 0,
+    "p30_wp": 0,
+    "liquor": 0,
+    "newimg": 0,
+    "variant": 1,
+    "ratings": 5,
+    "subtype": "foods",
+    "reviews": 16,
+    "stylcnt": 0,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "prodtype": "Food",
+    "showbrnd": 0,
+    "salerank": 385,
+    "image_url": "https://assets.woolworthsstatic.co.za/Banana-Flavoured-Hi-Energy-Cereal-500-g-6009182265072.jpg?V=JyVc&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIyLTAzLTE1LzYwMDkxODIyNjUwNzJfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Banana Flavoured Hi-Energy Cereal 500 g",
+    "group_ids": [
+     "cat700109",
+     "cat738901",
+     "cat705117",
+     "ncat0010251",
+     "cat844131"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Banana Flavoured Hi-Energy Cereal 500 g",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "6009801741680",
+    "p30": 98.99,
+    "url": "prod/Food/Pantry/Breakfast-Cereals-Bars/Breakfast-Cereals/Futurelife-Smart-Food-High-Protein-Vanilla-Flavoured-Cereal-500-g/_/A-6009801741680",
+    "p10": 98.99,
+    "p60": 98.99,
+    "dept": 51,
+    "brand": "Other Brands",
+    "rnron": 1,
+    "skucnt": 1,
+    "p30_wp": 0,
+    "newimg": 0,
+    "p10_wp": 0,
+    "p60_wp": 0,
+    "liquor": 0,
+    "reviews": 4,
+    "stylcnt": 0,
+    "subtype": "foods",
+    "ratings": 5,
+    "variant": 1,
+    "prodtype": "Food",
+    "salerank": 462,
+    "facetseo": {
+     "Other Brands": "/browse/south-africa/brand/other-brands"
+    },
+    "showbrnd": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Futurelife-Smart-Food-High-Protein-Vanilla-Flavoured-Cereal-500-g-6009801741680.jpg?V=kXEo&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI1LTA1LTE5LzYwMDk4MDE3NDE2ODBfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Futurelife Smart Food High Protein Vanilla Flavoured Cereal 500 g",
+    "isn_oos_stores": [
+     "243",
+     "257",
+     "116",
+     "124"
+    ],
+    "group_ids": [
+     "cat705117",
+     "cat700109",
+     "cat824118"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Futurelife Smart Food High Protein Vanilla Flavoured Cereal 500 g",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "6009195373641",
+    "p30": 34.99,
+    "url": "prod/Food/Pantry/Breakfast-Cereals-Bars/Porridge-Oats/Steel-Cut-Wholegrain-Oats-180-g/_/A-6009195373641",
+    "p10": 34.99,
+    "p60": 34.99,
+    "dept": 51,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "skucnt": 1,
+    "p30_wp": 0,
+    "newimg": 0,
+    "p10_wp": 0,
+    "p60_wp": 0,
+    "liquor": 0,
+    "reviews": 3,
+    "stylcnt": 0,
+    "subtype": "foods",
+    "ratings": 3.33,
+    "variant": 1,
+    "prodtype": "Food",
+    "salerank": 549,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "showbrnd": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Steel-Cut-Wholegrain-Oats-180-g-6009195373641.jpg?V=I6Ns&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDE5LTAxLTI0LzYwMDkxOTUzNzM2NDFfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Steel Cut Wholegrain Oats 180 g",
+    "group_ids": [
+     "cat705117",
+     "cat867306",
+     "cat867805",
+     "cat818410"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Steel Cut Wholegrain Oats 180 g",
+   "is_slotted": false
+  }
+ ]
+}

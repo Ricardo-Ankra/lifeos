@@ -1,0 +1,604 @@
+{
+ "note": "plpReducer.data.response of /browse/food-south-africa/meat-poultry-fish/poultry/chicken-portions-other, plain GET 2026-12-16. Sold by weight: name has \"Avg 900 g\", p10 is the average pack price, p10_kg the price per kg. \"Free Range Chicken Portions Avg 3 kg\" has p10 335.47 but p30/p60 411.72 (p10_kg 109.99 vs 134.99).",
+ "total_num_results": 45,
+ "results": [
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "2084900000009",
+    "bu": 50,
+    "p60": 105.79,
+    "p30": 105.79,
+    "p10": 105.79,
+    "url": "prod/Food/Soup-Shop/Meat-Poultry-Fish/Chicken-Drumsticks-Thighs-Avg-900-g/_/A-2084900000009",
+    "dept": 90,
+    "rnron": 1,
+    "brand": "Woolies Brands",
+    "liquor": 0,
+    "p30_wp": 0,
+    "p60_kg": 114.99,
+    "p60_wp": 0,
+    "newimg": 0,
+    "p10_wp": 0,
+    "p10_kg": 114.99,
+    "p30_kg": 114.99,
+    "skucnt": 1,
+    "subtype": "foods",
+    "stylcnt": 0,
+    "ratings": 4.51,
+    "variant": 1,
+    "reviews": 74,
+    "showbrnd": 0,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "prodtype": "Food",
+    "salerank": 17645,
+    "image_url": "https://assets.woolworthsstatic.co.za/Chicken-Drumsticks-Thighs-Avg-900-g-2084900000009.jpg?V=Xvc4&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIzLTA2LTI4LzIwODQ5MDAwMDAwMDlfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Chicken Drumsticks & Thighs Avg 900 g",
+    "jda_oos_stores": [
+     "543"
+    ],
+    "isn_oos_stores": [
+     "516",
+     "3135",
+     "3215",
+     "1010",
+     "384",
+     "3058",
+     "3194",
+     "2541",
+     "3186",
+     "231"
+    ],
+    "group_ids": [
+     "cat871314",
+     "cat837736",
+     "cat842853",
+     "cat842858",
+     "ncat0010140"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Chicken Drumsticks & Thighs Avg 900 g",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "2021250000006",
+    "url": "prod/Food/Meat-Poultry-Fish/Poultry/Chicken-Portions-Other/Free-Range-Chicken-Wings-Avg-600-g/_/A-2021250000006",
+    "p30": 68.39,
+    "p10": 68.39,
+    "p60": 68.39,
+    "dept": 90,
+    "rnron": 1,
+    "brand": "Woolies Brands",
+    "p10_kg": 119.99,
+    "p30_kg": 119.99,
+    "p30_wp": 0,
+    "p60_wp": 0,
+    "p10_wp": 0,
+    "skucnt": 1,
+    "p60_kg": 119.99,
+    "newimg": 0,
+    "liquor": 0,
+    "reviews": 25,
+    "stylcnt": 0,
+    "ratings": 4.64,
+    "variant": 1,
+    "subtype": "foods",
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "showbrnd": 0,
+    "salerank": 7347,
+    "prodtype": "Food",
+    "image_url": "https://assets.woolworthsstatic.co.za/Free-Range-Chicken-Wings-Avg-600-g-2021250000006.jpg?V=E98j&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIzLTA3LTE0LzIwMjEyNTAwMDAwMDZfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Free Range Chicken Wings Avg 600 g",
+    "isn_oos_stores": [
+     "415",
+     "3178",
+     "3175",
+     "231",
+     "2540",
+     "3065",
+     "1042",
+     "533"
+    ],
+    "group_ids": [
+     "cat814506",
+     "cat840915",
+     "cat730824",
+     "cat871314",
+     "ncat0010140"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Free Range Chicken Wings Avg 600 g",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "2084930000000",
+    "p30": 125.54,
+    "p10": 125.54,
+    "p60": 125.54,
+    "url": "prod/Food/Wellbeing-Shop/Lean-Extra-Lean-Protein/Skinless-Chicken-Breast-Fillets-Avg-900-g/_/A-2084930000000",
+    "dept": 90,
+    "rnron": 1,
+    "brand": "Woolies Brands",
+    "promo": [
+     "REDUCED PRICE SHOWN"
+    ],
+    "liquor": 0,
+    "p10_kg": 134.99,
+    "p60_kg": 134.99,
+    "newimg": 0,
+    "p60_wp": 0,
+    "p30_wp": 0,
+    "p10_wp": 0,
+    "skucnt": 1,
+    "p30_kg": 134.99,
+    "reviews": 73,
+    "ratings": 4.68,
+    "stylcnt": 0,
+    "variant": 1,
+    "subtype": "foods",
+    "prodtype": "Food",
+    "salerank": 23263,
+    "showbrnd": 0,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands",
+     "REDUCED PRICE SHOWN": "/browse/south-africa/promotion-specials/reduced-price-shown"
+    },
+    "image_url": "https://assets.woolworthsstatic.co.za/Skinless-Chicken-Breast-Fillets-Avg-900-g-2084930000000.jpg?V=FGqy&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI2LTAyLTA1LzIwODQ5MzAwMDAwMDBfaGVyby5qcGcifQ&",
+    "bulkpromo": [],
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "badges": {
+     "SAVE": "/images/flashes/save_flash.png",
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "description": "Skinless Chicken Breast Fillets Avg 900 g",
+    "jda_oos_stores": [
+     "2001"
+    ],
+    "isn_oos_stores": [
+     "258",
+     "355",
+     "1074",
+     "3057",
+     "2001",
+     "414",
+     "257",
+     "2523",
+     "3074",
+     "223",
+     "3138",
+     "516",
+     "1038",
+     "335"
+    ],
+    "group_ids": [
+     "cat869834",
+     "cat840908",
+     "cat871314",
+     "cat869819",
+     "cat871209",
+     "ncat0010140"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Skinless Chicken Breast Fillets Avg 900 g",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "2034270000000",
+    "p60": 237.88,
+    "p30": 237.88,
+    "p10": 237.88,
+    "url": "prod/Food/Weekend-Hosting/Braai-Potjie/Chicken-Drumsticks-Thighs-Avg-1-8-kg/_/A-2034270000000",
+    "dept": 90,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "newimg": 0,
+    "skucnt": 1,
+    "p10_kg": 129.99,
+    "p60_kg": 129.99,
+    "p30_kg": 129.99,
+    "p30_wp": 0,
+    "liquor": 0,
+    "p60_wp": 0,
+    "p10_wp": 0,
+    "ratings": 5,
+    "reviews": 121,
+    "subtype": "foods",
+    "stylcnt": 0,
+    "variant": 1,
+    "salerank": 11798,
+    "prodtype": "Food",
+    "showbrnd": 0,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "image_url": "https://assets.woolworthsstatic.co.za/Chicken-Drumsticks-Thighs-Avg-1-8-kg-2034270000000.jpg?V=tJxk&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDIzLTA2LTI4LzIwMzQyNzAwMDAwMDBfaGVyby5qcGcifQ&",
+    "storepick": 0,
+    "fulfiller": "Food",
+    "visibility": [
+     "all"
+    ],
+    "description": "Chicken Drumsticks & Thighs Avg 1.8 kg",
+    "isn_oos_stores": [
+     "231",
+     "531",
+     "415",
+     "414",
+     "3175"
+    ],
+    "jda_oos_stores": [
+     "3039"
+    ],
+    "group_ids": [
+     "cat868571",
+     "cat871314",
+     "ncat0010140",
+     "cat868576",
+     "cat868570"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Chicken Drumsticks & Thighs Avg 1.8 kg",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "2070340000006",
+    "url": "prod/Food/Wellbeing-Shop/Lean-Extra-Lean-Protein/Skinless-Chicken-Breast-Fillets-Avg-1-5-kg/_/A-2070340000006",
+    "p30": 187.49,
+    "p10": 187.49,
+    "p60": 187.49,
+    "dept": 90,
+    "rnron": 1,
+    "brand": "Other Brands",
+    "p30_wp": 0,
+    "p10_kg": 124.99,
+    "p10_wp": 0,
+    "p30_kg": 124.99,
+    "skucnt": 1,
+    "p60_kg": 124.99,
+    "liquor": 0,
+    "p60_wp": 0,
+    "newimg": 0,
+    "subtype": "foods",
+    "stylcnt": 0,
+    "ratings": 4.16,
+    "reviews": 69,
+    "variant": 1,
+    "facetseo": {
+     "Other Brands": "/browse/south-africa/brand/other-brands"
+    },
+    "salerank": 9951,
+    "prodtype": "Food",
+    "showbrnd": 0,
+    "fulfiller": "Food",
+    "storepick": 0,
+    "image_url": "https://assets.woolworthsstatic.co.za/Skinless-Chicken-Breast-Fillets-Avg-1-5-kg-2070340000006.jpg?V=nRiv&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI2LTAyLTA0LzIwNzAzNDAwMDAwMDZfaGVyby5qcGcifQ&",
+    "visibility": [
+     "all"
+    ],
+    "description": "Skinless Chicken Breast Fillets Avg 1.5 kg",
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "jda_oos_stores": [
+     "429",
+     "2523",
+     "2561"
+    ],
+    "isn_oos_stores": [
+     "516",
+     "1030",
+     "1056",
+     "1074",
+     "3096",
+     "3187",
+     "3194",
+     "3241",
+     "335",
+     "2537",
+     "340",
+     "3090",
+     "337",
+     "375",
+     "3058",
+     "327",
+     "1069",
+     "3008",
+     "233",
+     "278",
+     "3080",
+     "355",
+     "2523"
+    ],
+    "group_ids": [
+     "cat840908",
+     "cat871314",
+     "ncat0010140",
+     "cat869819",
+     "cat869834",
+     "cat871209"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Skinless Chicken Breast Fillets Avg 1.5 kg",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "bu": 50,
+    "id": "2020200000004",
+    "p60": 97.49,
+    "p30": 97.49,
+    "p10": 97.49,
+    "url": "prod/Food/Braai-Shop/Braai-Meat-Favourites/Poultry/Free-Range-Skinless-Chicken-Breast-Avg-435-g/_/A-2020200000004",
+    "dept": 90,
+    "brand": "Woolies Brands",
+    "rnron": 1,
+    "newimg": 0,
+    "skucnt": 1,
+    "p10_kg": 149.99,
+    "p60_kg": 149.99,
+    "p30_kg": 149.99,
+    "p30_wp": 0,
+    "liquor": 0,
+    "p60_wp": 0,
+    "p10_wp": 0,
+    "ratings": 4.56,
+    "reviews": 125,
+    "subtype": "foods",
+    "stylcnt": 0,
+    "variant": 1,
+    "salerank": 43109,
+    "prodtype": "Food",
+    "showbrnd": 0,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "image_url": "https://assets.woolworthsstatic.co.za/Free-Range-Skinless-Chicken-Breast-Avg-435-g-2020200000004.jpg?V=68hp&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI2LTAyLTE3LzIwMjAyMDAwMDAwMDRfaGVyby5qcGcifQ&",
+    "storepick": 0,
+    "fulfiller": "Food",
+    "visibility": [
+     "all"
+    ],
+    "description": "Free Range Skinless Chicken Breast Avg 430 g",
+    "isn_oos_stores": [
+     "226",
+     "375",
+     "423",
+     "2523",
+     "450"
+    ],
+    "jda_oos_stores": [
+     "383",
+     "450",
+     "2553"
+    ],
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "group_ids": [
+     "cat840915",
+     "cat871209",
+     "cat869834",
+     "cat869819",
+     "ncat0010140",
+     "cat730824",
+     "cat840908",
+     "cat764914",
+     "cat773759",
+     "cat871314"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Free Range Skinless Chicken Breast Avg 435 g",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "2084920000003",
+    "bu": 50,
+    "p60": 83.99,
+    "p30": 83.99,
+    "p10": 83.99,
+    "url": "prod/Food/Soup-Shop/Meat-Poultry-Fish/Skinless-Chicken-Breast-Avg-450-g/_/A-2084920000003",
+    "dept": 90,
+    "rnron": 1,
+    "brand": "Woolies Brands",
+    "liquor": 0,
+    "p30_wp": 0,
+    "p60_kg": 139.99,
+    "p60_wp": 0,
+    "newimg": 0,
+    "p10_wp": 0,
+    "p10_kg": 139.99,
+    "p30_kg": 139.99,
+    "skucnt": 1,
+    "subtype": "foods",
+    "stylcnt": 0,
+    "ratings": 4.49,
+    "variant": 1,
+    "reviews": 89,
+    "showbrnd": 0,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "prodtype": "Food",
+    "salerank": 30912,
+    "image_url": "https://assets.woolworthsstatic.co.za/Skinless-Chicken-Breast-Avg-450-g-2084920000003.jpg?V=lU$h&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI2LTAyLTA1LzIwODQ5MjAwMDAwMDNfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Skinless Chicken Breast Avg 450 g",
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "jda_oos_stores": [
+     "423",
+     "1038",
+     "2002",
+     "3247"
+    ],
+    "isn_oos_stores": [
+     "383",
+     "2541",
+     "3057",
+     "3218",
+     "2523",
+     "505",
+     "2509",
+     "450",
+     "529",
+     "2537",
+     "3167",
+     "423",
+     "566"
+    ],
+    "group_ids": [
+     "cat869819",
+     "cat871314",
+     "cat837736",
+     "cat871209",
+     "cat766308",
+     "ncat0010140",
+     "cat773759",
+     "cat869834",
+     "cat840908"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Skinless Chicken Breast Avg 450 g",
+   "is_slotted": false
+  },
+  {
+   "matched_terms": [],
+   "labels": {},
+   "data": {
+    "id": "2024980000001",
+    "bu": 50,
+    "p60": 165.59,
+    "p30": 165.59,
+    "p10": 165.59,
+    "url": "prod/Food/Wellbeing-Shop/Lean-Extra-Lean-Protein/Skinless-Chicken-Thigh-Fillets-Avg-700-g/_/A-2024980000001",
+    "dept": 90,
+    "rnron": 1,
+    "brand": "Woolies Brands",
+    "liquor": 0,
+    "p30_wp": 0,
+    "p60_kg": 239.99,
+    "p60_wp": 0,
+    "newimg": 0,
+    "p10_wp": 0,
+    "p10_kg": 239.99,
+    "p30_kg": 239.99,
+    "skucnt": 1,
+    "subtype": "foods",
+    "stylcnt": 0,
+    "ratings": 4.27,
+    "variant": 1,
+    "reviews": 44,
+    "showbrnd": 0,
+    "facetseo": {
+     "Woolies Brands": "/browse/south-africa/brand/woolies-brands"
+    },
+    "prodtype": "Food",
+    "salerank": 5229,
+    "image_url": "https://assets.woolworthsstatic.co.za/Skinless-Chicken-Thigh-Fillets-Avg-700-g-2024980000001.jpg?V=JdWc&o=eyJidWNrZXQiOiJ3dy1vbmxpbmUtaW1hZ2UtcmVzaXplIiwia2V5IjoiaW1hZ2VzL2VsYXN0aWNlcmEvcHJvZHVjdHMvaGVyby8yMDI2LTAyLTA1LzIwMjQ5ODAwMDAwMDFfaGVyby5qcGcifQ&",
+    "fulfiller": "Food",
+    "storepick": 0,
+    "visibility": [
+     "all"
+    ],
+    "description": "Skinless Chicken Thigh Fillets Avg 700 g",
+    "badges": {
+     "EATWELL": "/images/flashes/eatwell_flash.png",
+     "VITALITY": "/images/flashes/vitality_new_new.png"
+    },
+    "jda_oos_stores": [
+     "226",
+     "429",
+     "536",
+     "543",
+     "567",
+     "2553",
+     "3074",
+     "3241",
+     "222"
+    ],
+    "isn_oos_stores": [
+     "226",
+     "233",
+     "383",
+     "464",
+     "1014",
+     "2561",
+     "3074",
+     "3138",
+     "452",
+     "568",
+     "3038",
+     "573",
+     "536",
+     "531"
+    ],
+    "group_ids": [
+     "cat869819",
+     "cat871314",
+     "cat871209",
+     "ncat0010140",
+     "cat869834",
+     "cat840908"
+    ],
+    "stockAvailable": 0
+   },
+   "value": "Skinless Chicken Thigh Fillets Avg 700 g",
+   "is_slotted": false
+  }
+ ]
+}
