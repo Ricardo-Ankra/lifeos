@@ -11,7 +11,7 @@ import { EnergyText } from '../energy-text';
 import { TrashIcon } from '../icons';
 import { dangerButton, errorText, fieldLabel, input, noteText, panel, primaryButton, secondaryButton } from '../ui';
 
-const SOURCE_BADGE: Record<NutritionSource, string> = { usda: 'USDA', estimate: 'estimate', label: 'label' };
+const SOURCE_BADGE: Record<NutritionSource, string> = { usda: 'USDA', estimate: 'estimate', label: 'label', product: 'product' };
 
 type Outcome = EntryState | void;
 

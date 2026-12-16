@@ -1,9 +1,11 @@
 import {
+  type AnyPgColumn,
   boolean,
   date,
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -24,7 +26,12 @@ export const energyUnitEnum = pgEnum('energy_unit', ['kcal', 'kj']);
 export const foodSourceEnum = pgEnum('food_source', ['manual', 'planned', 'text', 'cheat', 'recipe']);
 export const ingredientStateEnum = pgEnum('ingredient_state', ['raw', 'cooked', 'na']);
 export const ingredientKindEnum = pgEnum('ingredient_kind', ['generic', 'packaged']);
-export const nutritionSourceEnum = pgEnum('nutrition_source', ['usda', 'estimate', 'label']);
+export const nutritionSourceEnum = pgEnum('nutrition_source', ['usda', 'estimate', 'label', 'product']);
+export const shopEnum = pgEnum('shop', ['woolworths']);
+export const priceSourceEnum = pgEnum('price_source', ['shop', 'typed']);
+export const packUnitEnum = pgEnum('pack_unit', ['g', 'ml', 'each']);
+export const priceRunKindEnum = pgEnum('price_run_kind', ['daily', 'manual']);
+export const priceRunOutcomeEnum = pgEnum('price_run_outcome', ['running', 'ok', 'blocked', 'error']);
 
 export const mealSlotEnum = pgEnum('meal_slot', ['breakfast', 'lunch', 'dinner', 'snack']);
 
@@ -32,6 +39,7 @@ export type MealSlot = (typeof mealSlotEnum.enumValues)[number];
 export type IngredientState = (typeof ingredientStateEnum.enumValues)[number];
 export type IngredientKind = (typeof ingredientKindEnum.enumValues)[number];
 export type NutritionSource = (typeof nutritionSourceEnum.enumValues)[number];
+export type Shop = (typeof shopEnum.enumValues)[number];
 
 const userId = () =>
   text('user_id')
@@ -98,10 +106,121 @@ export const ingredient = pgTable(
     fatG: doublePrecision('fat_g').notNull(),
     source: nutritionSourceEnum('source').notNull(),
     usdaFdcId: integer('usda_fdc_id'),
+    // Plan 4: where a product's label supplied the nutrition, and how a cooked item relates to its raw form.
+    nutritionProductId: uuid('nutrition_product_id').references((): AnyPgColumn => product.id, { onDelete: 'set null' }),
+    rawIngredientId: uuid('raw_ingredient_id').references((): AnyPgColumn => ingredient.id, { onDelete: 'set null' }),
+    rawGramsPer100Cooked: doublePrecision('raw_grams_per_100_cooked'),
+    gramsPerItem: doublePrecision('grams_per_item'),
+    boughtAsIs: boolean('bought_as_is').default(false),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique('ingredient_user_name_state_unique').on(t.userId, t.normName, t.state)],
+);
+
+/** Shared shop catalogue: no owner, one row per shop product. */
+export const product = pgTable(
+  'product',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    shop: shopEnum('shop').notNull(),
+    shopProductId: text('shop_product_id').notNull(),
+    name: text('name').notNull(),
+    brand: text('brand'),
+    packAmount: doublePrecision('pack_amount'),
+    packUnit: packUnitEnum('pack_unit'),
+    soldByWeight: boolean('sold_by_weight').notNull().default(false),
+    priceCents: integer('price_cents'),
+    perKgCents: integer('per_kg_cents'),
+    wasPriceCents: integer('was_price_cents'),
+    onSpecial: boolean('on_special').notNull().default(false),
+    priceSource: priceSourceEnum('price_source'),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    notSeenSince: timestamp('not_seen_since', { withTimezone: true }),
+    categoryPath: text('category_path'),
+    pagePath: text('page_path').notNull(),
+    imageUrl: text('image_url'),
+    // Nutrition per 100 g.
+    kcal: doublePrecision('kcal'),
+    proteinG: doublePrecision('protein_g'),
+    carbsG: doublePrecision('carbs_g'),
+    fatG: doublePrecision('fat_g'),
+    nutritionCheckedAt: timestamp('nutrition_checked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('product_shop_product_unique').on(t.shop, t.shopProductId)],
+);
+
+export const priceHistory = pgTable(
+  'price_history',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => product.id, { onDelete: 'cascade' }),
+    priceCents: integer('price_cents').notNull(),
+    wasPriceCents: integer('was_price_cents'),
+    onSpecial: boolean('on_special').notNull().default(false),
+    source: priceSourceEnum('source').notNull(),
+    checkedAt: timestamp('checked_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('price_history_product_checked_idx').on(t.productId, t.checkedAt)],
+);
+
+export const ingredientProduct = pgTable(
+  'ingredient_product',
+  {
+    userId: userId(),
+    ingredientId: uuid('ingredient_id')
+      .notNull()
+      .references(() => ingredient.id, { onDelete: 'cascade' }),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => product.id, { onDelete: 'cascade' }),
+    preferred: boolean('preferred').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.ingredientId, t.productId] })],
+);
+
+export const shopMark = pgTable(
+  'shop_mark',
+  {
+    userId: userId(),
+    weekStart: date('week_start', { mode: 'string' }).notNull(),
+    ingredientId: uuid('ingredient_id')
+      .notNull()
+      .references(() => ingredient.id, { onDelete: 'cascade' }),
+    ticked: boolean('ticked').notNull().default(false),
+    alreadyHave: boolean('already_have').notNull().default(false),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.weekStart, t.ingredientId] })],
+);
+
+export const priceRun = pgTable('price_run', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  shop: shopEnum('shop').notNull(),
+  kind: priceRunKindEnum('kind').notNull(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  priced: integer('priced').notNull().default(0),
+  notFound: integer('not_found').notNull().default(0),
+  outcome: priceRunOutcomeEnum('outcome').notNull().default('running'),
+  message: text('message'),
+});
+
+export const shopCategory = pgTable(
+  'shop_category',
+  {
+    shop: shopEnum('shop').notNull(),
+    path: text('path').notNull(),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    // The parsed products of the category page.
+    results: jsonb('results'),
+  },
+  (t) => [primaryKey({ columns: [t.shop, t.path] })],
 );
 
 export const recipe = pgTable(
@@ -234,6 +353,12 @@ export const schema = {
   weighIn,
   planWeek,
   ingredient,
+  product,
+  priceHistory,
+  ingredientProduct,
+  shopMark,
+  priceRun,
+  shopCategory,
   recipe,
   recipeLine,
   eater,
