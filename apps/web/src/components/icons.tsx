@@ -122,3 +122,11 @@ export function CalendarIcon(props: IconProps) {
     </Svg>
   );
 }
+
+export function BagIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M5 8h14l-1 12H6L5 8zM9 8V6.5a3 3 0 0 1 6 0V8" />
+    </Svg>
+  );
+}

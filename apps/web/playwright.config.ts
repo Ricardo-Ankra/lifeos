@@ -41,6 +41,8 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       DATABASE_URL: '',
+      // Seeds the meals the Shop tab lists (scripts/e2e-prepare.ts).
+      E2E_SEED_MEAL: '1',
       NEXT_DIST_DIR: '.next-e2e',
       PGLITE_DIR: E2E_PGLITE_DIR,
       E2E_PGLITE_DIR,
@@ -51,6 +53,8 @@ export default defineConfig({
       BETTER_AUTH_SECRET: E2E_SECRET,
       BETTER_AUTH_URL: `http://localhost:${E2E_PORT}`,
       LIFEOS_FAKE_AI: '1',
+      // The Shop tab talks to the fake Woolworths client, never the live site.
+      LIFEOS_FAKE_SHOP: '1',
     },
   },
 });

@@ -1,11 +1,12 @@
 import Link from 'next/link';
-import { BowlIcon, CalendarIcon, ChartIcon, HomeIcon } from './icons';
+import { BagIcon, BowlIcon, CalendarIcon, ChartIcon, HomeIcon } from './icons';
 
-export type TabId = 'today' | 'week' | 'meals' | 'progress';
+export type TabId = 'today' | 'week' | 'shop' | 'meals' | 'progress';
 
 const TABS: { id: TabId; href: string; label: string; Icon: typeof HomeIcon }[] = [
   { id: 'today', href: '/today', label: 'Today', Icon: HomeIcon },
   { id: 'week', href: '/week', label: 'Week', Icon: CalendarIcon },
+  { id: 'shop', href: '/shop', label: 'Shop', Icon: BagIcon },
   { id: 'meals', href: '/meals', label: 'Meals', Icon: BowlIcon },
   { id: 'progress', href: '/progress', label: 'Progress', Icon: ChartIcon },
 ];
