@@ -16,16 +16,17 @@ const OATS_ID = '6009101343263';
 const JUNGLE_ID = '6001275000003';
 const EGGS_ID = '6009226497117';
 
-type Calls = { category: string[]; product: string[]; list: number };
+type Calls = { category: string[]; product: string[]; list: number; rules: number };
 
 function counting(client: ShopClient): { client: ShopClient; calls: Calls } {
-  const calls: Calls = { category: [], product: [], list: 0 };
+  const calls: Calls = { category: [], product: [], list: 0, rules: 0 };
   return {
     calls,
     client: {
       getCategory: (p) => (calls.category.push(p), client.getCategory(p)),
       getProduct: (p) => (calls.product.push(p), client.getProduct(p)),
       getFoodCategories: () => (calls.list++, client.getFoodCategories()),
+      refreshRules: () => (calls.rules++, client.refreshRules()),
     },
   };
 }
@@ -37,6 +38,7 @@ function stub(over: Partial<ShopClient>): ShopClient {
       throw new Error('unexpected getProduct');
     },
     getFoodCategories: async () => [],
+    refreshRules: () => undefined,
     ...over,
   };
 }
@@ -229,6 +231,76 @@ describe('refreshPrices', () => {
     expect((await byId(fine)).checkedAt?.getTime()).toBe(T0.getTime());
   });
 
+  it('reads robots.txt again at the start of each run', async () => {
+    await linked(OATS_ID);
+    const { client, calls } = counting(createFakeShopClient());
+    const order: string[] = [];
+    const watched: ShopClient = {
+      ...client,
+      refreshRules: () => (order.push('rules'), client.refreshRules()),
+      getCategory: (p) => (order.push('category'), client.getCategory(p)),
+    };
+    await run(watched);
+    expect(calls.rules).toBe(1);
+    expect(order[0]).toBe('rules');
+    await run(watched, { now: () => new Date(T0.getTime() + 86_400_000) });
+    expect(calls.rules).toBe(2);
+  });
+
+  it('ends as blocked when robots refuses every page it tried', async () => {
+    const a = await linked(OATS_ID);
+    const b = await linked(EGGS_ID, { categoryPath: null });
+    const { client, calls } = counting(
+      stub({
+        getCategory: async (path) => {
+          throw new ShopBlockedError(path, 'robots');
+        },
+        getProduct: async (path) => {
+          throw new ShopBlockedError(path, 'robots');
+        },
+      }),
+    );
+    const result = await run(client);
+    expect(calls.category).toHaveLength(1);
+    expect(calls.product).toHaveLength(2);
+    expect(result).toMatchObject({ outcome: 'blocked', priced: 0, notFound: 0 });
+    const [saved] = await runs();
+    expect(saved).toMatchObject({ outcome: 'blocked', message: 'robots.txt now disallows the pages prices come from.' });
+    expect(saved.finishedAt).not.toBeNull();
+    expect((await latestRuns(db)).lastOk).toBeNull();
+    expect((await byId(a)).checkedAt?.getTime()).toBe(hoursAgo(30).getTime());
+    expect((await byId(b)).notSeenSince).toBeNull();
+  });
+
+  it('a product robots refuses does not stop or fail a run that priced others', async () => {
+    await linked(OATS_ID);
+    const refused = await linked('400', { categoryPath: null, pagePath: '/prod/Food/Thing/_/A-400' });
+    const fake = createFakeShopClient();
+    const result = await run(
+      stub({
+        getCategory: (path) => fake.getCategory(path),
+        getProduct: async (path) => {
+          throw new ShopBlockedError(path, 'robots');
+        },
+      }),
+    );
+    expect(result.outcome).toBe('ok');
+    expect(result.priced).toBeGreaterThan(0);
+    expect((await runs())[0]).toMatchObject({ outcome: 'ok', message: null });
+    expect((await byId(refused)).checkedAt?.getTime()).toBe(hoursAgo(30).getTime());
+  });
+
+  it('reprices a typed price at the next refresh, however recently it was typed', async () => {
+    const typed = await linked(OATS_ID, { priceSource: 'typed', priceCents: 5, checkedAt: hoursAgo(1) });
+    const { client, calls } = counting(createFakeShopClient());
+    const result = await run(client);
+    expect(calls.category).toEqual([OATS]);
+    expect(result.priced).toBeGreaterThan(0);
+    const row = await byId(typed);
+    expect(row).toMatchObject({ priceSource: 'shop', priceCents: 4799 });
+    expect(row.checkedAt?.getTime()).toBe(T0.getTime());
+  });
+
   it('treats a 404 or 410 product page as not found and any other status as an error', async () => {
     const a = await linked('1', { categoryPath: null, checkedAt: hoursAgo(50) });
     const b = await linked('2', { categoryPath: null, checkedAt: hoursAgo(40) });
@@ -247,7 +319,8 @@ describe('refreshPrices', () => {
     expect((await byId(b)).notSeenSince).not.toBeNull();
     expect((await byId(c)).notSeenSince).toBeNull();
     const [saved] = await runs();
-    expect(saved.message).toBe('ShopUnavailableError');
+    // The shop errors' own messages hold only statuses and URLs, so they are kept.
+    expect(saved.message).toBe('no');
     expect(saved.finishedAt).not.toBeNull();
   });
 

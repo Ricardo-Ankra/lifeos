@@ -25,6 +25,9 @@ export const SITEMAP_SENTINEL = 'sitemap:food';
 
 type Skipped = { skipped: 'robots' | 'gone' };
 
+/** The run's message when robots.txt refused every category and product page it tried. */
+export const ROBOTS_REFUSED_MESSAGE = 'robots.txt now disallows the pages prices come from.';
+
 /** Runs one shop request. A path robots disallows, or a page that is gone (404 or 410), is reported, not thrown. */
 async function attempt<T>(fn: () => Promise<T>): Promise<{ value: T } | Skipped> {
   try {
@@ -69,7 +72,10 @@ async function openRun(
 
 type DueProduct = { id: string; shopProductId: string; pagePath: string; categoryPath: string | null };
 
-/** Products any owner has linked that were never checked or last checked over 20 hours ago, oldest first. */
+/**
+ * Products any owner has linked that were never checked, last checked over 20 hours ago, or carry a
+ * typed price, which the next refresh replaces whenever it was typed; oldest first.
+ */
 async function dueProducts(db: Db, now: Date): Promise<DueProduct[]> {
   const cutoff = new Date(now.getTime() - STALE_MS);
   return db
@@ -82,7 +88,12 @@ async function dueProducts(db: Db, now: Date): Promise<DueProduct[]> {
     })
     .from(product)
     .innerJoin(ingredientProduct, eq(ingredientProduct.productId, product.id))
-    .where(and(eq(product.shop, SHOP), or(isNull(product.checkedAt), lt(product.checkedAt, cutoff))))
+    .where(
+      and(
+        eq(product.shop, SHOP),
+        or(isNull(product.checkedAt), lt(product.checkedAt, cutoff), eq(product.priceSource, 'typed')),
+      ),
+    )
     .groupBy(product.id)
     // Products already marked not seen go last, so dead links cannot use up the budget before live ones.
     .orderBy(sql`(${product.notSeenSince} is not null)`, sql`${product.checkedAt} asc nulls first`);
@@ -92,7 +103,9 @@ async function dueProducts(db: Db, now: Date): Promise<DueProduct[]> {
  * Reprices the products owners have linked, politely, with the one `client` for every request. Stops
  * starting requests after `budgetMs`; the next run carries on. A Woolworths-side block ends the run as
  * 'blocked' and a failure as 'error', both keeping the prices already written. A path robots.txt
- * disallows is skipped, because we chose not to request it.
+ * disallows is skipped, because we chose not to request it; but a run in which robots.txt refused
+ * every category and product page it tried ends as 'blocked', so it never reads as prices updated.
+ * The client reads robots.txt again at the start of each run.
  */
 export async function refreshPrices(
   db: Db,
@@ -102,12 +115,23 @@ export async function refreshPrices(
   const startedAt = opts.now();
   const { runId, skipped } = await openRun(db, opts.kind, startedAt);
   if (skipped) return { runId, outcome: 'skipped', priced: 0, notFound: 0 };
+  client.refreshRules();
 
   let priced = 0;
   let notFound = 0;
+  // Category and product page requests tried, and how many of them robots.txt refused.
+  let attempted = 0;
+  let robotsSkipped = 0;
   let outcome: Exclude<RefreshOutcome, 'skipped'> = 'ok';
   let message: string | null = null;
   const overBudget = () => opts.now().getTime() - startedAt.getTime() >= opts.budgetMs;
+
+  async function tried<T>(fn: () => Promise<T>): Promise<{ value: T } | Skipped> {
+    attempted += 1;
+    const res = await attempt(fn);
+    if ('skipped' in res && res.skipped === 'robots') robotsSkipped += 1;
+    return res;
+  }
 
   async function markGone(p: DueProduct): Promise<void> {
     await db
@@ -131,7 +155,7 @@ export async function refreshPrices(
           stopped = true;
           break;
         }
-        const res = await attempt(() => client.getCategory(path));
+        const res = await tried(() => client.getCategory(path));
         // A skipped category (robots or gone) leaves `rest` as the whole group, so each product is tried from its own page.
         if (!('skipped' in res)) {
           const { products } = res.value;
@@ -146,7 +170,7 @@ export async function refreshPrices(
           stopped = true;
           break groups;
         }
-        const res = await attempt(() => client.getProduct(p.pagePath));
+        const res = await tried(() => client.getProduct(p.pagePath));
         if ('skipped' in res) {
           if (res.skipped === 'gone') await markGone(p);
           continue;
@@ -161,15 +185,22 @@ export async function refreshPrices(
       }
     }
 
-    if (stopped) {
+    if (attempted > 0 && robotsSkipped === attempted) {
+      outcome = 'blocked';
+      message = ROBOTS_REFUSED_MESSAGE;
+    } else if (stopped) {
       message = 'Stopped at the time budget. The next run carries on.';
     } else if (!overBudget()) {
       await refreshCategoryList(db, client, opts.now);
     }
   } catch (err) {
+    // The shop errors' own messages hold only statuses and URLs, never the owner's text.
     if (err instanceof ShopBlockedError) {
       outcome = 'blocked';
-      message = `Blocked (${err.reason}): ${err.url}`;
+      message = err.message;
+    } else if (err instanceof ShopUnavailableError) {
+      outcome = 'error';
+      message = err.message;
     } else {
       outcome = 'error';
       message = describeError(err);

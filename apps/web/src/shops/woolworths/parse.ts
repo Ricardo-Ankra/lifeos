@@ -17,6 +17,11 @@ export type ParsedProduct = {
   onSpecial: boolean;
   pagePath: string;
   imageUrl: string | null;
+  /**
+   * True when the source shows the price only, as a product page does: its was-price, special and
+   * per-kg say nothing, so the stored ones are kept. Absent or false means they are known.
+   */
+  detailsUnknown?: boolean;
 };
 
 const AISLE_ROWS: readonly (readonly [string, string])[] = [
@@ -264,7 +269,10 @@ export function parseProductState(state: unknown): {
   };
 }
 
-/** Builds the product a product page yields, or null when the page carries no price. */
+/**
+ * Builds the product a product page yields, or null when the page carries no price. The page's
+ * price lists hold a sale price and an empty list price, and no per-kg, so those are unknown.
+ */
 export function buildProductFromState(
   info: NonNullable<ReturnType<typeof parseProductState>>,
   pagePath: string,
@@ -281,5 +289,6 @@ export function buildProductFromState(
     onSpecial: false,
     pagePath,
     imageUrl: null,
+    detailsUnknown: true,
   };
 }

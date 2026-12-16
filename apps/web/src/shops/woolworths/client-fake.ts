@@ -63,5 +63,9 @@ export function createFakeShopClient(opts: { blockAfter?: number } = {}): ShopCl
       count('food categories');
       return [...CATEGORY_PATHS];
     },
+
+    refreshRules() {
+      // The fixtures have no robots.txt to read again.
+    },
   };
 }

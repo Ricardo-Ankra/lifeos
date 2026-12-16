@@ -156,6 +156,57 @@ describe('woolworths client', () => {
     expect(calls).toEqual(['https://www.woolworths.co.za/robots.txt']);
   });
 
+  it.each([403, 429, 503])('status %i on robots.txt is a block', async (status) => {
+    const calls: string[] = [];
+    const client = createWoolworthsClient({
+      fetch: (async (input: RequestInfo | URL) => {
+        calls.push(String(input));
+        return new Response('no', { status });
+      }) as typeof fetch,
+      sleep: async () => undefined,
+    });
+    const err = await client.getCategory('pantry/x').catch((e) => e);
+    expect(err).toBeInstanceOf(ShopBlockedError);
+    expect(err).toMatchObject({ reason: `status ${status}`, url: 'https://www.woolworths.co.za/robots.txt' });
+    expect(calls).toEqual(['https://www.woolworths.co.za/robots.txt']);
+  });
+
+  it('keeps robots for an hour, then reads it again', async () => {
+    let now = 0;
+    const calls: string[] = [];
+    const client = createWoolworthsClient({
+      fetch: (async (input: RequestInfo | URL) => {
+        const url = String(input);
+        calls.push(url);
+        return url.endsWith('/robots.txt') ? new Response(robots) : new Response(categoryPage());
+      }) as typeof fetch,
+      sleep: async () => undefined,
+      now: () => now,
+    });
+    const robotsReads = () => calls.filter((u) => u.endsWith('/robots.txt')).length;
+    await client.getCategory('pantry/a');
+    now = 59 * 60_000;
+    await client.getCategory('pantry/b');
+    expect(robotsReads()).toBe(1);
+    now = 61 * 60_000;
+    await client.getCategory('pantry/c');
+    expect(robotsReads()).toBe(2);
+    expect(calls).toHaveLength(5);
+  });
+
+  it('reads robots again after refreshRules', async () => {
+    const { client, calls } = setup();
+    await client.getCategory('pantry/a');
+    client.refreshRules();
+    await client.getCategory('pantry/b');
+    expect(calls.map((c) => c.url)).toEqual([
+      'https://www.woolworths.co.za/robots.txt',
+      'https://www.woolworths.co.za/browse/food-south-africa/pantry/a',
+      'https://www.woolworths.co.za/robots.txt',
+      'https://www.woolworths.co.za/browse/food-south-africa/pantry/b',
+    ]);
+  });
+
   it('reads a category into products', async () => {
     const { client } = setup();
     const { products, total } = await client.getCategory('pantry/breakfast-cereals-bars/porridge-oats');
@@ -171,6 +222,8 @@ describe('woolworths client', () => {
     expect(result.per100g).not.toBeNull();
     expect(result.product?.pagePath).toMatch(/^\/prod\/.*A-6009101343263$/);
     expect(result.product?.perKgCents).toBeNull();
+    // A product page shows no was-price, special or per-kg, so those stay as stored.
+    expect(result.product?.detailsUnknown).toBe(true);
     expect(pageCalls(calls)[0].url).toBe(OATS_LINK);
   });
 
@@ -299,8 +352,9 @@ describe('fake shop client', () => {
     expect(other.product).toBeNull();
   });
 
-  it('blocks after the given number of calls', async () => {
+  it('blocks after the given number of calls, and refreshRules counts as none', async () => {
     const client = createFakeShopClient({ blockAfter: 1 });
+    client.refreshRules();
     await client.getCategory('pantry/oats');
     await expect(client.getCategory('pantry/oats')).rejects.toBeInstanceOf(ShopBlockedError);
   });

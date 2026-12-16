@@ -115,7 +115,8 @@ async function requireLink(db: Writer, userId: string, productId: string, ingred
  * Inserts or updates products by (shop, shopProductId) and returns their ids in input order.
  * A new or changed price, was-price or special writes one history row. A null category, brand or
  * image never replaces a stored one, a pack only replaces the stored one when parsed, and a
- * product with no price keeps its stored price.
+ * product with no price keeps its stored price. A product whose `detailsUnknown` is set (from a
+ * product page) keeps the stored was-price, special and per-kg, and only its price can change.
  */
 export async function upsertProducts(
   db: Db,
@@ -167,11 +168,14 @@ export async function upsertProducts(
         ids.push(created.id);
         continue;
       }
+      const details = p.detailsUnknown
+        ? { perKgCents: existing.perKgCents, wasPriceCents: existing.wasPriceCents, onSpecial: existing.onSpecial }
+        : { perKgCents: p.perKgCents, wasPriceCents: p.wasPriceCents, onSpecial: p.onSpecial };
       const changed =
         hasPrice &&
         (existing.priceCents !== p.priceCents ||
-          existing.wasPriceCents !== p.wasPriceCents ||
-          existing.onSpecial !== p.onSpecial);
+          existing.wasPriceCents !== details.wasPriceCents ||
+          existing.onSpecial !== details.onSpecial);
       await tx
         .update(product)
         .set({
@@ -186,9 +190,7 @@ export async function upsertProducts(
           ...(hasPrice
             ? {
                 priceCents: p.priceCents,
-                perKgCents: p.perKgCents,
-                wasPriceCents: p.wasPriceCents,
-                onSpecial: p.onSpecial,
+                ...details,
                 priceSource: 'shop' as const,
                 checkedAt: now,
               }
@@ -201,8 +203,8 @@ export async function upsertProducts(
         await tx.insert(priceHistory).values({
           productId: existing.id,
           priceCents: p.priceCents!,
-          wasPriceCents: p.wasPriceCents,
-          onSpecial: p.onSpecial,
+          wasPriceCents: details.wasPriceCents,
+          onSpecial: details.onSpecial,
           source: 'shop',
           checkedAt: now,
         });

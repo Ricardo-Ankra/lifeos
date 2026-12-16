@@ -37,6 +37,7 @@ function counting(client: ShopClient): { client: ShopClient; calls: () => number
       getCategory: (p) => (n++, client.getCategory(p)),
       getProduct: (p) => (n++, client.getProduct(p)),
       getFoodCategories: () => (n++, client.getFoodCategories()),
+      refreshRules: () => client.refreshRules(),
     },
   };
 }
@@ -81,6 +82,41 @@ describe('catalogue', () => {
     expect(await history(id)).toHaveLength(1);
     await upsertProducts(db, 'woolworths', [parsed({ priceCents: 1800 })], null, hoursLater(2));
     expect(await history(id)).toHaveLength(2);
+  });
+
+  it('a product page price keeps the stored was-price, special and per-kg', async () => {
+    const onSpecial = parsed({ priceCents: 2000, wasPriceCents: 2500, onSpecial: true, perKgCents: 2000 });
+    const [id] = await upsertProducts(db, 'woolworths', [onSpecial], null, T0);
+    expect(await history(id)).toHaveLength(1);
+    // A product page shows the price only: same price, special unknown.
+    const fromPage = parsed({ priceCents: 2000, wasPriceCents: null, onSpecial: false, perKgCents: null, detailsUnknown: true });
+    await upsertProducts(db, 'woolworths', [fromPage], null, hoursLater(1));
+    let [row] = await db.select().from(product).where(eq(product.id, id));
+    expect(row).toMatchObject({ priceCents: 2000, wasPriceCents: 2500, onSpecial: true, perKgCents: 2000 });
+    expect(row.checkedAt).toEqual(hoursLater(1));
+    expect(await history(id)).toHaveLength(1);
+    // A new price from a page writes history, carrying the stored special.
+    await upsertProducts(db, 'woolworths', [{ ...fromPage, priceCents: 2100 }], null, hoursLater(2));
+    [row] = await db.select().from(product).where(eq(product.id, id));
+    expect(row).toMatchObject({ priceCents: 2100, wasPriceCents: 2500, onSpecial: true, perKgCents: 2000 });
+    const rows = await history(id);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((h) => h.priceCents === 2100)).toMatchObject({ wasPriceCents: 2500, onSpecial: true });
+    // A category read that knows the special has ended does clear it.
+    await upsertProducts(db, 'woolworths', [parsed({ priceCents: 2100 })], null, hoursLater(3));
+    [row] = await db.select().from(product).where(eq(product.id, id));
+    expect(row).toMatchObject({ wasPriceCents: null, onSpecial: false, perKgCents: null });
+    expect(await history(id)).toHaveLength(3);
+  });
+
+  it('a refresh from the product page keeps the special a category read found', async () => {
+    const oats = await make('rolled oats');
+    const id = await oatProduct();
+    await linkProduct(db, userId, services, oats.id, id, T0);
+    await db.update(product).set({ wasPriceCents: 5999, onSpecial: true }).where(eq(product.id, id));
+    await productFromLink(db, userId, services, OATS_LINK, hoursLater(1));
+    const [row] = await db.select().from(product).where(eq(product.id, id));
+    expect(row).toMatchObject({ priceCents: 4799, wasPriceCents: 5999, onSpecial: true });
   });
 
   it('upsert keeps stored fields when the new data has none', async () => {

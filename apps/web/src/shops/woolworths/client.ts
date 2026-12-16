@@ -39,6 +39,8 @@ export interface ShopClient {
     product: ParsedProduct | null;
   }>;
   getFoodCategories(): Promise<string[]>;
+  /** Drops the cached robots.txt rules, so the next request reads them again. */
+  refreshRules(): void;
 }
 
 const SITE = 'https://www.woolworths.co.za';
@@ -47,6 +49,8 @@ const SITEMAP_URL = 'https://content.woolworthsstatic.co.za/sitemap/food.xml';
 const BROWSE_PREFIX = '/browse/food-south-africa/';
 const USER_AGENT = 'LifeOS/1.0 (personal price check)';
 const REQUEST_TIMEOUT_MS = 15_000;
+/** The robots.txt rules are read again once the cached copy is older than this. */
+const ROBOTS_MAX_AGE_MS = 3_600_000;
 const BLOCK_STATUSES = new Set([403, 429, 503]);
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECTS = 2;
@@ -87,13 +91,17 @@ export function createWoolworthsClient(
     fetch?: typeof fetch;
     sleep?: (ms: number) => Promise<void>;
     random?: () => number;
+    /** Milliseconds since the epoch, for the age of the cached robots.txt. */
+    now?: () => number;
   } = {},
 ): ShopClient {
   const doFetch = opts.fetch ?? fetch;
+  const now = opts.now ?? Date.now;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const random = opts.random ?? Math.random;
 
   let rules: RobotsRules | null = null;
+  let rulesReadAt = 0;
   let sentAny = false;
   let tail: Promise<unknown> = Promise.resolve();
 
@@ -121,10 +129,13 @@ export function createWoolworthsClient(
   }
 
   async function loadRules(): Promise<RobotsRules> {
-    if (rules) return rules;
+    if (rules && now() - rulesReadAt <= ROBOTS_MAX_AGE_MS) return rules;
     const { status, body } = await send(ROBOTS_URL);
+    if (BLOCK_STATUSES.has(status)) throw new ShopBlockedError(ROBOTS_URL, `status ${status}`);
+    // No `status` on this error: a refresh reads a 404 or 410 status as a product page that is gone.
     if (status !== 200) throw new ShopUnavailableError(`robots.txt answered ${status}.`);
     rules = parseRobots(body);
+    rulesReadAt = now();
     return rules;
   }
 
@@ -227,6 +238,10 @@ export function createWoolworthsClient(
         if (status < 200 || status >= 300) throw new ShopUnavailableError(`The shop answered ${status}.`, { status });
         return parseFoodSitemap(body);
       });
+    },
+
+    refreshRules() {
+      rules = null;
     },
   };
 }

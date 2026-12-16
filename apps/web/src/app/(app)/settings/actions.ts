@@ -71,7 +71,7 @@ export async function saveSettings(
   }
 }
 
-/** Refresh now: one manual price run on a client of its own, held to 50 seconds of requests. */
+/** Refresh now: one manual price run on the shared shop client, held to 50 seconds of requests. */
 export async function refreshPricesAction(): Promise<RefreshState> {
   await requireOwner();
   const { client } = getShopServices();
