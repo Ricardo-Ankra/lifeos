@@ -93,7 +93,7 @@ const FIELD_RULES = [
   '- Assume a food is as bought (raw, dry) unless the text says it is cooked.',
   '- Use state "na" for foods with no raw or cooked form, such as oil or sauce.',
   '- Use kind "packaged" for branded or processed products such as sauces, wraps, yoghurt and cereals. Otherwise use "generic".',
-  '- Set "savedId" only when one of the saved ingredients is the same food in the same state. Otherwise null.',
+  '- Set "savedId" only when one of the saved ingredients is the same food in the same state. "Chicken" is not the same food as "chicken breast". Otherwise null.',
   '- "search" is a short USDA FoodData Central style phrase for generic foods, such as "chicken, breast, raw". Null for packaged foods.',
 ];
 

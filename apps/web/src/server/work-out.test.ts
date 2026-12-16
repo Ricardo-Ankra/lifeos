@@ -141,6 +141,22 @@ describe('workOut', () => {
     expect(await rows()).toHaveLength(0);
   });
 
+  it('a saved food the AI matched loosely is not used', async () => {
+    const chicken = await createIngredient(db, userId, { name: 'Chicken', state: 'raw', kind: 'generic', per100g, source: 'label' });
+    const services = stubAi([line({ name: 'chicken breast', savedId: chicken.id, search: 'chicken breast' })], (i) => fake.ai.resolve(i));
+    const [l] = await workOut(db, userId, '200 g chicken breast', services);
+    expect(l.ingredient).toMatchObject({ name: 'chicken breast', source: 'usda' });
+    expect(l.ingredient?.id).not.toBe(chicken.id);
+  });
+
+  it('a saved food written another way is used, but not cooked for raw', async () => {
+    const eggs = await createIngredient(db, userId, { name: 'Eggs', state: 'raw', kind: 'generic', per100g, source: 'label' });
+    const [same] = await workOut(db, userId, 'egg', stubAi([line({ name: 'egg', state: 'na', savedId: eggs.id })]));
+    expect(same.ingredient?.id).toBe(eggs.id);
+    const [cooked] = await workOut(db, userId, 'egg', stubAi([line({ name: 'egg', state: 'cooked', savedId: eggs.id, estimate: per100g })]));
+    expect(cooked.ingredient?.id).not.toBe(eggs.id);
+  });
+
   it('ignores an unknown savedId', async () => {
     const other = await addOtherUser(db);
     const theirs = await createIngredient(db, other, {

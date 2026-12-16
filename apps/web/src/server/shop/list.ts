@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, lte } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { eater, ingredient, planItem, planItemEater, priceRun, recipe, recipeLine, shopMark } from '@/db/schema';
 import { addDays, type Day } from '@/domain/dates';
+import { foodWords, sharedWords } from '@/domain/food-words';
 import { bestPacks, gramsPerItemFrom, rawGrams, scaledGrams, type PackOption } from '@/domain/shopping';
 import { AISLES } from '@/shops/woolworths/parse';
 import { NotFoundError, ValidationError } from '../errors';
@@ -387,26 +388,16 @@ export async function setGramsPerItem(db: Db, userId: string, ingredientId: stri
     .where(and(eq(ingredient.id, ingredientId), eq(ingredient.userId, userId)));
 }
 
-function wordsOf(text: string): Set<string> {
-  return new Set(
-    text
-      .toLowerCase()
-      .split(/[^a-z]+/)
-      .filter((w) => w.length >= 3)
-      .map((w) => (w.endsWith('s') ? w.slice(0, -1) : w)),
-  );
-}
-
 /** Raw ingredients sharing a word with the cooked one, most shared words first, then by name. */
 export async function rawCandidates(db: Db, userId: string, cookedId: string): Promise<{ id: string; name: string }[]> {
   const cooked = await ownedIngredient(db, userId, cookedId);
-  const wanted = wordsOf(cooked.name);
+  const wanted = foodWords(cooked.name);
   const raws = await db
     .select({ id: ingredient.id, name: ingredient.name })
     .from(ingredient)
     .where(and(eq(ingredient.userId, userId), eq(ingredient.state, 'raw')));
   return raws
-    .map((r) => ({ ...r, score: [...wordsOf(r.name)].filter((w) => wanted.has(w)).length }))
+    .map((r) => ({ ...r, score: sharedWords(wanted, r.name) }))
     .filter((r) => r.score > 0 && r.id !== cooked.id)
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
     .map(({ id, name }) => ({ id, name }));
