@@ -6,26 +6,22 @@ import { testUtils } from 'better-auth/plugins';
 import { authOptions, readAuthSettings } from '../src/auth/auth';
 import { openDb } from '../src/db/client';
 import { assertSafeE2eDir } from '../src/db/e2e-dir';
+import { shopSeedDay } from '../src/db/e2e-seed';
 import { ingredient, planItem, planItemEater, recipe, recipeLine, user } from '../src/db/schema';
-import { logDayFor, weekStartOf } from '../src/domain/dates';
 import { normaliseName } from '../src/domain/nutrition';
 import { ensureOwnerEater } from '../src/server/eaters';
 import { TEST_OWNER } from '../e2e/test-owner';
 
 type Db = ReturnType<typeof openDb>['db'];
 
-/**
- * "Overnight oats" (2 portions, one line "240 g rolled oats") planned for this week's Monday
- * breakfast, eaten by the owner alone, so the Shop tab has one line of 120 g to price.
- */
-async function seedOvernightOats(db: Db, userId: string) {
-  const owner = await ensureOwnerEater(db, userId);
-  const [oats] = await db
+/** A raw ingredient with plain oat nutrition per 100 g, priced by the Shop tab. */
+async function oatIngredient(db: Db, userId: string, name: string): Promise<string> {
+  const [row] = await db
     .insert(ingredient)
     .values({
       userId,
-      name: 'rolled oats',
-      normName: normaliseName('rolled oats'),
+      name,
+      normName: normaliseName(name),
       state: 'raw',
       kind: 'generic',
       kcal: 379,
@@ -35,24 +31,50 @@ async function seedOvernightOats(db: Db, userId: string) {
       source: 'estimate',
     })
     .returning({ id: ingredient.id });
+  return row.id;
+}
+
+/**
+ * "Overnight oats" (2 portions: "240 g rolled oats" and "60 g steel cut oats"), planned for
+ * breakfast on this week's Monday, or on Tuesday when today is Monday so the Today tab never
+ * counts it (shopSeedDay). The owner eats it alone, so the Shop tab lists 120 g of rolled oats
+ * and 30 g of steel cut oats, both in the Pantry aisle once linked.
+ */
+async function seedOvernightOats(db: Db, userId: string) {
+  const owner = await ensureOwnerEater(db, userId);
+  const rolled = await oatIngredient(db, userId, 'rolled oats');
+  const steelCut = await oatIngredient(db, userId, 'steel cut oats');
   const [meal] = await db
     .insert(recipe)
-    .values({ userId, name: 'Overnight oats', portions: 2, ingredientText: '240 g rolled oats' })
+    .values({ userId, name: 'Overnight oats', portions: 2, ingredientText: '240 g rolled oats, 60 g steel cut oats' })
     .returning({ id: recipe.id });
-  await db.insert(recipeLine).values({
-    recipeId: meal.id,
-    position: 0,
-    sourceText: '240 g rolled oats',
-    name: 'rolled oats',
-    state: 'raw',
-    quantity: 240,
-    unit: 'g',
-    grams: 240,
-    ingredientId: oats.id,
-  });
+  await db.insert(recipeLine).values([
+    {
+      recipeId: meal.id,
+      position: 0,
+      sourceText: '240 g rolled oats',
+      name: 'rolled oats',
+      state: 'raw',
+      quantity: 240,
+      unit: 'g',
+      grams: 240,
+      ingredientId: rolled,
+    },
+    {
+      recipeId: meal.id,
+      position: 1,
+      sourceText: '60 g steel cut oats',
+      name: 'steel cut oats',
+      state: 'raw',
+      quantity: 60,
+      unit: 'g',
+      grams: 60,
+      ingredientId: steelCut,
+    },
+  ]);
   const [item] = await db
     .insert(planItem)
-    .values({ userId, day: weekStartOf(logDayFor(new Date())), slot: 'breakfast', recipeId: meal.id, position: 0 })
+    .values({ userId, day: shopSeedDay(new Date()), slot: 'breakfast', recipeId: meal.id, position: 0 })
     .returning({ id: planItem.id });
   await db.insert(planItemEater).values({ planItemId: item.id, eaterId: owner.id });
 }

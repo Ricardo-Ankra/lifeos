@@ -22,6 +22,9 @@ import { failed, readValues, required, revalidateScreens, succeeded } from '../f
 
 const SOMETHING_WRONG = 'Something went wrong. Try again.';
 const GONE = 'That entry no longer exists.';
+const NO_LABEL_MESSAGE = 'This product has no label values.';
+// useProductNutrition throws this when the product has no nutrition table.
+const NO_LABEL_VALUES = new NotFoundError('Nutrition');
 
 export type ShopResult = { error?: string };
 export type CandidatesResult = { products: ProductView[]; unavailable: boolean; error?: string };
@@ -73,9 +76,10 @@ export async function findCandidatesAction(ingredientId: string): Promise<Candid
   try {
     return await findCandidates(getDb(), userId, getShopServices(), ingredientId, new Date());
   } catch (err) {
-    if (err instanceof NotFoundError || err instanceof ValidationError) {
-      return { products: [], unavailable: false, error: GONE };
+    if (err instanceof ValidationError) {
+      return { products: [], unavailable: false, error: Object.values(err.fields)[0] ?? SOMETHING_WRONG };
     }
+    if (err instanceof NotFoundError) return { products: [], unavailable: false, error: GONE };
     logUnexpected('Finding products', err);
     return { products: [], unavailable: false, error: SOMETHING_WRONG };
   }
@@ -111,7 +115,17 @@ export async function setPreferredAction(ingredientId: string, productId: string
 
 /** "Use pack label values": the product's label nutrition becomes the ingredient's. */
 export async function useProductNutritionAction(ingredientId: string, productId: string): Promise<ShopResult> {
-  return shopChange('Using pack label values', (userId) => copyProductNutrition(getDb(), userId, ingredientId, productId));
+  return shopChange('Using pack label values', async (userId) => {
+    try {
+      await copyProductNutrition(getDb(), userId, ingredientId, productId);
+    } catch (err) {
+      // The product was read but its label gave no values: say that, not that it is gone.
+      if (err instanceof NotFoundError && err.message === NO_LABEL_VALUES.message) {
+        throw new ValidationError({ nutrition: NO_LABEL_MESSAGE });
+      }
+      throw err;
+    }
+  });
 }
 
 /** A price read off the shelf, in rand. */

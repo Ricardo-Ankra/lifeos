@@ -1,6 +1,6 @@
 'use client';
 
-import { useOptimistic, useState, useTransition } from 'react';
+import { useOptimistic, useRef, useState, useTransition } from 'react';
 import {
   setBoughtAsIsAction,
   setGramsPerItemAction,
@@ -222,6 +222,9 @@ export function ShopLine({ line, weekStart, now }: { line: ListLine; weekStart: 
   const problem = line.problem ? PROBLEMS[line.problem] : null;
   const pickProducts = line.picks.map((p) => p.product);
   const priceProducts = pickProducts.length > 0 ? pickProducts : line.products;
+  // Products whose pack size is missing; if every one has a size (in the wrong unit), all of them.
+  const unsized = line.products.filter((p) => p.pack === null);
+  const packProducts = unsized.length > 0 ? unsized : line.products;
   const was = wasPriceCents(line.picks);
   const oldest = pickProducts.map((p) => p.checkedAt).reduce<Date | null>(
     (min, d) => (d && (!min || d < min) ? d : min),
@@ -269,7 +272,7 @@ export function ShopLine({ line, weekStart, now }: { line: ListLine; weekStart: 
                   </>
                 )}
                 {line.checkPrice && <span className="rounded-full bg-coral-soft px-2 py-0.5 font-bold text-coral-ink">check price</span>}
-                {checked && <span>{checked}</span>}
+                {checked && <span className={line.checkPrice ? 'text-coral-ink' : undefined}>{checked}</span>}
                 {unseen && <span>not seen since {formatLogDay(localDay(unseen))}</span>}
               </p>
             </div>
@@ -338,7 +341,7 @@ export function ShopLine({ line, weekStart, now }: { line: ListLine; weekStart: 
       )}
       {open === 'pack' && (
         <div className={`${panelBox} mt-2`}>
-          {line.products.map((p) => (
+          {packProducts.map((p) => (
             <PackForm key={p.id} product={p} onDone={close} />
           ))}
           <OtherPanels onPick={() => toggle('picker')} onClose={close} />
@@ -377,16 +380,29 @@ function RawWeight({ entry, choices }: { entry: NotOnList & { ingredientId: stri
   const [open, setOpen] = useState(false);
   const [rawId, setRawId] = useState(choices[0]?.id ?? '');
   const [grams, setGrams] = useState('');
+  // Once the owner types a yield, a late suggestion never replaces it.
+  const typed = useRef(false);
+  // Only the suggestion for the raw ingredient chosen last may fill the field.
+  const asked = useRef('');
   const [suggesting, startSuggest] = useTransition();
   const [asIs, startAsIs] = useTransition();
   const [asIsError, setAsIsError] = useState<string | null>(null);
   const [state, formAction, pending] = useEntryForm(setRawLinkAction, () => setOpen(false));
 
-  const suggest = (id: string) =>
+  const suggest = (id: string) => {
+    if (!online || typed.current) return;
+    asked.current = id;
     startSuggest(async () => {
-      const result = await suggestRawYieldAction(entry.ingredientId, id);
-      if (result.grams !== null) setGrams(String(result.grams));
+      let suggested: number | null = null;
+      try {
+        suggested = (await suggestRawYieldAction(entry.ingredientId, id)).grams;
+      } catch {
+        // No suggestion (a dropped connection, say): the field stays for the owner to fill.
+        return;
+      }
+      if (suggested !== null && !typed.current && asked.current === id) setGrams(String(suggested));
     });
+  };
   const toggle = () => {
     setOpen(!open);
     if (!open && rawId) suggest(rawId);
@@ -415,6 +431,7 @@ function RawWeight({ entry, choices }: { entry: NotOnList & { ingredientId: stri
                 <select
                   name="rawId"
                   value={rawId}
+                  disabled={!online}
                   onChange={(e) => {
                     setRawId(e.target.value);
                     suggest(e.target.value);
@@ -438,7 +455,10 @@ function RawWeight({ entry, choices }: { entry: NotOnList & { ingredientId: stri
                   min="10"
                   max="300"
                   value={grams}
-                  onChange={(e) => setGrams(e.target.value)}
+                  onChange={(e) => {
+                    typed.current = true;
+                    setGrams(e.target.value);
+                  }}
                   placeholder={suggesting ? 'Working it out' : undefined}
                   aria-invalid={state.errors.grams ? true : undefined}
                   className={input}

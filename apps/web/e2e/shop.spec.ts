@@ -2,24 +2,33 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.use({ storageState: 'e2e/.auth/owner.json' });
 
-// e2e-prepare seeds "Overnight oats" (2 portions, 240 g rolled oats) for this week's Monday
-// breakfast, eaten by the owner alone, so the list needs 120 g. The fake shop serves the oats
-// category fixture, where Rolled Oats 1 kg costs R47.99.
+// e2e-prepare seeds "Overnight oats" (2 portions: 240 g rolled oats, 60 g steel cut oats) as a
+// breakfast this week, eaten by the owner alone, so the list needs 120 g and 30 g. The fake
+// shop serves the oats category fixture: Rolled Oats 1 kg at R47.99 and Steel Cut Wholegrain
+// Oats 180 g at R34.99. The tests run in order and share the database.
 
-const oatsLine = (page: Page) => page.getByRole('listitem', { name: 'Rolled oats', exact: true });
+const lineNamed = (page: Page, name: string) => page.getByRole('listitem', { name, exact: true });
+const oatsLine = (page: Page) => lineNamed(page, 'Rolled oats');
+const steelCutLine = (page: Page) => lineNamed(page, 'Steel cut oats');
 const total = (page: Page) => page.getByTestId('shop-total');
+const pantryLines = (page: Page) => page.getByRole('region', { name: 'Pantry' }).locator(':scope > ul > li');
 
-/** Links Rolled Oats 1 kg to the oats line through the picker, unless an earlier test already did. */
+/** Links a product to a line through the picker, unless an earlier test already did. */
+async function ensureLinkedLine(line: Locator, product: RegExp, pick: string) {
+  await expect(line).toBeVisible();
+  const button = line.getByRole('button', { name: 'Pick a product' });
+  if ((await button.count()) > 0) {
+    await button.click();
+    await line.getByRole('button', { name: product }).click();
+  }
+  await expect(line).toContainText(pick);
+}
+
+/** Both oat lines linked: Rolled Oats 1 kg and Steel Cut Wholegrain Oats 180 g. */
 async function ensureLinked(page: Page) {
   await page.goto('/shop');
-  const line = oatsLine(page);
-  await expect(line).toBeVisible();
-  const pick = line.getByRole('button', { name: 'Pick a product' });
-  if ((await pick.count()) > 0) {
-    await pick.click();
-    await line.getByRole('button', { name: /Rolled Oats 1 kg.*R47\.99/ }).click();
-  }
-  await expect(line).toContainText('1 × Rolled Oats 1 kg');
+  await ensureLinkedLine(oatsLine(page), /Rolled Oats 1 kg.*R47\.99/, '1 × Rolled Oats 1 kg');
+  await ensureLinkedLine(steelCutLine(page), /Steel Cut Wholegrain Oats 180 g.*R34\.99/, '1 × Steel Cut Wholegrain Oats 180 g');
 }
 
 /** Every visible control in `scope` is a full tap target on a 360 px phone. */
@@ -40,7 +49,8 @@ test("shows the week's oats and picks a product", async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Shop', level: 1 })).toBeVisible();
   const line = oatsLine(page);
   await expect(line).toContainText('120 g');
-  await expect(total(page)).toHaveText('Total R0.00 · 1 line not priced');
+  await expect(steelCutLine(page)).toContainText('30 g');
+  await expect(total(page)).toHaveText('Total R0.00 · 2 lines not priced');
 
   await line.getByRole('button', { name: 'Pick a product' }).click();
   const picker = line.getByRole('region', { name: 'Products for rolled oats' });
@@ -50,7 +60,8 @@ test("shows the week's oats and picks a product", async ({ page }) => {
 
   await expect(line).toContainText('1 × Rolled Oats 1 kg');
   await expect(line.getByRole('button', { name: /^R47\.99/ })).toBeVisible();
-  await expect(total(page)).toHaveText('Total R47.99');
+  // The steel cut oats are not linked yet, so they are the one line not priced.
+  await expect(total(page)).toHaveText('Total R47.99 · 1 line not priced');
   // Linked, it moves to its Woolworths aisle.
   await expect(page.getByRole('region', { name: 'Pantry' }).getByRole('listitem', { name: 'Rolled oats' })).toBeVisible();
 });
@@ -61,19 +72,26 @@ test('ticks and already have', async ({ page }) => {
   const bought = line.getByRole('checkbox', { name: 'Bought rolled oats' });
   const have = line.getByRole('checkbox', { name: 'Already have rolled oats' });
 
+  // Both priced: R47.99 + R34.99, in name order.
+  await expect(total(page)).toHaveText('Total R82.98');
+  await expect(pantryLines(page)).toHaveCount(2);
+  await expect(pantryLines(page).first()).toHaveAccessibleName('Rolled oats');
+
   // A ticked line stays in the total: it is what the trip costs.
   await bought.check();
   await expect(bought).toBeChecked();
   await page.reload();
   await expect(bought).toBeChecked();
-  await expect(total(page)).toHaveText(/^Total R4\d\.\d\d$/);
+  await expect(total(page)).toHaveText('Total R82.98');
+  await expect(pantryLines(page).first()).toHaveAccessibleName('Rolled oats');
 
+  // Already have drops it from the total and sinks it below Steel cut oats.
   await have.check();
   await expect(have).toBeChecked();
-  await expect(total(page)).toHaveText('Total R0.00');
+  await expect(total(page)).toHaveText('Total R34.99');
   await expect(page.getByText(/not priced/)).toHaveCount(0);
-  const lines = page.getByRole('region', { name: 'Pantry' }).locator(':scope > ul > li');
-  await expect(lines.last()).toHaveAccessibleName('Rolled oats');
+  await expect(pantryLines(page).first()).toHaveAccessibleName('Steel cut oats');
+  await expect(pantryLines(page).last()).toHaveAccessibleName('Rolled oats');
 
   await page.reload();
   await expect(have).toBeChecked();
@@ -81,7 +99,8 @@ test('ticks and already have', async ({ page }) => {
   await bought.uncheck();
   await expect(have).not.toBeChecked();
   await expect(bought).not.toBeChecked();
-  await expect(total(page)).toHaveText(/^Total R4\d\.\d\d$/);
+  await expect(total(page)).toHaveText('Total R82.98');
+  await expect(pantryLines(page).first()).toHaveAccessibleName('Rolled oats');
 });
 
 test('types a price', async ({ page }) => {
@@ -97,7 +116,8 @@ test('types a price', async ({ page }) => {
   await form.getByLabel('Price (R)').fill('45.50');
   await form.getByRole('button', { name: 'Save price' }).click();
   await expect(line.getByRole('button', { name: /^R45\.50/ })).toBeVisible();
-  await expect(total(page)).toHaveText('Total R45.50');
+  // R45.50 + R34.99 for the steel cut oats.
+  await expect(total(page)).toHaveText('Total R80.49');
 });
 
 test('empty week links to the Week tab', async ({ page }) => {
@@ -132,6 +152,9 @@ test('every control is at least 44 by 44', async ({ page }) => {
   await line.getByRole('button', { name: /Rolled Oats 1 kg/ }).first().click();
   const picker = line.getByRole('region', { name: 'Products for rolled oats' });
   await expect(picker.getByRole('button', { name: 'Unlink' })).toBeVisible();
+  // Measure the candidates once they are listed, not the status shown while they load.
+  await expect(picker.getByText('Finding products')).toHaveCount(0);
+  await expect(picker.getByRole('button', { name: /Jungle Oats 1 kg/ })).toBeVisible();
   await expectTapTargets(picker);
   await line.getByRole('button', { name: /Rolled Oats 1 kg/ }).first().click();
   await expect(picker).toHaveCount(0);
