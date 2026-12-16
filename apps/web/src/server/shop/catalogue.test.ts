@@ -127,6 +127,21 @@ describe('catalogue', () => {
     expect(result.products.map((p) => p.name)).toContain('Rolled Oats 1 kg');
   });
 
+  it('never offers the category list sentinel as a candidate', async () => {
+    const sitemap = await make('sitemap food');
+    await db.insert(shopCategory).values([
+      { shop: 'woolworths', path: 'sitemap:food', checkedAt: T0, results: null },
+      { shop: 'woolworths', path: '/browse/food-south-africa/pantry/porridge-oats', checkedAt: null, results: null },
+    ]);
+    let offered: string[] = [];
+    const ai: ShopAi = {
+      pickCategories: async (_n, paths) => ((offered = paths), []),
+      rawYield: async () => null,
+    };
+    await findCandidates(db, userId, { client: createFakeShopClient(), ai }, sitemap.id, T0);
+    expect(offered).toEqual(['/browse/food-south-africa/pantry/porridge-oats']);
+  });
+
   it('a block returns the cache marked unavailable', async () => {
     const oats = await make('rolled oats');
     await findCandidates(db, userId, services, oats.id, T0);

@@ -335,6 +335,7 @@ describe('shopping list', () => {
       { shop: 'woolworths', kind: 'daily', finishedAt: daysAgo(2), outcome: 'ok' },
       { shop: 'woolworths', kind: 'daily', finishedAt: daysAgo(1), outcome: 'ok' },
       { shop: 'woolworths', kind: 'daily', finishedAt: daysAgo(0), outcome: 'blocked' },
+      { shop: 'woolworths', kind: 'daily', finishedAt: null, outcome: 'ok' },
     ]);
     const list = await load();
     expect(list.groups.map((g) => g.aisle)).toEqual(['Dairy and eggs', 'Pantry']);

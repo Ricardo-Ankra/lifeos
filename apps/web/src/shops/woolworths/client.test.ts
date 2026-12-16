@@ -131,6 +131,18 @@ describe('woolworths client', () => {
     }
   });
 
+  it('carries the HTTP status on an unusable answer', async () => {
+    for (const status of [404, 410, 500]) {
+      const { client } = setup(() => new Response('x', { status }));
+      await expect(client.getCategory('pantry/x')).rejects.toMatchObject({ status });
+    }
+    const { client } = setup(() => {
+      throw new TypeError('fetch failed');
+    });
+    const err = await client.getCategory('pantry/x').catch((e) => e);
+    expect(err.status).toBeUndefined();
+  });
+
   it('sends nothing else when robots cannot be read', async () => {
     const calls: string[] = [];
     const client = createWoolworthsClient({

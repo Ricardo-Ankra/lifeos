@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { eater, ingredient, planItem, planItemEater, priceRun, recipe, recipeLine, shopMark } from '@/db/schema';
 import { addDays, type Day } from '@/domain/dates';
@@ -92,7 +92,7 @@ export async function loadShoppingList(db: Db, userId: string, weekStart: Day, n
   const [refresh] = await db
     .select({ at: priceRun.finishedAt })
     .from(priceRun)
-    .where(and(eq(priceRun.outcome, 'ok')))
+    .where(and(eq(priceRun.outcome, 'ok'), isNotNull(priceRun.finishedAt)))
     .orderBy(desc(priceRun.finishedAt))
     .limit(1);
   const lastRefresh = refresh?.at ?? null;

@@ -4,7 +4,9 @@ import { revalidatePath } from 'next/cache';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { saveProfile, ValidationError, type ProfileInput } from '@/server/profile';
-import type { SettingsFormValues, SettingsState } from './settings-state';
+import { refreshPrices } from '@/server/shop/refresh';
+import { getShopServices } from '@/server/shop/services';
+import type { RefreshState, SettingsFormValues, SettingsState } from './settings-state';
 
 const FIELD_NAMES = [
   'sex',
@@ -67,4 +69,17 @@ export async function saveSettings(
     }
     throw err;
   }
+}
+
+/** Refresh now: one manual price run on a client of its own, held to 50 seconds of requests. */
+export async function refreshPricesAction(): Promise<RefreshState> {
+  await requireOwner();
+  const { client } = getShopServices();
+  const { outcome, priced, notFound } = await refreshPrices(getDb(), client, {
+    now: () => new Date(),
+    budgetMs: 50_000,
+    kind: 'manual',
+  });
+  revalidatePath('/settings');
+  return { outcome, priced, notFound };
 }

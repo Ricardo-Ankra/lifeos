@@ -11,9 +11,10 @@ describe('isPublicPath', () => {
     '/manifest.webmanifest',
     '/sw.js',
     '/_next/static/x.js',
+    '/api/shop/refresh',
   ])('lets %s through', (p) => expect(isPublicPath(p)).toBe(true));
 
-  it.each(['/today', '/', '/offline-x', '/api/authz', '/sign-in-x', '/iconsx', '/sw.js.map', '/api/auth-export'])(
+  it.each(['/today', '/', '/offline-x', '/api/authz', '/sign-in-x', '/iconsx', '/sw.js.map', '/api/auth-export', '/api/shop/other', '/api/shop/refresh/x', '/api/shop'])(
     'gates %s',
     (p) => expect(isPublicPath(p)).toBe(false),
   );

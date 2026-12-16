@@ -21,9 +21,12 @@ export class ShopBlockedError extends Error {
 
 /** The shop could not be reached, timed out, or answered with an unusable status. */
 export class ShopUnavailableError extends Error {
-  constructor(message = 'The shop is unavailable.', options?: { cause?: unknown }) {
-    super(message, options);
+  /** The HTTP status, when the error comes from an unusable status rather than a network failure. */
+  status?: number;
+  constructor(message = 'The shop is unavailable.', options?: { cause?: unknown; status?: number }) {
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'ShopUnavailableError';
+    this.status = options?.status;
   }
 }
 
@@ -161,7 +164,7 @@ export function createWoolworthsClient(
         url = next;
         continue;
       }
-      if (status < 200 || status >= 300) throw new ShopUnavailableError(`The shop answered ${status}.`);
+      if (status < 200 || status >= 300) throw new ShopUnavailableError(`The shop answered ${status}.`, { status });
       return { body, finalUrl: url };
     }
   }
@@ -221,7 +224,7 @@ export function createWoolworthsClient(
         if (!isAllowed(active, new URL(SITEMAP_URL).pathname)) throw new ShopBlockedError(SITEMAP_URL, 'robots');
         const { status, body } = await send(SITEMAP_URL);
         if (BLOCK_STATUSES.has(status)) throw new ShopBlockedError(SITEMAP_URL, `status ${status}`);
-        if (status < 200 || status >= 300) throw new ShopUnavailableError(`The shop answered ${status}.`);
+        if (status < 200 || status >= 300) throw new ShopUnavailableError(`The shop answered ${status}.`, { status });
         return parseFoodSitemap(body);
       });
     },
