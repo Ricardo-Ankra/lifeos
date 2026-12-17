@@ -29,12 +29,12 @@ export type LookupResult =
 const NAME_MIN = 2;
 const NAME_MAX = 80;
 const MAX_DISHES = 15;
-const DISH_NAME_MAX = 120;
-const COMES_WITH_MAX = 200;
+export const DISH_NAME_MAX = 120;
+export const COMES_WITH_MAX = 200;
 const SOURCE_URL_MAX = 2048;
-const ESTIMATE_MIN_KCAL = 1;
-const ESTIMATE_MAX_KCAL = 4000;
-const MACRO_MAX_G = 1000;
+export const ESTIMATE_MIN_KCAL = 1;
+export const ESTIMATE_MAX_KCAL = 4000;
+export const MACRO_MAX_G = 1000;
 const RECENT_COUNT = 6;
 const NAME_MESSAGE = 'Enter a restaurant name.';
 const DISH_TYPES: readonly string[] = dishTypeEnum.enumValues;
@@ -85,7 +85,7 @@ export async function findRestaurant(db: Db, userId: string, name: string): Prom
   return byTyped?.id ?? null;
 }
 
-async function ownedRestaurant(db: Db, userId: string, id: string): Promise<RestaurantRow> {
+export async function ownedRestaurant(db: Db, userId: string, id: string): Promise<RestaurantRow> {
   checkId(id, 'Restaurant');
   const [row] = await db
     .select()
@@ -95,7 +95,7 @@ async function ownedRestaurant(db: Db, userId: string, id: string): Promise<Rest
   return row;
 }
 
-const isFiniteIn = (n: number | null, min: number, max: number): n is number =>
+export const isFiniteIn = (n: number | null, min: number, max: number): n is number =>
   n !== null && Number.isFinite(n) && n >= min && n <= max;
 
 function listedMacro(n: number | null): number | null {
@@ -118,6 +118,12 @@ function sourceOf(source: number | null, results: SearchResult[]): string | null
   return url.length > SOURCE_URL_MAX ? null : safeSourceUrl(url);
 }
 
+/** What comes with a dish, trimmed; null when blank or over 200 characters. */
+export function keptComesWith(raw: string | null): string | null {
+  const comesWith = raw?.trim() ?? '';
+  return comesWith === '' || comesWith.length > COMES_WITH_MAX ? null : comesWith;
+}
+
 /** The dishes worth keeping from a read: named, typed, not repeated, at most 15. */
 function readDishes(raw: RawDish[], results: SearchResult[]): ReadDish[] {
   const seen = new Set<string>();
@@ -129,10 +135,9 @@ function readDishes(raw: RawDish[], results: SearchResult[]): ReadDish[] {
     const key = normaliseName(name);
     if (key === '' || name.length > DISH_NAME_MAX || !DISH_TYPES.includes(type) || seen.has(key)) continue;
     seen.add(key);
-    const comesWith = d.comesWith?.trim() ?? '';
     dishes.push({
       name,
-      comesWith: comesWith === '' || comesWith.length > COMES_WITH_MAX ? null : comesWith,
+      comesWith: keptComesWith(d.comesWith),
       type: type as DishType,
       listed: listedFigures(d),
       sourceUrl: sourceOf(d.source, results),
@@ -154,7 +159,7 @@ async function searchAndRead(ai: RestaurantAi, query: string, signal: AbortSigna
   return { kind: 'read', foundName, dishes };
 }
 
-function usableEstimate(e: RawFigures): Nutrition | null {
+export function usableEstimate(e: RawFigures): Nutrition | null {
   const { kcal, proteinG, carbsG, fatG } = e;
   if (!isFiniteIn(kcal, ESTIMATE_MIN_KCAL, ESTIMATE_MAX_KCAL)) return null;
   if (!isFiniteIn(proteinG, 0, MACRO_MAX_G) || !isFiniteIn(carbsG, 0, MACRO_MAX_G) || !isFiniteIn(fatG, 0, MACRO_MAX_G)) {
@@ -311,19 +316,24 @@ const restaurantText = z
 
 const draftMacro = z.number().finite().min(0).max(MACRO_MAX_G).nullable();
 
+/** A dish's name, what comes with it and its type, as they come back from the page. */
+export const dishFields = {
+  name: z
+    .string()
+    .trim()
+    .max(DISH_NAME_MAX)
+    .refine((name) => normaliseName(name) !== ''),
+  comesWith: z.string().trim().min(1).max(COMES_WITH_MAX).nullable(),
+  type: z.enum(dishTypeEnum.enumValues),
+};
+
 const draftSchema = z.object({
   typed: restaurantText,
   foundName: restaurantText,
   dishes: z
     .array(
       z.object({
-        name: z
-          .string()
-          .trim()
-          .max(DISH_NAME_MAX)
-          .refine((name) => normaliseName(name) !== ''),
-        comesWith: z.string().trim().min(1).max(COMES_WITH_MAX).nullable(),
-        type: z.enum(dishTypeEnum.enumValues),
+        ...dishFields,
         listed: z
           .object({ kcal: z.number().finite().positive(), proteinG: draftMacro, carbsG: draftMacro, fatG: draftMacro })
           .nullable(),
@@ -384,7 +394,7 @@ export async function refreshMenu(
   return estimateAndSave(db, userId, ai, row.name, { kind: 'existing', id: row.id }, menu.dishes, signal, now);
 }
 
-function dishView(d: typeof restaurantDish.$inferSelect): DishView {
+export function dishView(d: typeof restaurantDish.$inferSelect): DishView {
   return {
     id: d.id,
     name: d.name,
