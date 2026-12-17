@@ -9,7 +9,8 @@ test('logs food and a workout, edits and deletes the food, and the balance follo
   await expect(page.getByText(/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) \d{1,2} [A-Z][a-z]{2}$/)).toBeVisible();
 
   const eaten = page.locator('dt:has-text("Eaten") + dd');
-  const burnt = page.locator('dt:has-text("Burnt") + dd');
+  const burnt = page.locator('dt:has-text("Burn today") + dd');
+  const toGo = page.getByRole('region', { name: 'Balance' }).locator('dd').first();
   await expect(eaten).toHaveText('0 kcal');
 
   // Add food opens in place; the manual kcal form is folded under "Enter kcal yourself".
@@ -24,6 +25,7 @@ test('logs food and a workout, edits and deletes the food, and the balance follo
   await expect(addFood.getByLabel('Name')).toHaveValue('');
 
   const burntBefore = await burnt.innerText();
+  const toGoBefore = await toGo.innerText();
   await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
   const addWorkout = page.getByRole('form', { name: 'Add workout' });
   await addWorkout.getByLabel('Name').fill('Run');
@@ -33,6 +35,8 @@ test('logs food and a workout, edits and deletes the food, and the balance follo
   await expect(page.getByRole('listitem').filter({ hasText: 'Run' })).toBeVisible();
   await expect(burnt).toHaveText(/^about [\d,]+ kcal$/);
   await expect(burnt).not.toHaveText(burntBefore);
+  // A workout counts towards today's deficit, so the big figure moves too.
+  await expect(toGo).not.toHaveText(toGoBefore);
 
   await page.getByRole('button', { name: 'Edit Oats' }).click();
   const edit = page.getByRole('form', { name: 'Edit Oats' });

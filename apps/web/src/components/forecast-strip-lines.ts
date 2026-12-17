@@ -143,21 +143,15 @@ export function carryOffer(
   return label === '0' ? null : { label, carriedKcal };
 }
 
-export type RemainingParts = { over: boolean; prefix: string; figure: string; unitName: string };
+export type DeficitParts = { beyond: boolean; label: string; figure: string; unitName: string };
 
-/** Remaining intake split for display. The sign is decided on the rounded figure in the owner's unit. */
-export function remainingParts(remainingKcal: number, unit: EnergyUnit): RemainingParts {
-  const inUnit = unit === 'kj' ? kcalToKj(remainingKcal) : remainingKcal;
-  const over = Math.round(inUnit / 10) * 10 < 0;
+/** The deficit still to go today, split for display. The sign is decided on the rounded figure in the owner's unit. */
+export function deficitParts(toGoKcal: number, unit: EnergyUnit): DeficitParts {
+  const inUnit = unit === 'kj' ? kcalToKj(toGoKcal) : toGoKcal;
+  const beyond = Math.round(inUnit / 10) * 10 < 0;
   const unitName = unit === 'kj' ? 'kJ' : 'kcal';
-  const figure = formatEnergy(over ? -remainingKcal : Math.max(0, remainingKcal), unit, 10).replace(/ (kcal|kJ)$/, '');
-  return { over, prefix: over ? 'over by about' : 'about', figure, unitName };
-}
-
-/** Remaining intake as an estimate, such as "about 640 kcal" or "over by about 120 kcal". */
-export function remainingText(remainingKcal: number, unit: EnergyUnit): string {
-  const p = remainingParts(remainingKcal, unit);
-  return `${p.prefix} ${p.figure} ${p.unitName}`;
+  const figure = formatEnergy(beyond ? -toGoKcal : Math.max(0, toGoKcal), unit, 10).replace(/ (kcal|kJ)$/, '');
+  return { beyond, label: beyond ? 'Past today’s deficit target' : 'Deficit to go today', figure, unitName };
 }
 
 export type WeekStatus = { tone: 'ahead' | 'behind'; text: string; day: string };

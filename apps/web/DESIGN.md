@@ -238,7 +238,7 @@ A cool, nearly colourless ground and ink pair, with two signal colours used spar
 - **Display unit** (600, 1.5rem): "about" and "kcal" beside the figure, in Slate (Deep Coral when over).
 - **Headline** (700, 1.625rem / 2rem, -0.02em): screen titles (Today, Progress, Settings, the offline and error titles).
 - **Title** (700, 1rem / 1.5rem): panel and fieldset headings, and pill button labels.
-- **Body strong** (700, 0.9375rem / 1.5rem): entry names, row figures, Eaten and Burnt values, the week summary values.
+- **Body strong** (700, 0.9375rem / 1.5rem): entry names, row figures, Target, Eaten and Burn today values, the week summary values.
 - **Body** (600, 1rem): input text.
 - **Label** (600, 0.875rem / 1.25rem): field labels in Slate, status pill text (700), the date under a title.
 - **Note** (500, 0.875rem / 1.25rem): explanatory notes and empty states, in Slate.
@@ -308,7 +308,7 @@ Rounded, confident, and thumb sized.
 - **Header:** screen title in Headline type with the date below; settings is a 44px white circle with the sliders icon.
 
 ### Balance (signature)
-The hero of Today: "about" in Display unit, the figure in Display, the unit in Display unit, then "Remaining today" (or "Over today's target" in Deep Coral) beneath, then Eaten and Burnt on one line in label and body strong. When the figure changes it settles in: 520ms from 35% opacity, a 0.12em drop and a 2px blur, on the expo ease-out curve.
+The hero of Today: "about" in Display unit, the figure in Display, the unit in Display unit, then "Deficit to go today" (or "Past today's deficit target" in Mint Ink) beneath, then Target, Eaten and Burn today on one line in label and body strong. The figure is today's share of the weekly deficit goal less the day's projected deficit (the whole day's baseline plus net exercise, less what is eaten), so a workout brings it down. When the figure changes it settles in: 520ms from 35% opacity, a 0.12em drop and a 2px blur, on the expo ease-out curve.
 
 ### Week strip
 A panel holding "This week" and the target, seven 64px day cells (today is a solid Ink Navy cell with white text and a pale slate day name; days without a figure show a small Hairline dot), then a two-column summary (So far, To finish) under a hairline.

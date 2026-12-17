@@ -37,7 +37,10 @@ export type DayResult = {
   day: Day;
   status: 'past' | 'today' | 'future';
   intake: number;
+  /** Burn so far: today counts its baseline only for the part of the day gone. */
   burn: number;
+  /** The whole day's burn: baseline plus net exercise. */
+  fullBurn: number;
   deficit: number;
   flags: DayFlag[];
 };
@@ -128,7 +131,7 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
     const deficit = burn - intake;
     if (status !== 'future') soFar += deficit;
     projected += fullBurn - fullDayIntake;
-    return { day: d.day, status, intake, burn, deficit, flags };
+    return { day: d.day, status, intake, burn, fullBurn, deficit, flags };
   });
 
   const pace = (targetDeficit * elapsedDays) / 7;
@@ -164,6 +167,21 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
     projected,
     days: results,
   };
+}
+
+/**
+ * How a day stands against its share of the weekly deficit goal. The whole day's baseline
+ * counts from the start, so the figure does not drift as the hours pass; exercise and food
+ * move it. The floor does not lower the target: what food cannot reach, exercise can.
+ */
+export function todayDeficit(
+  f: WeekForecast,
+  dayIndex: number,
+): { target: number; projected: number; toGo: number } {
+  const d = f.days[dayIndex];
+  const target = f.targetDeficit / 7;
+  const projected = d.fullBurn - d.intake;
+  return { target, projected, toGo: target - projected };
 }
 
 export function splitShortfall(
