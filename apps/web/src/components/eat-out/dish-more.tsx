@@ -114,7 +114,10 @@ function FigureForm({
         {...numberProps}
         {...invalid(key)}
         value={macros[key]}
-        onChange={(e) => setMacros((m) => ({ ...m, [key]: e.target.value }))}
+        onChange={(e) => {
+          onSavedNote(false);
+          setMacros((m) => ({ ...m, [key]: e.target.value }));
+        }}
         className={`${input} px-3`}
       />
     </label>
@@ -134,7 +137,10 @@ function FigureForm({
           {...numberProps}
           {...invalid('energy')}
           value={energy}
-          onChange={(e) => setEnergy(e.target.value)}
+          onChange={(e) => {
+            onSavedNote(false);
+            setEnergy(e.target.value);
+          }}
           className={input}
         />
       </label>
@@ -273,23 +279,24 @@ export function DishMore({
           </p>
         )}
       </div>
-      {/* Keyed by the figure, so a figure changed anywhere is the form's new starting point. */}
-      <FigureForm
-        key={figure.kcal}
-        name={name}
-        where={where}
-        dish={dish}
-        figure={figure}
-        unit={unit}
-        online={online}
-        onSaved={onSaved}
-        onSavedNote={setSavedNote}
-      />
-      {savedNote && (
-        <p role="status" className={noteText}>
-          Saved.
+      <div className="flex flex-col">
+        {/* Keyed by the figure, so a figure changed anywhere is the form's new starting point. */}
+        <FigureForm
+          key={figure.kcal}
+          name={name}
+          where={where}
+          dish={dish}
+          figure={figure}
+          unit={unit}
+          online={online}
+          onSaved={onSaved}
+          onSavedNote={setSavedNote}
+        />
+        {/* Always there, so a screen reader hears "Saved." when it is filled in. */}
+        <p role="status" className={`${noteText} pt-2 empty:pt-0`}>
+          {savedNote && 'Saved.'}
         </p>
-      )}
+      </div>
       {hideable && dishId !== null && <NotForMe dishId={dishId} online={online} />}
     </MoreDetail>
   );

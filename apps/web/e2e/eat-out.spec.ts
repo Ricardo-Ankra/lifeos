@@ -331,6 +331,18 @@ test('a corrected figure shows in both halves', async ({ page }) => {
   await openRest(page);
   await expect(menuCard(page, 'Burger & Chips')).toContainText('820 kcal');
 
+  // Typing again clears the note.
+  await row.getByLabel('Protein (g)').fill('5');
+  await expect(row.getByRole('status')).toHaveText('');
+
+  // A figure out of range is refused in the form, against the energy field.
+  await correct(row, '9000');
+  await expect(row.getByRole('alert')).toHaveText('Enter calories from 1 to 4,000 kcal.');
+  await expect(row.getByRole('status')).toHaveText('');
+  await expect(row.getByLabel('Energy (kcal)')).toHaveAttribute('aria-invalid', 'true');
+  await expect(row.getByLabel('Protein (g)')).not.toHaveAttribute('aria-invalid');
+  await expect(row).toContainText('820 kcal');
+
   // Saving the same energy with new protein says so too, and the form starts again.
   await row.getByLabel('Protein (g)').fill('40');
   await correct(row, '820');
@@ -338,13 +350,15 @@ test('a corrected figure shows in both halves', async ({ page }) => {
   await expect(row.getByRole('status')).toHaveText('Saved.');
   await expect(row.getByLabel('Protein (g)')).toHaveValue('');
 
-  // A figure out of range is refused in the form, against the energy field.
-  await correct(row, '9000');
-  await expect(row.getByRole('alert')).toHaveText('Enter calories from 1 to 4,000 kcal.');
-  await expect(row.getByRole('status')).toHaveCount(0);
-  await expect(row.getByLabel('Energy (kcal)')).toHaveAttribute('aria-invalid', 'true');
-  await expect(row.getByLabel('Protein (g)')).not.toHaveAttribute('aria-invalid');
-  await expect(row).toContainText('820 kcal');
+  // A new check starts its rows afresh: the note does not move to the dish now in this place.
+  await checkDishes(page, 'ribs');
+  const ribs = checkRow(page, 'Ribs 400 g');
+  await expect(ribs).toBeVisible();
+  await expect(checkRows(page)).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Checked dishes' }).getByText('Saved.')).toHaveCount(0);
+  await openMore(ribs);
+  await expect(ribs.getByRole('status')).toHaveText('');
+  await expect(ribs.getByLabel('Energy (kcal)')).toHaveValue('1200');
 });
 
 test('checks typed dishes side by side', async ({ page }) => {

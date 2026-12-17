@@ -19,7 +19,8 @@ export type LogFn = (key: string, dish: DishRef, lighter: Lighter | null) => voi
 
 const CHECKING = 'Checking the dishes. This takes a few seconds.';
 
-const checkKey = (i: number) => `check:${i}`;
+/** A row's key: the check it came from and its place, so a new check starts every row afresh. */
+const checkKey = (check: number, i: number) => `check:${check}:${i}`;
 
 /**
  * "Check what you're considering": up to five typed dishes, each with its figure, what it does
@@ -62,12 +63,15 @@ export function CheckDishes({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [checkedRound, setCheckedRound] = useState(menuRound);
+  /** Counts the checks answered, so rows from an earlier check keep none of their state. */
+  const [checks, setChecks] = useState(0);
 
   // A new menu replaces the dishes the rows were matched to, so the rows go; what was typed stays.
   if (checkedRound !== menuRound) {
     setCheckedRound(menuRound);
     setRows([]);
     setMissed([]);
+    setError(null);
   }
 
   const check = (e: FormEvent) => {
@@ -86,6 +90,7 @@ export function CheckDishes({
         return;
       }
       setError(null);
+      setChecks((n) => n + 1);
       setRows(result.rows);
       setMissed(result.missed);
     });
@@ -140,7 +145,7 @@ export function CheckDishes({
             const ref: DishRef = row.dishId === null ? { checked: row.dish } : { dishId: row.dishId };
             const lighter = row.lighter;
             const less = lighter ? lighterFigure(figure, lighter.saves) : null;
-            const key = checkKey(i);
+            const key = checkKey(checks, i);
             return (
               <DishCard
                 key={key}
