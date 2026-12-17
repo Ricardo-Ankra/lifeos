@@ -14,7 +14,18 @@ type Open = 'food' | 'workout' | null;
  * The two quick actions under the balance. Each opens its form in place, right below,
  * with its first field ready to type into; tapping it again closes it. Eating out has its own page.
  */
-export function QuickAdd({ unit, defaultDay, recipes }: { unit: EnergyUnit; defaultDay: string; recipes: RecipeOption[] }) {
+export function QuickAdd({
+  unit,
+  defaultDay,
+  recipes,
+  eatOut = true,
+}: {
+  unit: EnergyUnit;
+  defaultDay: string;
+  recipes: RecipeOption[];
+  /** False on a past day: eating out logs to today. */
+  eatOut?: boolean;
+}) {
   const [open, setOpen] = useState<Open>(null);
   const foodRef = useRef<HTMLDivElement>(null);
   const workoutRef = useRef<HTMLDivElement>(null);
@@ -74,9 +85,11 @@ export function QuickAdd({ unit, defaultDay, recipes }: { unit: EnergyUnit; defa
       </div>
       {sheet('food', 'Add food', foodRef, <FoodPanel unit={unit} defaultDay={defaultDay} recipes={recipes} />)}
       {sheet('workout', 'Add workout', workoutRef, <AddWorkoutForm defaultDay={defaultDay} />)}
-      <Link href="/eat-out" className={`${secondaryButton} mt-3 w-full`}>
-        Eating out
-      </Link>
+      {eatOut && (
+        <Link href="/eat-out" className={`${secondaryButton} mt-3 w-full`}>
+          Eating out
+        </Link>
+      )}
     </div>
   );
 }

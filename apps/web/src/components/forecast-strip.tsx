@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { formatLongDay } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import type { WeekForecast } from '@/domain/forecast';
 import {
@@ -19,6 +20,7 @@ export {
   pastWeekText,
   forecastStripLines,
   projectedLine,
+  signedDeficit,
   weekStatus,
   type StripLine,
 } from './forecast-strip-lines';
@@ -56,9 +58,16 @@ export function WeekPill({ forecast, unit, todayIndex }: { forecast: WeekForecas
   );
 }
 
+/** Where a day of the strip opens on Today, or null for a day still to come. */
+export function todayHref(day: string, status: 'past' | 'today' | 'future'): string | null {
+  if (status === 'future') return null;
+  return status === 'today' ? '/today' : `/today?day=${day}`;
+}
+
 /**
  * The week as a panel: target, a cell per day, how far it has come, what finishing takes
- * and where the plan lands it. `title` names a week other than this one.
+ * and where the plan lands it. `title` names a week other than this one. Days gone and today
+ * open on Today, where their entries can be changed; `selectedDay` is the one shown there.
  */
 export function ForecastStrip({
   forecast,
@@ -66,12 +75,14 @@ export function ForecastStrip({
   todayIndex,
   showStatus = false,
   title = 'This week',
+  selectedDay,
 }: {
   forecast: WeekForecast;
   unit: EnergyUnit;
   todayIndex: number;
   showStatus?: boolean;
   title?: string;
+  selectedDay?: string;
 }) {
   const lines = forecastStripLines(forecast, unit, todayIndex);
   const last = lines[2];
@@ -92,24 +103,39 @@ export function ForecastStrip({
       {showStatus && <WeekPill forecast={forecast} unit={unit} todayIndex={todayIndex} />}
 
       <ol aria-label="Day by day" className="grid grid-cols-7 gap-1">
-        {cells.map((cell) => (
-          <li
-            key={cell.day}
-            aria-current={cell.status === 'today' ? 'date' : undefined}
-            className={`flex h-16 flex-col items-center justify-center gap-1 rounded-2xl ${
-              cell.status === 'today' ? 'bg-ink text-white' : 'text-ink'
-            }`}
-          >
-            <span className={`text-xs font-semibold ${cell.status === 'today' ? 'text-on-ink-muted' : 'text-muted'}`}>
-              {cell.name}
-            </span>
-            {cell.value ? (
-              <span className="text-xs font-bold tracking-[-0.03em]">{cell.value}</span>
-            ) : (
-              <span aria-hidden="true" className="my-1.5 size-1.5 rounded-full bg-line" />
-            )}
-          </li>
-        ))}
+        {cells.map((cell) => {
+          const marked = selectedDay === undefined ? cell.status === 'today' : cell.day === selectedDay;
+          const href = todayHref(cell.day, cell.status);
+          const body = (
+            <>
+              <span className={`text-xs font-semibold ${marked ? 'text-on-ink-muted' : 'text-muted'}`}>{cell.name}</span>
+              {cell.value ? (
+                <span className="text-xs font-bold tracking-[-0.03em]">{cell.value}</span>
+              ) : (
+                <span aria-hidden="true" className="my-1.5 size-1.5 rounded-full bg-line" />
+              )}
+            </>
+          );
+          const shape = `flex h-16 flex-col items-center justify-center gap-1 rounded-2xl ${
+            marked ? 'bg-ink text-white' : 'text-ink'
+          }`;
+          return (
+            <li key={cell.day} aria-current={cell.status === 'today' ? 'date' : undefined}>
+              {href ? (
+                <Link
+                  href={href}
+                  prefetch={false}
+                  aria-label={`${formatLongDay(cell.day)}, ${cell.value === 'Today' ? 'today' : cell.value}`}
+                  className={`${shape} ${marked ? '' : 'hover:bg-sunken'}`}
+                >
+                  {body}
+                </Link>
+              ) : (
+                <div className={shape}>{body}</div>
+              )}
+            </li>
+          );
+        })}
       </ol>
 
       <dl className="grid grid-cols-[5.5rem_1fr] gap-x-3 gap-y-3 border-t border-line px-1 pt-4 text-[0.9375rem] leading-6">

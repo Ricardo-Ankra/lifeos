@@ -279,3 +279,64 @@ test('confirms a planned meal in one tap', async ({ page }) => {
   // Clean up: remove the plan item on the Week tab.
   await removePlannedSnacks(page, MEAL);
 });
+
+function dayOffset(n: number): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg' }).format(new Date(Date.now() - 4 * 3_600_000));
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+test('opens a past day, and adds, edits and deletes its entries there', async ({ page }) => {
+  test.slow(); // many page loads
+  await setProfile(page);
+  const day = dayOffset(-10);
+  await page.goto(`/today?day=${day}`);
+  const total = page.getByRole('region', { name: 'Day total' });
+  const eaten = total.locator('dt:has-text("Eaten") + dd');
+  await expect(eaten).toHaveText('0 kcal');
+  await expect(total.getByText('No food logged, so this day counts at your target.')).toBeVisible();
+
+  // Add food logs on the day shown.
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  await page.getByText('Enter kcal yourself', { exact: true }).click();
+  const addFood = page.getByRole('form', { name: 'Add food' });
+  await addFood.getByLabel('Name').fill('Old toast');
+  await addFood.getByLabel('Energy (kcal)').fill('300');
+  await addFood.getByRole('button', { name: 'Add food' }).click();
+  await expect(eaten).toHaveText('300 kcal');
+
+  await page.getByRole('button', { name: 'Edit Old toast' }).click();
+  const edit = page.getByRole('form', { name: 'Edit Old toast' });
+  await edit.getByLabel('Energy (kcal)').fill('250');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(eaten).toHaveText('250 kcal');
+  await expect(page).toHaveURL(new RegExp(`day=${day}`));
+
+  await page.getByRole('button', { name: 'Edit Old toast' }).click();
+  await page.getByRole('button', { name: 'Delete Old toast' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Old toast' })).toHaveCount(0);
+  await expect(eaten).toHaveText('0 kcal');
+
+  // The arrows step a day at a time, and Today goes back.
+  await page.getByRole('link', { name: 'Next day' }).click();
+  await expect(page).toHaveURL(new RegExp(`day=${dayOffset(-9)}`));
+  await page.getByRole('link', { name: 'Previous day' }).click();
+  await expect(page).toHaveURL(new RegExp(`day=${day}`));
+  // A key press, since the dev server's badge covers the first tab.
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Today' }).press('Enter');
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
+});
+
+test('sends today and days ahead to the plain Today address', async ({ page }) => {
+  await setProfile(page);
+  for (const day of [dayOffset(0), dayOffset(2), 'nonsense']) {
+    await page.goto(`/today?day=${day}`);
+    await expect(page).toHaveURL(/\/today$/);
+  }
+  // The previous-day arrow from today opens yesterday.
+  await page.getByRole('link', { name: 'Previous day' }).click();
+  await expect(page).toHaveURL(new RegExp(`day=${dayOffset(-1)}`));
+  await expect(page.getByRole('region', { name: 'Day total' })).toBeVisible();
+});
