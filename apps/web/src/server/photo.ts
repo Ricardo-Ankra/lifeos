@@ -58,6 +58,29 @@ export function labelDraft(r: LabelReading): LabelDraft {
   return { name, per100g, servingG: r.servingG, servingName, needsCheck };
 }
 
+/** The photo was sent to be scanned as a label, but shows no nutrition label. */
+export class NotALabelError extends Error {
+  constructor() {
+    super('No nutrition label in that photo.');
+    this.name = 'NotALabelError';
+  }
+}
+
+function checkPhoto(photo: Photo): void {
+  if (photo.bytes.length === 0 || photo.bytes.length > MAX_PHOTO_BYTES || !PHOTO_TYPES.includes(photo.mediaType)) {
+    throw new ValidationError({ photo: "Couldn't use that photo. Try taking it again from the camera." });
+  }
+}
+
+/** Reads one nutrition label photo into a draft. Exactly one AI call, and nothing is saved. */
+export async function readLabel(db: Db, userId: string, photo: Photo, services: MealServices): Promise<LabelDraft> {
+  checkPhoto(photo);
+  const refs = await listSavedRefs(db, userId);
+  const reading = await services.ai.readPhoto(photo, null, refs, 'label');
+  if (reading.kind !== 'label') throw new NotALabelError();
+  return labelDraft(reading.label);
+}
+
 export async function workOutPhoto(
   db: Db,
   userId: string,
@@ -65,9 +88,7 @@ export async function workOutPhoto(
   note: string,
   services: MealServices,
 ): Promise<PhotoResult> {
-  if (photo.bytes.length === 0 || photo.bytes.length > MAX_PHOTO_BYTES || !PHOTO_TYPES.includes(photo.mediaType)) {
-    throw new ValidationError({ photo: "Couldn't use that photo. Try taking it again from the camera." });
-  }
+  checkPhoto(photo);
   if (note.length > MAX_NOTE) throw new ValidationError({ text: 'Keep the note to 2,000 characters.' });
 
   const refs = await listSavedRefs(db, userId);
