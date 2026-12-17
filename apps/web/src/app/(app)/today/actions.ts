@@ -7,7 +7,7 @@ import type { NutritionSource } from '@/db/schema';
 import type { Per100g } from '@/domain/nutrition';
 import { logUnexpected, NotFoundError, ValidationError } from '@/server/errors';
 import { addFoodEntry, deleteFoodEntry, logLabel, logRecipe, logTyped, updateFoodEntry, type TypedLineInput } from '@/server/food-log';
-import { applyLabel, applyMatch, getIngredients, per100gOf, type LabelInput, type LineTarget, type MatchChoice } from '@/server/ingredients';
+import { applyLabel, applyMatch, getIngredients, per100gOf, type LabelInput, type LineTarget, type MatchChoice, type ServingInput } from '@/server/ingredients';
 import { MealAiUnavailableError } from '@/server/meal-ai';
 import { getMealServices } from '@/server/meal-services';
 import { NothingInPhotoError, workOutPhoto, type PhotoResult } from '@/server/photo';
@@ -212,7 +212,7 @@ export async function workOutPhotoAction(form: FormData): Promise<PhotoActionRes
   }
 }
 
-export async function logLabelAction(input: { name: string; label: LabelInput; grams: number; day?: string }): Promise<EntryState> {
+export async function logLabelAction(input: { name: string; label: LabelInput; grams: number; day?: string; serving?: ServingInput }): Promise<EntryState> {
   const { userId } = await requireOwner();
   try {
     await logLabel(getDb(), userId, input, new Date());
