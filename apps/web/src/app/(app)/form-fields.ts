@@ -28,6 +28,7 @@ export function revalidateScreens(): void {
   revalidatePath('/meals', 'layout');
   revalidatePath('/week');
   revalidatePath('/shop');
+  revalidatePath('/eat-out');
 }
 
 export function succeeded(previous: EntryState): EntryState {

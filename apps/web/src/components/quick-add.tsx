@@ -1,17 +1,18 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { EnergyUnit } from '@/domain/energy';
 import { AddWorkoutForm } from './entry-forms';
 import { FoodPanel, type RecipeOption } from './food-panel';
 import { CloseIcon, PlusIcon } from './icons';
-import { panel, primaryPair, secondaryPair, sectionTitle } from './ui';
+import { panel, primaryPair, secondaryButton, secondaryPair, sectionTitle } from './ui';
 
 type Open = 'food' | 'workout' | null;
 
 /**
  * The two quick actions under the balance. Each opens its form in place, right below,
- * with its first field ready to type into; tapping it again closes it.
+ * with its first field ready to type into; tapping it again closes it. Eating out has its own page.
  */
 export function QuickAdd({ unit, defaultDay, recipes }: { unit: EnergyUnit; defaultDay: string; recipes: RecipeOption[] }) {
   const [open, setOpen] = useState<Open>(null);
@@ -73,6 +74,9 @@ export function QuickAdd({ unit, defaultDay, recipes }: { unit: EnergyUnit; defa
       </div>
       {sheet('food', 'Add food', foodRef, <FoodPanel unit={unit} defaultDay={defaultDay} recipes={recipes} />)}
       {sheet('workout', 'Add workout', workoutRef, <AddWorkoutForm defaultDay={defaultDay} />)}
+      <Link href="/eat-out" className={`${secondaryButton} mt-3 w-full`}>
+        Eating out
+      </Link>
     </div>
   );
 }
