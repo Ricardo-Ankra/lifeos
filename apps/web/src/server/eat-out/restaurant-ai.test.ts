@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APICallError } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import {
+  CHECK_SYSTEM_PROMPT,
+  ESTIMATE_SYSTEM_PROMPT,
   MalformedAnswerError,
   RestaurantAiBusyError,
   RestaurantAiUnavailableError,
@@ -398,6 +400,23 @@ describe('gateway restaurant AI', () => {
     for (const call of spy.mock.calls) {
       expect(String(call[0])).not.toMatch(/moonlight|burger/i);
     }
+  });
+});
+
+describe('estimate wording', () => {
+  // A Steers burger is sold alone and as a meal; counting chips on every burger turned down
+  // every figure on the menu and left nothing under 700 kcal.
+  it('counts a dish sold alone and as a meal on its own, and a sit-down side as served', () => {
+    for (const prompt of [ESTIMATE_SYSTEM_PROMPT, CHECK_SYSTEM_PROMPT]) {
+      expect(prompt).not.toContain('with everything it comes with');
+      expect(prompt).toContain('both on its own and as a meal or combo');
+      expect(prompt).toContain('estimate it on its own unless');
+      expect(prompt).toContain('always served with');
+    }
+  });
+
+  it('keeps "comesWith" from a check to what the estimate counts', () => {
+    expect(CHECK_SYSTEM_PROMPT).toContain('"comesWith" lists only what the estimate counts');
   });
 });
 

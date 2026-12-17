@@ -426,6 +426,59 @@ describe('lookupMenu', () => {
     expect(draft.dishes.at(-1)?.name).toBe('Extra 11');
   });
 
+  // The Steers page labels every burger "Burger & Chips", though half its figures are for the burger alone.
+  it('a "comes with" shared by three or more dishes with menu figures is dropped as a section label', async () => {
+    const { db, userId } = await setup();
+    const fake = createFakeRestaurantAi();
+    const dish = (name: string, comesWith: string | null, energy: number | null): RawDish => ({
+      name,
+      comesWith,
+      type: 'main',
+      energy,
+      energyUnit: energy === null ? null : 'kcal',
+      proteinG: null,
+      carbsG: null,
+      fatG: null,
+      source: 0,
+    });
+    const asked: { name: string; comesWith: string | null }[] = [];
+    const ai: RestaurantAi = {
+      ...fake,
+      async readMenu() {
+        return {
+          restaurant: 'Moonlight Grill',
+          dishes: [
+            dish('Cheese', 'Burger & Chips', 348),
+            dish('King', ' burger  & chips ', 461),
+            dish('Rave', 'Burger & Chips', 292),
+            dish('Veggie', 'Burger & Chips', null),
+            dish('Chicken', 'Chicken & Chips', 2478),
+            dish('Feast', 'Chicken & Chips', 2918),
+            dish('Hake', 'side salad', 520),
+          ],
+        };
+      },
+      async estimate(_restaurant, dishes) {
+        asked.push(...dishes.map((d) => ({ name: d.name, comesWith: d.comesWith })));
+        return dishes.map((d) => ({ key: d.key, kcal: 500, proteinG: 20, carbsG: 50, fatG: 20 }));
+      },
+    };
+    const draft = draftOf(await lookupMenu(db, userId, ai, 'Zanzibar Grill', signal(), NOW));
+    const comesWith = Object.fromEntries(draft.dishes.map((d) => [d.name, d.comesWith]));
+    expect(comesWith).toEqual({
+      Cheese: null,
+      King: null,
+      Rave: null,
+      Veggie: 'Burger & Chips',
+      Chicken: 'Chicken & Chips',
+      Feast: 'Chicken & Chips',
+      Hake: 'side salad',
+    });
+    await acceptMenu(db, userId, ai, draft, null, signal(), NOW);
+    expect(asked.find((d) => d.name === 'Cheese')?.comesWith).toBeNull();
+    expect(asked.find((d) => d.name === 'Veggie')?.comesWith).toBe('Burger & Chips');
+  });
+
   it('an unsafe source address is not kept', async () => {
     const { db, userId } = await setup();
     const fake = createFakeRestaurantAi();

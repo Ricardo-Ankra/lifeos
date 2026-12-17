@@ -39,6 +39,7 @@ const MAX_DISHES = 15;
 export const DISH_NAME_MAX = 120;
 export const COMES_WITH_MAX = 200;
 const SOURCE_URL_MAX = 2048;
+const SECTION_LABEL_MIN = 3;
 export const ESTIMATE_MIN_KCAL = 1;
 export const ESTIMATE_MAX_KCAL = 4000;
 export const MACRO_MAX_G = 1000;
@@ -143,7 +144,31 @@ export function keptComesWith(raw: string | null): string | null {
   return comesWith === '' || comesWith.length > COMES_WITH_MAX ? null : comesWith;
 }
 
-/** The dishes worth keeping from a read: named, typed, not repeated, at most 15. */
+function labelKey(comesWith: string): string {
+  return comesWith.toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * A "comes with" shared by three or more dishes that have menu figures is a section label,
+ * such as "Burger & Chips" on every burger, not what each figure includes. It is dropped from
+ * those dishes so their estimates do not count a side the figures may leave out.
+ */
+function dropSectionLabels(dishes: ReadDish[]): ReadDish[] {
+  const counts = new Map<string, number>();
+  for (const d of dishes) {
+    if (d.listed !== null && d.comesWith !== null) {
+      const key = labelKey(d.comesWith);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return dishes.map((d) =>
+    d.listed !== null && d.comesWith !== null && (counts.get(labelKey(d.comesWith)) ?? 0) >= SECTION_LABEL_MIN
+      ? { ...d, comesWith: null }
+      : d,
+  );
+}
+
+/** The dishes worth keeping from a read: named, typed, not repeated, at most 15, without section labels. */
 function readDishes(raw: RawDish[], results: SearchResult[]): ReadDish[] {
   const seen = new Set<string>();
   const dishes: ReadDish[] = [];
@@ -162,7 +187,7 @@ function readDishes(raw: RawDish[], results: SearchResult[]): ReadDish[] {
       sourceUrl: sourceOf(d.source, results),
     });
   }
-  return dishes;
+  return dropSectionLabels(dishes);
 }
 
 type Menu = { kind: 'none' } | { kind: 'read'; foundName: string; dishes: ReadDish[]; resultsText: string };
