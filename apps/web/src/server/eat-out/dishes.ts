@@ -71,15 +71,18 @@ async function findPlace(db: Db, userId: string, where: RestaurantRef): Promise<
   return { kind: 'saved', id: row.id, name: row.name };
 }
 
-/** Saves a restaurant that exists only as typed, with no menu. A race with another save finds the same row. */
-async function addRestaurant(tx: Db, userId: string, name: string, now: Date): Promise<string> {
+/**
+ * Saves a restaurant that exists only as typed, with no menu. A race with another save finds the
+ * same row, so the name given back is always the stored one.
+ */
+async function addRestaurant(tx: Db, userId: string, name: string, now: Date): Promise<{ id: string; name: string }> {
   const key = restaurantKey(name);
   const [row] = await tx
     .insert(restaurant)
     .values({ userId, name, normName: key, typedName: key, menuReadAt: null, lastUsedAt: now })
     .onConflictDoUpdate({ target: [restaurant.userId, restaurant.normName], set: { lastUsedAt: now } })
-    .returning({ id: restaurant.id });
-  return row.id;
+    .returning({ id: restaurant.id, name: restaurant.name });
+  return row;
 }
 
 /**
@@ -108,7 +111,8 @@ export async function saveDish(
     return { restaurantId: place.id, restaurantName: place.name, dish: dishView(row) };
   }
 
-  const restaurantId = place.kind === 'saved' ? place.id : await addRestaurant(tx, userId, place.name, now);
+  const stored = place.kind === 'saved' ? place : await addRestaurant(tx, userId, place.name, now);
+  const restaurantId = stored.id;
   const normName = normaliseName(checked.name);
   const [added] = await tx
     .insert(restaurantDish)
@@ -132,7 +136,7 @@ export async function saveDish(
         .select()
         .from(restaurantDish)
         .where(and(eq(restaurantDish.restaurantId, restaurantId), eq(restaurantDish.normName, normName)));
-  return { restaurantId, restaurantName: place.name, dish: dishView(row) };
+  return { restaurantId, restaurantName: stored.name, dish: dishView(row) };
 }
 
 /**
@@ -183,10 +187,12 @@ function typedDishes(text: unknown): string[] {
   return dishes;
 }
 
-function checkedName(name: string | null, typed: string): string {
+/** The AI's name when usable, else the typed text. Null when neither could be saved as a dish. */
+function checkedName(name: string | null, typed: string): string | null {
   const trimmed = name?.trim() ?? '';
   if (normaliseName(trimmed) !== '' && trimmed.length <= DISH_NAME_MAX) return trimmed;
-  return typed.slice(0, DISH_NAME_MAX).trim();
+  const fallback = typed.slice(0, DISH_NAME_MAX).trim();
+  return normaliseName(fallback) === '' ? null : fallback;
 }
 
 function checkedType(type: string | null): DishType {
@@ -215,11 +221,12 @@ function checkRow(entry: RawCheck, typed: string, saved: (typeof restaurantDish.
     return { dishId: id, dish: { name, comesWith, type, figure }, lighter };
   }
   const figure = usableEstimate(entry);
-  if (figure === null) return null;
+  const name = checkedName(entry.name, typed);
+  if (figure === null || name === null) return null;
   return {
     dishId: null,
     dish: {
-      name: checkedName(entry.name, typed),
+      name,
       comesWith: keptComesWith(entry.comesWith),
       type: checkedType(entry.type),
       figure,

@@ -166,6 +166,17 @@ describe('saveDish', () => {
     expect(await rowCounts(db)).toEqual({ restaurants: 1, dishes: 2 });
   });
 
+  it('the save that loses the race gives the stored name', async () => {
+    const { db, userId } = await setup();
+    const [a, b] = await Promise.all([
+      saveDish(db, userId, { name: 'Joes' }, { checked: PRAWN_CURRY }, NOW),
+      saveDish(db, userId, { name: 'JOES' }, { checked: { ...PRAWN_CURRY, name: 'Lamb curry' } }, NOW),
+    ]);
+    const [row] = await db.select().from(restaurant).where(eq(restaurant.id, a.restaurantId));
+    expect(b.restaurantId).toBe(a.restaurantId);
+    expect([a.restaurantName, b.restaurantName]).toEqual([row.name, row.name]);
+  });
+
   it('a dish that is gone, or from another restaurant, is refused', async () => {
     const { db, userId } = await setup();
     const id = await steers(db, userId);
@@ -440,6 +451,15 @@ describe('checkDishes', () => {
     expect(await run(lighter({ kcal: 4001 }))).toBeNull();
     expect(await run(lighter({ fatG: 1001 }))).toBeNull();
     expect(await run(lighter({ change: null }))).toBeNull();
+  });
+
+  it('a typed dish that cannot be named is named in missed', async () => {
+    const { db, userId } = await setup();
+    const ai = answering([rawCheck(0, { name: '  ' }), rawCheck(1, { name: null }), rawCheck(2)]);
+    const result = await checkDishes(db, userId, ai, JOES, '..., ;\nprawn curry', signal());
+    expect(result.missed).toEqual(['...', ';']);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].dish.name).toBe('Prawn curry');
   });
 
   it('a malformed answer is asked once more', async () => {
