@@ -59,6 +59,24 @@ describe('labelPer100g', () => {
   });
 });
 
+describe('labelPer100g kJ read as kcal', () => {
+  const yoghurt: LabelReading = { ...per100, energy: { value: 400, unit: 'kcal' }, proteinG: 4, carbsG: 6, fatG: 3 };
+  it('flags a yoghurt label whose kJ was read as kcal', () => {
+    expect(labelPer100g(yoghurt).needsCheck).toBe(true);
+  });
+  it('does not flag the same label read as kJ', () => {
+    expect(labelPer100g({ ...yoghurt, energy: { value: 400, unit: 'kj' } }).needsCheck).toBe(false);
+  });
+  it('does not flag a muesli of 1630 kJ', () => {
+    const muesli: LabelReading = { ...per100, energy: { value: 1630, unit: 'kj' }, proteinG: 10, carbsG: 60, fatG: 8 };
+    expect(labelPer100g(muesli).needsCheck).toBe(false);
+  });
+  it('does not flag a near-zero drink', () => {
+    const drink: LabelReading = { ...per100, energy: { value: 2, unit: 'kcal' }, proteinG: 0, carbsG: 0.5, fatG: 0 };
+    expect(labelPer100g(drink).needsCheck).toBe(false);
+  });
+});
+
 describe('workOutPhoto', () => {
   let db: Db;
   let userId: string;
@@ -134,12 +152,12 @@ describe('workOutPhoto', () => {
     );
   });
 
-  it('throws NothingInPhotoError for more than 40 meal lines', async () => {
+  it('throws a ValidationError saying to keep it to 40 foods for more than 40 meal lines', async () => {
     const base = (await createFakeMealAi().parse('2 egg', [])).at(0)!;
     const lines = Array.from({ length: 41 }, () => base);
-    await expect(workOutPhoto(db, userId, jpeg, '', reading({ kind: 'meal', lines }))).rejects.toBeInstanceOf(
-      NothingInPhotoError,
-    );
+    const err = await workOutPhoto(db, userId, jpeg, '', reading({ kind: 'meal', lines })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).fields).toEqual({ photo: 'Keep it to 40 foods. Take a closer photo.' });
   });
 
   it('refuses a photo over 1.5 MB or of another type before calling the AI', async () => {

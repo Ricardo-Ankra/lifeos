@@ -35,7 +35,11 @@ export function labelPer100g(r: LabelReading): { per100g: Per100g | null; needsC
     const k = 100 / r.servingG;
     per100g = { kcal: kcal * k, proteinG: r.proteinG * k, carbsG: r.carbsG * k, fatG: r.fatG * k };
   }
-  return { per100g, needsCheck: per100gProblem(per100g) !== null };
+  // kJ read as kcal passes every limit on a low-energy label, so compare with the macro energy.
+  const macroKcal = 4 * per100g.proteinG + 4 * per100g.carbsG + 9 * per100g.fatG;
+  const ratio = macroKcal > 0 ? per100g.kcal / macroKcal : 1;
+  const mismatch = per100g.kcal > 40 && macroKcal > 40 && (ratio < 0.6 || ratio > 1.6);
+  return { per100g, needsCheck: per100gProblem(per100g) !== null || mismatch };
 }
 
 export async function workOutPhoto(
@@ -55,7 +59,8 @@ export async function workOutPhoto(
   if (reading.kind === 'none') throw new NothingInPhotoError();
   if (reading.kind === 'meal') {
     const named = reading.lines.filter((l) => normaliseName(l.name) !== '');
-    if (named.length === 0 || named.length > MAX_LINES) throw new NothingInPhotoError();
+    if (named.length === 0) throw new NothingInPhotoError();
+    if (named.length > MAX_LINES) throw new ValidationError({ photo: 'Keep it to 40 foods. Take a closer photo.' });
     const lines = await workOutLines(db, userId, named, services, new Set(refs.map((r) => r.id)));
     return { kind: 'meal', lines };
   }

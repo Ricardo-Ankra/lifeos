@@ -32,6 +32,9 @@ async function defaultEncode(bitmap: ImageBitmap, size: Size): Promise<Blob> {
     const canvas = new OffscreenCanvas(size.width, size.height);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new PhotoShrinkError();
+    // JPEG has no alpha, so a transparent PNG would turn black.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, size.width, size.height);
     ctx.drawImage(bitmap, 0, 0, size.width, size.height);
     return canvas.convertToBlob({ type: 'image/jpeg', quality: PHOTO_QUALITY });
   }
@@ -40,6 +43,8 @@ async function defaultEncode(bitmap: ImageBitmap, size: Size): Promise<Blob> {
   canvas.height = size.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new PhotoShrinkError();
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, size.width, size.height);
   ctx.drawImage(bitmap, 0, 0, size.width, size.height);
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(

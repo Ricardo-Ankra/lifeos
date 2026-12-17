@@ -165,7 +165,9 @@ export async function workOutLines(
       const saved = line.savedId && refIds.has(line.savedId) ? byId.get(line.savedId) : undefined;
       // Label foods are saved as 'na', and the AI often calls a typed packaged food 'raw'.
       const exact = await findByName(db, userId, name, line.state);
-      const asNa = !exact && line.state !== 'na' ? await findByName(db, userId, name, 'na') : null;
+      // Only a raw line takes a packaged 'na' row: label figures are as bought, so a cooked line must not.
+      const naRow = !exact && line.state === 'raw' ? await findByName(db, userId, name, 'na') : null;
+      const asNa = naRow && naRow.kind === 'packaged' ? naRow : null;
       matched[i] = exact ?? asNa ?? savedMatch(line, saved);
       if (!matched[i]) {
         const key = `${normaliseName(name)}|${line.state}`;

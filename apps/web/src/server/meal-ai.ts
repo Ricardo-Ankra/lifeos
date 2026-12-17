@@ -123,16 +123,28 @@ const resolveSchema = z.object({
 });
 
 /** The rules both prompts share, after the ones on splitting and amounts. */
+export const PHOTO_TIMEOUT_MS = 30_000;
+
 const FIELD_RULES = [
-  '- "text" is the fragment exactly as written.',
   '- "name" is the plain food name, without quantities or preparation words.',
   '- "quantity" and "unit" are the amount and unit as written, or null.',
   '- "estimate" is your best estimate per 100 g of the food in that state: kcal, proteinG, carbsG and fatG. Always give one. Include any coating, filling and frying oil. Keep kcal close to 4 x protein + 4 x carbs + 9 x fat.',
-  '- Assume a food is as bought (raw, dry) unless the text says it is cooked.',
   '- Use state "na" for foods with no raw or cooked form, such as oil or sauce.',
   '- Use kind "packaged" for branded or processed products such as sauces, wraps, yoghurt and cereals. Otherwise use "generic".',
   '- Set "savedId" only when one of the saved ingredients is the same food in the same state. "Chicken" is not the same food as "chicken breast". Otherwise null.',
   '- "search" is a short USDA FoodData Central style phrase for generic foods, such as "chicken, breast, raw". Null for packaged foods.',
+];
+
+const TYPED_RULES = [
+  '- "text" is the fragment exactly as written.',
+  '- Assume a food is as bought (raw, dry) unless the text says it is cooked.',
+];
+
+const PHOTO_FOOD_RULES = [
+  '- Food that is served, on a plate, in a bowl or in a container ready to eat, is cooked unless it is plainly raw, such as salad or fruit. Set "state" to match.',
+  '- "grams" is the weight as served.',
+  '- "search" names the food in that state, such as "rice, white, cooked".',
+  '- "text" is a short description of the item as seen.',
 ];
 
 export const PARSE_SYSTEM_PROMPT = [
@@ -141,6 +153,7 @@ export const PARSE_SYSTEM_PROMPT = [
   '- Return one entry per ingredient.',
   '- "grams" is the weight for the quantity as written. Convert cups, spoons, pieces and millilitres using the density of that particular food. Use null if you cannot tell.',
   '- "amountGuessed" is always false.',
+  ...TYPED_RULES,
   ...FIELD_RULES,
 ].join('\n');
 
@@ -158,6 +171,7 @@ export const EATEN_SYSTEM_PROMPT = [
   'You turn a short note of what one person ate or drank into structured lines.',
   'Rules:',
   ...EATEN_RULES,
+  ...TYPED_RULES,
   ...FIELD_RULES,
 ].join('\n');
 
@@ -166,6 +180,7 @@ export const PHOTO_SYSTEM_PROMPT = [
   'Rules for a meal, which are the same as for a typed note of what was eaten:',
   ...EATEN_RULES,
   ...FIELD_RULES,
+  ...PHOTO_FOOD_RULES,
   'Rules for the photo:',
   '- Judge portions against the plate, cutlery and hands in the photo.',
   '- Split a dish into parts only when the parts are visible.',
@@ -263,7 +278,7 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
           ],
           output: Output.object({ schema: photoSchema }),
           maxRetries: 0,
-          abortSignal: AbortSignal.timeout(30_000),
+          abortSignal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
         });
         if (output.kind === 'meal') return { kind: 'meal', lines: output.lines };
         if (output.kind === 'label' && output.label) return { kind: 'label', label: output.label };

@@ -134,6 +134,13 @@ test('a per-serving label with no serving size asks for the figures', async ({ p
   await expect(label.getByLabel('Energy per 100 g (kcal)')).toHaveValue('');
   await expect(label.getByLabel('Servings')).toHaveCount(0);
   await expect(label.getByRole('button', { name: 'Log it' })).toBeDisabled();
+  await label.getByLabel('Energy per 100 g (kcal)').fill('389');
+  await label.getByLabel('Protein (g)').fill('10');
+  await label.getByLabel('Carbs (g)').fill('60');
+  await label.getByLabel('Fat (g)').fill('8');
+  await label.getByLabel('or grams').fill('50');
+  await expect(label.getByText('Check these figures against the label.')).toHaveCount(0);
+  await expect(label.getByRole('button', { name: 'Log it' })).toBeEnabled();
 });
 
 test('a logged label food is reused when typed', async ({ page }) => {

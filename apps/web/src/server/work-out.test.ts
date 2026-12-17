@@ -351,3 +351,39 @@ describe('workOut', () => {
     expect((await workOut(db, userId, 'milk', bad))[0]).toMatchObject({ grams: null, amountGuessed: false });
   });
 });
+
+describe('workOut na fallback', () => {
+  let db: Db;
+  let userId: string;
+  beforeEach(async () => ({ db, userId } = await setup()));
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await closeTestDbs();
+  });
+
+  it('a cooked line does not take a packaged na row', async () => {
+    const dry = await createIngredient(db, userId, { name: 'Spaghetti', state: 'na', kind: 'packaged', per100g, source: 'label' });
+    const [l] = await workOut(
+      db,
+      userId,
+      'x',
+      stubAi([line({ name: 'Spaghetti', state: 'cooked', grams: 200, estimate: per100g, search: 'spaghetti, cooked' })], (i) =>
+        fake.ai.resolve(i),
+      ),
+    );
+    expect(l.ingredient?.id).not.toBe(dry.id);
+  });
+
+  it('a raw line does not take a generic na row', async () => {
+    const oil = await createIngredient(db, userId, { name: 'Olive oil', state: 'na', kind: 'generic', per100g, source: 'label' });
+    const [l] = await workOut(
+      db,
+      userId,
+      'x',
+      stubAi([line({ name: 'Olive oil', state: 'raw', grams: 10, estimate: per100g, search: 'olive oil' })], (i) =>
+        fake.ai.resolve(i),
+      ),
+    );
+    expect(l.ingredient?.id).not.toBe(oil.id);
+  });
+});

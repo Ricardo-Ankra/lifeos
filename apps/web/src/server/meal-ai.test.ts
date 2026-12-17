@@ -7,6 +7,7 @@ import {
   PARSE_SYSTEM_PROMPT,
   PHOTO_AI_MODEL,
   PHOTO_SYSTEM_PROMPT,
+  PHOTO_TIMEOUT_MS,
   createGatewayMealAi,
   parsePrompt,
   type SavedRef,
@@ -212,6 +213,27 @@ describe('gateway readPhoto', () => {
     expect((err as Error).cause).toBe(original);
     expect(String(spy.mock.calls[0][0])).toContain('readPhoto');
     expect(String(spy.mock.calls[0][0])).not.toContain('secret note');
+    spy.mockRestore();
+  });
+
+  it('the photo prompt treats served food as cooked and drops the as-bought rule', () => {
+    expect(PHOTO_SYSTEM_PROMPT).not.toContain('as bought');
+    expect(PHOTO_SYSTEM_PROMPT).toMatch(/served/);
+    expect(PHOTO_SYSTEM_PROMPT).toMatch(/cooked/);
+    expect(EATEN_SYSTEM_PROMPT).toContain('as bought');
+    expect(PARSE_SYSTEM_PROMPT).toContain('as bought');
+  });
+
+  it('readPhoto makes one attempt only, even for a retryable error', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw Object.assign(new Error('busy'), { isRetryable: true, statusCode: 503 });
+      },
+    });
+    await createGatewayMealAi({ model }).readPhoto(photo, null, []).catch(() => {});
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(PHOTO_TIMEOUT_MS).toBe(30_000);
     spy.mockRestore();
   });
 

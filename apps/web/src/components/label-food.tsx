@@ -42,6 +42,7 @@ export function LabelFood({
   const [proteinG, setProteinG] = useState(start.proteinG);
   const [carbsG, setCarbsG] = useState(start.carbsG);
   const [fatG, setFatG] = useState(start.fatG);
+  const [edited, setEdited] = useState(false);
   const [servings, setServings] = useState('1');
   const [gramsText, setGramsText] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -56,7 +57,9 @@ export function LabelFood({
     carbsG: label.carbsG,
     fatG: label.fatG,
   };
-  const figuresOk = per100gProblem(per100g) === null;
+  const problem = per100gProblem(per100g);
+  const figuresOk = problem === null;
+  const filled = [energy, label.proteinG, label.carbsG, label.fatG].every(Number.isFinite);
 
   // Grams, when filled, override servings.
   let grams = Number.NaN;
@@ -70,6 +73,8 @@ export function LabelFood({
   const total = figuresOk && amountOk ? forGrams(per100g, grams) : null;
   const canLog = figuresOk && amountOk && name.trim() !== '';
   const open = draft.per100g === null || draft.needsCheck;
+  // The check message stays until the owner has edited the figures into a valid state.
+  const showCheck = open && (!edited || !figuresOk);
 
   const error = (key: string): ReactNode =>
     errors[key] && (
@@ -103,7 +108,10 @@ export function LabelFood({
         inputMode="decimal"
         step="any"
         value={text}
-        onChange={(e) => set(e.target.value)}
+        onChange={(e) => {
+          setEdited(true);
+          set(e.target.value);
+        }}
         aria-invalid={errors[key] ? true : undefined}
         className={input}
       />
@@ -138,13 +146,18 @@ export function LabelFood({
           <span className="rounded-full bg-mint-soft px-2 py-0.5 text-xs font-bold text-mint-ink">label</span>
         </p>
         <MoreDetail summary="Change figures" open={open}>
-          {open && <p className={errorText}>{CHECK_FIGURES}</p>}
+          {showCheck && <p className={errorText}>{CHECK_FIGURES}</p>}
           {figure('value', value, setValue, `Energy per 100 g (${kj ? 'kJ' : 'kcal'})`)}
           <div className="grid grid-cols-3 gap-2">
             {figure('proteinG', proteinG, setProteinG, 'Protein (g)')}
             {figure('carbsG', carbsG, setCarbsG, 'Carbs (g)')}
             {figure('fatG', fatG, setFatG, 'Fat (g)')}
           </div>
+          {filled && problem && (
+            <p role="alert" className={errorText}>
+              {problem}
+            </p>
+          )}
         </MoreDetail>
       </div>
 
