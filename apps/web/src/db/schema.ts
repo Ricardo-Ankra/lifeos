@@ -118,6 +118,9 @@ export const ingredient = pgTable(
     rawIngredientId: uuid('raw_ingredient_id').references((): AnyPgColumn => ingredient.id, { onDelete: 'set null' }),
     rawGramsPer100Cooked: doublePrecision('raw_grams_per_100_cooked'),
     gramsPerItem: doublePrecision('grams_per_item'),
+    // The label's serving. Not a bought item: gramsPerItem stays the Shop's weight per item.
+    servingG: doublePrecision('serving_g'),
+    servingName: text('serving_name'),
     boughtAsIs: boolean('bought_as_is').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

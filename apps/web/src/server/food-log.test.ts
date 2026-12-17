@@ -402,6 +402,20 @@ describe('logging from recipes and typed food', () => {
       expect(await db.select().from(ingredient)).toHaveLength(0);
     });
 
+    it('stores the serving on the saved food', async () => {
+      await logLabel(db, userId, { name: 'Test muesli', label, grams: 90, serving: { servingG: 45, servingName: '1 cup' } }, now);
+      const rows = await db.select().from(ingredient);
+      expect(rows[0]).toMatchObject({ servingG: 45, servingName: '1 cup' });
+    });
+
+    it('writes neither food nor entry when the serving fails', async () => {
+      await expect(
+        logLabel(db, userId, { name: 'Test muesli', label, grams: 90, serving: { servingG: -1, servingName: null } }, now),
+      ).rejects.toSatisfy((e) => e instanceof ValidationError && 'servingG' in e.fields);
+      expect(await db.select().from(ingredient)).toHaveLength(0);
+      expect(await listFood(db, userId, logDayFor(now))).toHaveLength(0);
+    });
+
     it('rejects 0 g and 5001 g', async () => {
       for (const grams of [0, 5001]) {
         await expect(logLabel(db, userId, { name: 'x', label, grams }, now)).rejects.toSatisfy(

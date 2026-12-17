@@ -6,6 +6,7 @@ import { closeTestDbs } from '@/db/test-db';
 import {
   applyLabel,
   applyMatch,
+  checkServing,
   createIngredient,
   deleteIfUnused,
   getIngredients,
@@ -424,6 +425,57 @@ describe('ingredients', () => {
       await expect(saveLabelFood(db, userId, '   ', label)).rejects.toSatisfy(
         (e) => e instanceof ValidationError && 'name' in e.fields,
       );
+    });
+  });
+
+  describe('serving', () => {
+    const LABEL = { value: 1490, unit: 'kj' as const, proteinG: 11, carbsG: 68, fatG: 2 };
+
+    it('saveLabelFood keeps the serving it is given', async () => {
+      const id = await saveLabelFood(db, userId, 'Weet-Bix', LABEL, { servingG: 45, servingName: ' 2 biscuits ' });
+      const [row] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+      expect(row).toMatchObject({ servingG: 45, servingName: '2 biscuits', source: 'label' });
+    });
+
+    it('a later save with no serving keeps the saved serving', async () => {
+      await saveLabelFood(db, userId, 'Weet-Bix', LABEL, { servingG: 45, servingName: '2 biscuits' });
+      const id = await saveLabelFood(db, userId, 'weet-bix', { ...LABEL, proteinG: 12 }, { servingG: null, servingName: null });
+      const [row] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+      expect(row).toMatchObject({ servingG: 45, servingName: '2 biscuits', proteinG: 12 });
+    });
+
+    it('saveLabelFood with no serving stores nulls, and refuses a bad serving', async () => {
+      const id = await saveLabelFood(db, userId, 'Rusks', LABEL);
+      const [row] = await db.select().from(ingredient).where(eq(ingredient.id, id));
+      expect(row).toMatchObject({ servingG: null, servingName: null });
+      await expect(
+        saveLabelFood(db, userId, 'Bad', LABEL, { servingG: 0, servingName: null }),
+      ).rejects.toBeInstanceOf(ValidationError);
+    });
+
+    it('checkServing limits grams and name, and drops a name without grams', () => {
+      expect(checkServing({ servingG: null, servingName: '1 bar' })).toEqual({ servingG: null, servingName: null });
+      expect(checkServing({ servingG: 40, servingName: '  ' })).toEqual({ servingG: 40, servingName: null });
+      expect(() => checkServing({ servingG: 0, servingName: null })).toThrow(ValidationError);
+      expect(() => checkServing({ servingG: 5001, servingName: null })).toThrow(ValidationError);
+      expect(() => checkServing({ servingG: 40, servingName: 'x'.repeat(41) })).toThrow(ValidationError);
+    });
+
+    it('checkServing carries the exact copy on the right field', () => {
+      const fieldsOf = (s: Parameters<typeof checkServing>[0]) => {
+        try {
+          checkServing(s);
+        } catch (e) {
+          return (e as ValidationError).fields;
+        }
+        return null;
+      };
+      expect(fieldsOf({ servingG: 0, servingName: null })).toEqual({
+        servingG: 'Enter a serving size above 0, up to 5,000 g.',
+      });
+      expect(fieldsOf({ servingG: 40, servingName: 'x'.repeat(41) })).toEqual({
+        servingName: 'Keep the serving name to 40 characters.',
+      });
     });
   });
 });
