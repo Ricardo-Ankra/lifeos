@@ -1,0 +1,64 @@
+import type { Db } from '@/db/client';
+import { kjToKcal } from '@/domain/energy';
+import { per100gProblem, type Per100g } from '@/domain/nutrition';
+import { ValidationError } from './errors';
+import { listSavedRefs } from './ingredients';
+import type { LabelReading, Photo } from './meal-ai';
+import type { MealServices } from './meal-services';
+import { workOutLines, type WorkedLine } from './work-out';
+
+export const MAX_PHOTO_BYTES = 1_572_864;
+export const MAX_NOTE = 2000;
+const MAX_LINES = 40;
+const MAX_NAME = 200;
+const PHOTO_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
+
+export type LabelDraft = { name: string; per100g: Per100g | null; servingG: number | null; needsCheck: boolean };
+export type PhotoResult = { kind: 'meal'; lines: WorkedLine[] } | { kind: 'label'; label: LabelDraft };
+
+/** The photo shows neither food nor a label that could be read. */
+export class NothingInPhotoError extends Error {
+  constructor() {
+    super('Nothing to log in that photo.');
+    this.name = 'NothingInPhotoError';
+  }
+}
+
+/** A label reading as figures per 100 g (1 ml counts as 1 g). Figures that fail the usual limits are kept but flagged. */
+export function labelPer100g(r: LabelReading): { per100g: Per100g | null; needsCheck: boolean } {
+  const kcal = r.energy.unit === 'kj' ? kjToKcal(r.energy.value) : r.energy.value;
+  let per100g: Per100g = { kcal, proteinG: r.proteinG, carbsG: r.carbsG, fatG: r.fatG };
+  if (r.basis === 'perServing') {
+    if (r.servingG === null || !Number.isFinite(r.servingG) || r.servingG <= 0) {
+      return { per100g: null, needsCheck: true };
+    }
+    const k = 100 / r.servingG;
+    per100g = { kcal: kcal * k, proteinG: r.proteinG * k, carbsG: r.carbsG * k, fatG: r.fatG * k };
+  }
+  return { per100g, needsCheck: per100gProblem(per100g) !== null };
+}
+
+export async function workOutPhoto(
+  db: Db,
+  userId: string,
+  photo: Photo,
+  note: string,
+  services: MealServices,
+): Promise<PhotoResult> {
+  if (photo.bytes.length === 0 || photo.bytes.length > MAX_PHOTO_BYTES || !PHOTO_TYPES.includes(photo.mediaType)) {
+    throw new ValidationError({ photo: "Couldn't use that photo. Try taking it again from the camera." });
+  }
+  if (note.length > MAX_NOTE) throw new ValidationError({ text: 'Keep the note to 2,000 characters.' });
+
+  const refs = await listSavedRefs(db, userId);
+  const reading = await services.ai.readPhoto(photo, note.trim() || null, refs);
+  if (reading.kind === 'none') throw new NothingInPhotoError();
+  if (reading.kind === 'meal') {
+    if (reading.lines.length === 0 || reading.lines.length > MAX_LINES) throw new NothingInPhotoError();
+    const lines = await workOutLines(db, userId, reading.lines, services, new Set(refs.map((r) => r.id)));
+    return { kind: 'meal', lines };
+  }
+  const { per100g, needsCheck } = labelPer100g(reading.label);
+  const name = reading.label.name.trim().slice(0, MAX_NAME).trim() || 'Packaged food';
+  return { kind: 'label', label: { name, per100g, servingG: reading.label.servingG, needsCheck } };
+}

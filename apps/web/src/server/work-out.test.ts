@@ -45,6 +45,25 @@ describe('workOut', () => {
 
   const rows = () => db.select().from(ingredient);
 
+  it('a typed raw line finds a saved food of the same name with no raw or cooked form', async () => {
+    const saved = await createIngredient(db, userId, {
+      name: 'Test muesli',
+      state: 'na',
+      kind: 'packaged',
+      per100g,
+      source: 'label',
+    });
+    const lines = await workOut(
+      db,
+      userId,
+      'x',
+      stubAi([line({ name: 'Test muesli', state: 'raw', grams: 50 })]),
+      undefined,
+      'eaten',
+    );
+    expect(lines[0].ingredient?.id).toBe(saved.id);
+  });
+
   it('reuses a saved ingredient with no lookup', async () => {
     const saved = await createIngredient(db, userId, {
       name: 'chicken breast',

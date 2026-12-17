@@ -128,7 +128,18 @@ export async function workOut(
   const parsed = await services.ai.parse(input, refs, purpose);
   if (parsed.length === 0) throw new ValidationError({ text: "Couldn't find any ingredients in that." });
   if (parsed.length > MAX_LINES) throw new ValidationError({ text: 'Keep it to 40 ingredients.' });
+  return workOutLines(db, userId, parsed, services, refIds, kept);
+}
 
+/** Matches parsed lines to saved foods, USDA or estimates, and saves the new foods. */
+export async function workOutLines(
+  db: Db,
+  userId: string,
+  parsed: ParsedLine[],
+  services: MealServices,
+  refIds: Set<string>,
+  kept: Kept = new Map(),
+): Promise<WorkedLine[]> {
   const keptEntries = parsed.map((l) => kept.get(normaliseName(l.text)));
   const wantedIds = [
     ...keptEntries.flatMap((k) => (k?.ingredientId ? [k.ingredientId] : [])),
@@ -152,7 +163,10 @@ export async function workOut(
       matched[i] = keptRow;
     } else if (normaliseName(name)) {
       const saved = line.savedId && refIds.has(line.savedId) ? byId.get(line.savedId) : undefined;
-      matched[i] = (await findByName(db, userId, name, line.state)) ?? savedMatch(line, saved);
+      // Label foods are saved as 'na', and the AI often calls a typed packaged food 'raw'.
+      const exact = await findByName(db, userId, name, line.state);
+      const asNa = !exact && line.state !== 'na' ? await findByName(db, userId, name, 'na') : null;
+      matched[i] = exact ?? asNa ?? savedMatch(line, saved);
       if (!matched[i]) {
         const key = `${normaliseName(name)}|${line.state}`;
         let group = groups.get(key);
