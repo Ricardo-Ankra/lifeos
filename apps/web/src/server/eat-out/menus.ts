@@ -31,6 +31,7 @@ const NAME_MAX = 80;
 const MAX_DISHES = 15;
 const DISH_NAME_MAX = 120;
 const COMES_WITH_MAX = 200;
+const SOURCE_URL_MAX = 2048;
 const ESTIMATE_MIN_KCAL = 1;
 const ESTIMATE_MAX_KCAL = 4000;
 const MACRO_MAX_G = 1000;
@@ -113,7 +114,8 @@ function listedFigures(raw: RawDish): ListedFigures | null {
 
 function sourceOf(source: number | null, results: SearchResult[]): string | null {
   if (source === null || !Number.isInteger(source) || source < 0 || source >= results.length) return null;
-  return safeSourceUrl(results[source].url);
+  const url = results[source].url;
+  return url.length > SOURCE_URL_MAX ? null : safeSourceUrl(url);
 }
 
 /** The dishes worth keeping from a read: named, typed, not repeated, at most 15. */
@@ -315,7 +317,11 @@ const draftSchema = z.object({
   dishes: z
     .array(
       z.object({
-        name: z.string().trim().min(1).max(DISH_NAME_MAX),
+        name: z
+          .string()
+          .trim()
+          .max(DISH_NAME_MAX)
+          .refine((name) => normaliseName(name) !== ''),
         comesWith: z.string().trim().min(1).max(COMES_WITH_MAX).nullable(),
         type: z.enum(dishTypeEnum.enumValues),
         listed: z
@@ -323,6 +329,7 @@ const draftSchema = z.object({
           .nullable(),
         sourceUrl: z
           .string()
+          .max(SOURCE_URL_MAX)
           .nullable()
           .refine((url) => url === null || safeSourceUrl(url) !== null),
       }),

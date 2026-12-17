@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { restaurant, restaurantDish } from '@/db/schema';
+import type { DishView } from '@/domain/eating-out';
 import { closeTestDbs } from '@/db/test-db';
 import { NotFoundError, ValidationError } from '../errors';
 import { addOtherUser, setup } from '../test-helpers';
@@ -58,11 +59,9 @@ describe('checkRestaurantName', () => {
     for (const bad of ['', 'a', '!!', 'x'.repeat(81), '   ', null, 42]) {
       expect(() => checkRestaurantName(bad)).toThrow(ValidationError);
     }
-    try {
-      checkRestaurantName('a');
-    } catch (err) {
-      expect((err as ValidationError).fields).toEqual({ restaurant: 'Enter a restaurant name.' });
-    }
+    expect(() => checkRestaurantName('a')).toThrow(
+      expect.objectContaining({ fields: { restaurant: 'Enter a restaurant name.' } }),
+    );
     expect(checkRestaurantName('x'.repeat(80))).toHaveLength(80);
   });
 });
@@ -476,6 +475,8 @@ describe('acceptMenu', () => {
       { ...draft, dishes: Array.from({ length: 16 }, (_, i) => ({ ...dish, name: `Dish ${i}` })) },
       { ...draft, dishes: [{ ...dish, name: 'x'.repeat(121) }] },
       { ...draft, dishes: [{ ...dish, sourceUrl: 'javascript:alert(1)' }] },
+      { ...draft, dishes: [{ ...dish, sourceUrl: `https://example.com/${'a'.repeat(2029)}` }] },
+      { ...draft, dishes: [{ ...dish, name: '.' }] },
       { ...draft, dishes: [] },
       { ...draft, dishes: [{ ...dish, type: 'soup' }] },
       { ...draft, dishes: [{ ...dish, comesWith: 'y'.repeat(201) }] },
@@ -536,6 +537,14 @@ describe('refreshMenu', () => {
       { ...extra, name: 'Boerewors roll', normName: 'boerewors roll', addedByOwner: true },
       { ...extra, name: 'Old special', normName: 'old special' },
     ]);
+    const kept = ['Flame-grilled chicken', 'Milkshake', 'Boerewors roll'];
+    const keptViews = (dishes: DishView[]) => kept.map((name) => dishes.find((d) => d.name === name));
+    const before = keptViews((await loadRestaurant(db, userId, id)).dishes);
+    expect(before).toEqual([
+      expect.objectContaining({ basis: 'owner', figure: expect.objectContaining({ kcal: 700 }) }),
+      expect.objectContaining({ hidden: true }),
+      expect.objectContaining({ addedByOwner: true }),
+    ]);
 
     const ai = createFakeRestaurantAi();
     expect(readyId(await refreshMenu(db, userId, ai, id, signal(), LATER))).toBe(id);
@@ -543,14 +552,10 @@ describe('refreshMenu', () => {
 
     const view = await loadRestaurant(db, userId, id);
     expect(view.menuDay).toBe('2026-12-20');
+    expect(keptViews(view.dishes)).toEqual(before);
     const names = view.dishes.map((d) => d.name);
     expect(names).not.toContain('Old special');
-    expect(names).toContain('Boerewors roll');
     expect(view.dishes).toHaveLength(8);
-    const chicken = view.dishes.find((d) => d.name === 'Flame-grilled chicken');
-    expect(chicken).toMatchObject({ basis: 'owner', figure: { kcal: 700 } });
-    expect(view.dishes.find((d) => d.name === 'Milkshake')?.hidden).toBe(true);
-    expect(view.dishes.find((d) => d.name === 'Boerewors roll')?.addedByOwner).toBe(true);
   });
 
   it('searches for what was typed when it holds the name, otherwise the name', async () => {
@@ -636,6 +641,24 @@ describe('owners', () => {
     expect(ai.calls).toEqual([]);
     expect(await recentRestaurants(db, other)).toEqual([]);
     expect((await loadRestaurant(db, userId, id)).dishes).toHaveLength(7);
+  });
+
+  it("a second owner's lookup saves their own restaurant and leaves the first one's alone", async () => {
+    const { db, userId } = await setup();
+    const id = readyId(await lookupMenu(db, userId, createFakeRestaurantAi(), 'steers', signal(), NOW));
+    const before = await loadRestaurant(db, userId, id);
+    const other = await addOtherUser(db);
+
+    const ai = createFakeRestaurantAi();
+    const otherId = readyId(await lookupMenu(db, other, ai, 'steers', signal(), LATER));
+    expect(ai.calls).toEqual(['search', 'readMenu', 'estimate']);
+    expect(otherId).not.toBe(id);
+    expect((await rowCounts(db)).restaurants).toBe(2);
+    expect((await loadRestaurant(db, other, otherId)).dishes).toHaveLength(7);
+
+    expect(await loadRestaurant(db, userId, id)).toEqual(before);
+    const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id));
+    expect(row.menuReadAt?.toISOString()).toBe(NOW.toISOString());
   });
 
   it('a malformed id is not found', async () => {
