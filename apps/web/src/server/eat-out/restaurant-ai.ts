@@ -139,6 +139,14 @@ const num = z.number().nullable();
 const str = z.string().nullable();
 const figures = { kcal: num, proteinG: num, carbsG: num, fatG: num };
 
+/** "KJ", "Kcal" and "kj" are read as printed units; any other unit, or none, means no listed figure. */
+function energyUnit(unit: string | null): 'kcal' | 'kJ' | null {
+  const lower = unit?.trim().toLowerCase();
+  if (lower === 'kcal') return 'kcal';
+  if (lower === 'kj') return 'kJ';
+  return null;
+}
+
 const readSchema = z.object({
   restaurant: str,
   dishes: z
@@ -148,7 +156,7 @@ const readSchema = z.object({
         comesWith: str,
         type: str,
         energy: num,
-        energyUnit: z.enum(['kcal', 'kJ']).nullable(),
+        energyUnit: z.string().nullable().transform(energyUnit),
         proteinG: num,
         carbsG: num,
         fatG: num,
@@ -179,12 +187,29 @@ const checkSchema = z.object({
 });
 
 const searchOutputSchema = z.union([
-  z.object({ results: z.array(z.object({ url: z.string(), title: z.string(), snippet: z.string() })) }),
-  z.object({ error: z.string(), statusCode: z.number().optional() }),
+  z.object({
+    results: z.array(
+      z.object({
+        url: z.string(),
+        title: z.string(),
+        snippet: z
+          .string()
+          .nullish()
+          .transform((snippet) => snippet ?? ''),
+      }),
+    ),
+  }),
+  z.object({ error: z.string(), statusCode: z.number().nullish() }),
 ]);
 
 function hasStatus429(value: unknown): boolean {
   return typeof value === 'object' && value !== null && 'statusCode' in value && value.statusCode === 429;
+}
+
+/** A 429 on the value itself or on its cause, whether the value is an Error or any other object. */
+function carries429(value: unknown): boolean {
+  if (hasStatus429(value)) return true;
+  return typeof value === 'object' && value !== null && 'cause' in value && hasStatus429(value.cause);
 }
 
 /** The one place a failure becomes one of the three errors callers handle. Each keeps the cause. */
@@ -196,9 +221,8 @@ export function toRestaurantAiError(err: unknown): Error {
   ) {
     return err;
   }
-  const cause = err instanceof Error ? err.cause : undefined;
   const searchRateLimited = err instanceof RestaurantSearchError && err.code !== null && SEARCH_RATE_LIMITS.has(err.code);
-  if (hasStatus429(err) || hasStatus429(cause) || searchRateLimited) {
+  if (carries429(err) || searchRateLimited) {
     return new RestaurantAiBusyError(undefined, { cause: err });
   }
   if (NoObjectGeneratedError.isInstance(err)) return new MalformedAnswerError(undefined, { cause: err });
@@ -243,7 +267,10 @@ export function createGatewayRestaurantAi(opts: { model?: LanguageModel } = {}):
         const output: unknown = result.toolResults[0]?.output;
         if (output !== undefined) return readSearchOutput(output);
         const toolError = result.content.find((part) => part.type === 'tool-error');
-        if (toolError) return readSearchOutput(toolError.error);
+        if (toolError) {
+          if (carries429(toolError.error)) throw new RestaurantAiBusyError(undefined, { cause: toolError.error });
+          return readSearchOutput(toolError.error);
+        }
         throw new RestaurantSearchError(null, null);
       } catch (err) {
         throw fail('search', err);

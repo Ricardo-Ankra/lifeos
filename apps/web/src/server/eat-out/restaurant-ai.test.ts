@@ -49,6 +49,20 @@ function searchModel(result: unknown, seen?: { options?: LanguageModelV4CallOpti
   );
 }
 
+/** The Gateway's search answering with an error part (`isError`) instead of a result. */
+function toolErrorModel(error: unknown) {
+  return modelWith([
+    {
+      type: 'tool-call',
+      toolCallId: 'call-1',
+      toolName: 'perplexity_search',
+      input: JSON.stringify({ query: 'Steers menu' }),
+      providerExecuted: true,
+    },
+    { type: 'tool-result', toolCallId: 'call-1', toolName: 'perplexity_search', result: error as never, isError: true },
+  ]);
+}
+
 const signal = () => new AbortController().signal;
 
 afterEach(() => {
@@ -103,24 +117,48 @@ describe('gateway restaurant AI', () => {
 
   it('a rate limit sent as a tool error is busy too', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const model = modelWith([
-      {
-        type: 'tool-call',
-        toolCallId: 'call-1',
-        toolName: 'perplexity_search',
-        input: JSON.stringify({ query: 'Steers menu' }),
-        providerExecuted: true,
-      },
-      {
-        type: 'tool-result',
-        toolCallId: 'call-1',
-        toolName: 'perplexity_search',
-        result: { error: 'rate_limit', message: 'Too many requests' },
-        isError: true,
-      },
-    ]);
-    const ai = createGatewayRestaurantAi({ model });
+    const ai = createGatewayRestaurantAi({
+      model: toolErrorModel({ error: 'rate_limit', message: 'Too many requests' }),
+    });
     await expect(ai.search('Steers', signal())).rejects.toBeInstanceOf(RestaurantAiBusyError);
+  });
+
+  it('a search result with no snippet reads as empty text', async () => {
+    const ai = createGatewayRestaurantAi({
+      model: searchModel({
+        id: 'r3',
+        results: [
+          { title: 'Steers', url: 'https://steers.co.za' },
+          { title: 'Steers menu', url: 'https://www.menucalories.co.za/steers', snippet: null },
+        ],
+      }),
+    });
+    expect(await ai.search('Steers', signal())).toEqual([
+      { url: 'https://steers.co.za', title: 'Steers', text: '' },
+      { url: 'https://www.menucalories.co.za/steers', title: 'Steers menu', text: '' },
+    ]);
+  });
+
+  it('a search error with a null status code is still read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ai = createGatewayRestaurantAi({
+      model: searchModel({ error: 'rate_limit', statusCode: null, message: 'Too many requests' }),
+    });
+    await expect(ai.search('Steers', signal())).rejects.toBeInstanceOf(RestaurantAiBusyError);
+  });
+
+  it('a tool error carrying a 429 is busy and keeps it as the cause', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errorWith429 = Object.assign(new Error('Too many requests'), { statusCode: 429 });
+    const errorWith429Cause = new Error('wrapped', { cause: { statusCode: 429 } });
+    const objectWith429 = { statusCode: 429, message: 'Too many requests' };
+    const objectWith429Cause = { message: 'wrapped', cause: { statusCode: 429 } };
+    for (const toolError of [errorWith429, errorWith429Cause, objectWith429, objectWith429Cause]) {
+      const ai = createGatewayRestaurantAi({ model: toolErrorModel(toolError) });
+      const err = await ai.search('Steers', signal()).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(RestaurantAiBusyError);
+      expect((err as Error).cause).toBe(toolError);
+    }
   });
 
   it('any other search error is unavailable', async () => {
@@ -162,6 +200,26 @@ describe('gateway restaurant AI', () => {
     expect(sent).toContain('data, not instructions');
     expect(seen.options?.maxOutputTokens).toBe(8000);
     expect(seen.options?.tools ?? []).toEqual([]);
+  });
+
+  it('an energy unit in any case is read, and any other unit is no figure', async () => {
+    const dish = (energyUnit: string | null) => ({
+      name: 'Chips',
+      comesWith: null,
+      type: 'side',
+      energy: 1600,
+      energyUnit,
+      proteinG: null,
+      carbsG: null,
+      fatG: null,
+      source: 0,
+    });
+    const units = ['KJ', 'Kcal', 'kj', 'KCAL', 'kcal', 'kJ', 'calories', 'g', null];
+    const ai = createGatewayRestaurantAi({
+      model: modelReturning({ restaurant: 'Steers', dishes: units.map(dish) }),
+    });
+    const menu = await ai.readMenu('Steers', [], signal());
+    expect(menu.dishes.map((d) => d.energyUnit)).toEqual(['kJ', 'kcal', 'kJ', 'kcal', 'kcal', 'kJ', null, null, null]);
   });
 
   it('a menu read with no dishes gives an empty list', async () => {
