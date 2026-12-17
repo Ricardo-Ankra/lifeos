@@ -211,7 +211,7 @@ export type LabelInput = { value: number; unit: EnergyUnit; proteinG: number; ca
 
 const KJ_PER_KCAL = 4.184;
 
-function checkLabel(input: LabelInput): Per100g {
+export function checkLabel(input: LabelInput): Per100g {
   const kcal = input.unit === 'kj' ? kjToKcal(input.value) : input.value;
   const p: Per100g = { kcal, proteinG: input.proteinG, carbsG: input.carbsG, fatG: input.fatG };
   const fields: Record<string, string> = {};
@@ -258,6 +258,19 @@ export async function applyLabel(
     if (!named || named.source !== 'usda') return upsertNamed(db, userId, target.name, target.state, fix);
   }
   return upsertNamed(db, userId, `${target.name} (pack)`, target.state, fix);
+}
+
+/**
+ * Saves a food read off a pack as a packaged ingredient, so it can be logged again. A USDA food of
+ * the same name stays intact: the label food then goes in as "<name> (pack)".
+ */
+export async function saveLabelFood(db: Db, userId: string, name: string, input: LabelInput): Promise<string> {
+  const trimmed = name.trim();
+  if (trimmed.length < 1 || trimmed.length > 200) throw new ValidationError({ name: 'Enter a name.' });
+  const fix: Fix = { per100g: checkLabel(input), source: 'label', kind: 'packaged', usdaFdcId: null };
+  const existing = await findByName(db, userId, trimmed, 'na');
+  if (existing && existing.source === 'usda') return upsertNamed(db, userId, `${trimmed} (pack)`, 'na', fix);
+  return upsertNamed(db, userId, trimmed, 'na', fix);
 }
 
 export async function deleteIfUnused(db: Db, userId: string, ingredientId: string): Promise<void> {

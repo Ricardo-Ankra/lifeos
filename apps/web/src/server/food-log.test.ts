@@ -13,6 +13,7 @@ import {
   deleteFoodEntry,
   estimateNote,
   listFood,
+  logLabel,
   logRecipe,
   logTyped,
   NotFoundError,
@@ -362,5 +363,25 @@ describe('logging from recipes and typed food', () => {
         { name: 'c', source: 'estimate' },
       ]),
     ).toBe('Estimated: a, c. Not counted: b.');
+  });
+  describe('logLabel', () => {
+    const label = { value: 1630, unit: 'kj' as const, proteinG: 10, carbsG: 60, fatG: 8 };
+
+    it('logs the label figures scaled to the grams eaten', async () => {
+      const { id } = await logLabel(db, userId, { name: 'Test muesli', label, grams: 90 }, now);
+      const [row] = (await listFood(db, userId, logDayFor(now))).filter((e) => e.id === id);
+      expect(row.name).toBe('Test muesli, 90 g');
+      expect(row.kcal).toBeCloseTo(350.6, 1);
+      expect(row.proteinG).toBeCloseTo(9);
+      expect(row.isEstimate).toBe(false);
+    });
+
+    it('rejects 0 g and 5001 g', async () => {
+      for (const grams of [0, 5001]) {
+        await expect(logLabel(db, userId, { name: 'x', label, grams }, now)).rejects.toSatisfy(
+          (e) => e instanceof ValidationError && 'grams' in e.fields,
+        );
+      }
+    });
   });
 });

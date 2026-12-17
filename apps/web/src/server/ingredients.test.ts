@@ -10,6 +10,7 @@ import {
   deleteIfUnused,
   getIngredients,
   listSavedRefs,
+  saveLabelFood,
   searchFoods,
 } from './ingredients';
 import { NotFoundError, ValidationError } from './errors';
@@ -382,5 +383,39 @@ describe('ingredients', () => {
     await deleteIfUnused(db, userId, unused.id);
     const left = await db.select().from(ingredient);
     expect(left.map((i) => i.id)).toEqual([used.id]);
+  });
+  describe('saveLabelFood', () => {
+    const label = { value: 400, unit: 'kcal' as const, proteinG: 10, carbsG: 50, fatG: 5 };
+
+    it('creates a label, packaged, na row and updates it on a second save', async () => {
+      const id = await saveLabelFood(db, userId, 'Test muesli', label);
+      const again = await saveLabelFood(db, userId, ' test  muesli ', { ...label, value: 450 });
+      expect(again).toBe(id);
+      const rows = await db.select().from(ingredient);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ source: 'label', kind: 'packaged', state: 'na', kcal: 450, usdaFdcId: null });
+    });
+
+    it('saves beside a USDA food of the same name and leaves it unchanged', async () => {
+      const usda = await createIngredient(db, userId, {
+        name: 'oil',
+        state: 'na',
+        kind: 'generic',
+        per100g: { kcal: 884, proteinG: 0, carbsG: 0, fatG: 100 },
+        source: 'usda',
+        usdaFdcId: 123,
+      });
+      const id = await saveLabelFood(db, userId, 'oil', { value: 800, unit: 'kcal', proteinG: 0, carbsG: 0, fatG: 90 });
+      expect(id).not.toBe(usda.id);
+      const rows = await db.select().from(ingredient);
+      expect(rows.map((r) => r.name).sort()).toEqual(['oil', 'oil (pack)']);
+      expect((await getIngredients(db, userId, [usda.id])).get(usda.id)?.kcal).toBe(884);
+    });
+
+    it('rejects a blank name', async () => {
+      await expect(saveLabelFood(db, userId, '   ', label)).rejects.toSatisfy(
+        (e) => e instanceof ValidationError && 'name' in e.fields,
+      );
+    });
   });
 });
