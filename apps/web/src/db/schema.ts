@@ -33,10 +33,15 @@ export const packUnitEnum = pgEnum('pack_unit', ['g', 'ml', 'each']);
 export const priceRunKindEnum = pgEnum('price_run_kind', ['daily', 'manual']);
 export const priceRunOutcomeEnum = pgEnum('price_run_outcome', ['running', 'ok', 'blocked', 'error']);
 
+export const dishTypeEnum = pgEnum('dish_type', ['main', 'light', 'side', 'dessert', 'drink']);
+export const dishBasisEnum = pgEnum('dish_basis', ['menu', 'estimate', 'owner']);
+
 export const mealSlotEnum = pgEnum('meal_slot', ['breakfast', 'lunch', 'dinner', 'snack']);
 
 export type MealSlot = (typeof mealSlotEnum.enumValues)[number];
 export type IngredientState = (typeof ingredientStateEnum.enumValues)[number];
+export type DishType = (typeof dishTypeEnum.enumValues)[number];
+export type DishBasis = (typeof dishBasisEnum.enumValues)[number];
 export type IngredientKind = (typeof ingredientKindEnum.enumValues)[number];
 export type NutritionSource = (typeof nutritionSourceEnum.enumValues)[number];
 export type Shop = (typeof shopEnum.enumValues)[number];
@@ -349,6 +354,49 @@ export const manualWorkout = pgTable(
   (t) => [index('manual_workout_user_day_idx').on(t.userId, t.day)],
 );
 
+export const restaurant = pgTable(
+  'restaurant',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: userId(),
+    name: text('name').notNull(),
+    normName: text('norm_name').notNull(),
+    // What the owner last typed to find the place, so an area or a confirmed misspelling opens the saved menu.
+    typedName: text('typed_name'),
+    menuReadAt: timestamp('menu_read_at', { withTimezone: true }),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('restaurant_user_name_unique').on(t.userId, t.normName)],
+);
+
+export const restaurantDish = pgTable(
+  'restaurant_dish',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurant.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    normName: text('norm_name').notNull(),
+    comesWith: text('comes_with'),
+    type: dishTypeEnum('type').notNull(),
+    kcal: doublePrecision('kcal').notNull(),
+    proteinG: doublePrecision('protein_g').notNull(),
+    carbsG: doublePrecision('carbs_g').notNull(),
+    fatG: doublePrecision('fat_g').notNull(),
+    basis: dishBasisEnum('basis').notNull(),
+    // The menu figure that looked wrong and was set aside, kept so the page can say so.
+    rejectedKcal: doublePrecision('rejected_kcal'),
+    sourceUrl: text('source_url'),
+    hidden: boolean('hidden').notNull().default(false),
+    addedByOwner: boolean('added_by_owner').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('restaurant_dish_name_unique').on(t.restaurantId, t.normName)],
+);
+
 /** App tables plus Better Auth tables: the schema passed to drizzle() and used by `Db`. */
 export const schema = {
   ...authSchema,
@@ -369,4 +417,6 @@ export const schema = {
   planItemEater,
   foodLog,
   manualWorkout,
+  restaurant,
+  restaurantDish,
 };

@@ -115,6 +115,12 @@ function partsOf(formatter: Intl.DateTimeFormat, day: Day): Record<string, strin
   return { ...parts, day: String(Number(parts.day)) };
 }
 
+/** "16 Dec". */
+export function formatShortDay(day: Day): string {
+  const p = partsOf(dayMonthFormatter, day);
+  return `${p.day} ${p.month}`;
+}
+
 /** "14 to 20 Dec", or "28 Dec to 3 Jan" when the week spans two months. */
 export function formatWeekRange(weekStart: Day): string {
   const first = partsOf(dayMonthFormatter, weekStart);

@@ -1,14 +1,22 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { foodLog, ingredient, planItemEater, recipe, recipeLine } from '@/db/schema';
+import { foodLog, planItem, planItemEater } from '@/db/schema';
 import { closeTestDbs } from '@/db/test-db';
 import { addEater, listEaters, updateEater } from './eaters';
 import { NotFoundError, ValidationError } from './errors';
 import { deleteFoodEntry } from './food-log';
 import { addPlanItems, loadWeekPlan } from './plan';
-import { confirmPlanItem, logPlanItemPortion, skipPlanItem, undoConfirm, unskipPlanItem } from './plan-log';
-import { addOtherUser, setup } from './test-helpers';
+import {
+  confirmPlanItem,
+  logPlanItemPortion,
+  PLAN_CHANGED,
+  replacePlanItems,
+  skipPlanItem,
+  undoConfirm,
+  unskipPlanItem,
+} from './plan-log';
+import { addOtherUser, addTestRecipe, setup } from './test-helpers';
 
 afterEach(closeTestDbs);
 
@@ -16,39 +24,10 @@ afterEach(closeTestDbs);
 const NOW = new Date('2026-12-15T08:00:00Z');
 const WEEK = '2026-12-14';
 
-async function makeRecipe(db: Db, userId: string, name: string, kcal: number): Promise<string> {
-  const [ing] = await db
-    .insert(ingredient)
-    .values({
-      userId,
-      name: `${name} stuff`,
-      normName: `${name} stuff`.toLowerCase(),
-      state: 'raw',
-      kind: 'generic',
-      kcal,
-      proteinG: 10,
-      carbsG: 0,
-      fatG: 0,
-      source: 'usda',
-    })
-    .returning({ id: ingredient.id });
-  const [r] = await db.insert(recipe).values({ userId, name, portions: 1, ingredientText: '' }).returning({ id: recipe.id });
-  await db.insert(recipeLine).values({
-    recipeId: r.id,
-    position: 0,
-    sourceText: '100 g stuff',
-    name: 'stuff',
-    state: 'raw',
-    grams: 100,
-    ingredientId: ing.id,
-  });
-  return r.id;
-}
-
 async function world(kcal = 600) {
   const { db, userId } = await setup();
   const [owner] = await listEaters(db, userId);
-  const recipeId = await makeRecipe(db, userId, 'Stew', kcal);
+  const recipeId = await addTestRecipe(db, userId, 'Stew', kcal);
   const plan = async (day: string, slot: 'breakfast' | 'lunch' | 'dinner' = 'dinner', eaterIds = [owner.id]) =>
     (await addPlanItems(db, userId, { recipeId, slot, days: [day], eaterIds }, NOW))[0];
   const logs = () => db.select().from(foodLog).where(eq(foodLog.userId, userId));
@@ -183,5 +162,118 @@ describe('undo, skip and unskip', () => {
     const id = await plan('2026-12-15');
     await confirmPlanItem(db, userId, id, NOW);
     expect(await message(skipPlanItem(db, userId, id, NOW))).toBe('Undo the confirm first.');
+  });
+});
+
+describe('replace planned meals', () => {
+  const TODAY = '2026-12-15';
+  const item = async (db: Db, userId: string, id: string) =>
+    (await loadWeekPlan(db, userId, WEEK, NOW)).flatMap((d) => d.items).find((i) => i.id === id);
+  const LONG_AGO = new Date('2026-01-01T00:00:00Z');
+  /** Sets the meal's updatedAt far back, so a change to it shows. */
+  const age = (db: Db, id: string) => db.update(planItem).set({ updatedAt: LONG_AGO }).where(eq(planItem.id, id));
+  const touched = async (db: Db, id: string) =>
+    (await db.select({ at: planItem.updatedAt }).from(planItem).where(eq(planItem.id, id)))[0].at > LONG_AGO;
+
+  it('skips a meal only the owner eats, inside a transaction', async () => {
+    const { db, userId, plan } = await world();
+    const id = await plan(TODAY, 'lunch');
+    await age(db, id);
+    await db.transaction((tx) => replacePlanItems(tx, userId, [id], TODAY));
+    expect(await item(db, userId, id)).toMatchObject({ status: 'skipped', ownerEats: true });
+    expect(await touched(db, id)).toBe(true);
+  });
+
+  it('takes only the owner off a shared meal', async () => {
+    const { db, userId, owner, plan } = await world();
+    const kid = await addEater(db, userId, { name: 'Kid', factor: 0.5 });
+    const id = await plan(TODAY, 'lunch', [owner.id, kid.id]);
+    await age(db, id);
+    await db.transaction((tx) => replacePlanItems(tx, userId, [id], TODAY));
+    const after = await item(db, userId, id);
+    expect(after).toMatchObject({ status: 'planned', ownerEats: false });
+    expect(after?.eaters.map((e) => e.id)).toEqual([kid.id]);
+    expect(await touched(db, id)).toBe(true);
+  });
+
+  it('ignores repeats and refuses more than ten', async () => {
+    const { db, userId, plan } = await world();
+    const id = await plan(TODAY, 'lunch');
+    const other = await plan(TODAY, 'dinner');
+    await db.transaction((tx) => replacePlanItems(tx, userId, Array.from({ length: 12 }, () => id), TODAY));
+    expect((await item(db, userId, id))?.status).toBe('skipped');
+    const many = [other, ...Array.from({ length: 10 }, () => crypto.randomUUID())];
+    expect(await message(db.transaction((tx) => replacePlanItems(tx, userId, many, TODAY)))).toBe(PLAN_CHANGED);
+    expect((await item(db, userId, other))?.status).toBe('planned');
+    await expect(db.transaction((tx) => replacePlanItems(tx, userId, [], TODAY))).resolves.toBeUndefined();
+  });
+
+  it('accepts exactly ten meals', async () => {
+    const { db, userId, plan } = await world();
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i++) ids.push(await plan(TODAY, 'lunch'));
+    await db.transaction((tx) => replacePlanItems(tx, userId, ids, TODAY));
+    for (const id of ids) expect((await item(db, userId, id))?.status).toBe('skipped');
+  });
+
+  it('refuses a malformed id as a changed plan', async () => {
+    const { db, userId, plan } = await world();
+    const id = await plan(TODAY, 'lunch');
+    for (const ids of [['nope'], [id, 'nope'], [id, 42]]) {
+      const replacing = ids as string[];
+      expect(await message(db.transaction((tx) => replacePlanItems(tx, userId, replacing, TODAY)))).toBe(PLAN_CHANGED);
+    }
+    expect((await item(db, userId, id))?.status).toBe('planned');
+  });
+
+  it.each([
+    ['on another day', async (w: Awaited<ReturnType<typeof world>>) => w.plan('2026-12-14', 'lunch')],
+    [
+      'confirmed',
+      async (w: Awaited<ReturnType<typeof world>>) => {
+        const id = await w.plan(TODAY, 'lunch');
+        await confirmPlanItem(w.db, w.userId, id, NOW);
+        return id;
+      },
+    ],
+    [
+      'skipped',
+      async (w: Awaited<ReturnType<typeof world>>) => {
+        const id = await w.plan(TODAY, 'lunch');
+        await skipPlanItem(w.db, w.userId, id, NOW);
+        return id;
+      },
+    ],
+    [
+      'removed',
+      async (w: Awaited<ReturnType<typeof world>>) => {
+        const id = await w.plan(TODAY, 'lunch');
+        await w.db.delete(planItem).where(eq(planItem.id, id));
+        return id;
+      },
+    ],
+    [
+      'not eaten by the owner',
+      async (w: Awaited<ReturnType<typeof world>>) => {
+        const kid = await addEater(w.db, w.userId, { name: 'Kid', factor: 0.5 });
+        return w.plan(TODAY, 'lunch', [kid.id]);
+      },
+    ],
+    [
+      "another owner's",
+      async (w: Awaited<ReturnType<typeof world>>) => {
+        const id = await w.plan(TODAY, 'lunch');
+        await w.db.update(planItem).set({ userId: await addOtherUser(w.db) }).where(eq(planItem.id, id));
+        return id;
+      },
+    ],
+  ])('refuses a meal %s and changes nothing', async (_, make) => {
+    const w = await world();
+    const bad = await make(w);
+    const good = await w.plan(TODAY, 'dinner');
+    expect(await message(w.db.transaction((tx) => replacePlanItems(tx, w.userId, [good, bad], TODAY)))).toBe(
+      PLAN_CHANGED,
+    );
+    expect(await item(w.db, w.userId, good)).toMatchObject({ status: 'planned', ownerEats: true });
   });
 });
