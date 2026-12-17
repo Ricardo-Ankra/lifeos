@@ -4,11 +4,20 @@ import { foodLog } from '@/db/schema';
 import { logDayFor } from '@/domain/dates';
 import { dishNote, lighterFigure } from '@/domain/dish-figures';
 import type { Nutrition } from '@/domain/nutrition';
-import { NotFoundError, parseInput, ValidationError } from '../errors';
+import { NotFoundError, parseInput } from '../errors';
 import { oneDecimal } from '../food-log';
 import { replacePlanItems } from '../plan-log';
 import { numberIn } from '../schemas';
-import { CHANGE_MAX, checkedSchema, DISH_GONE, saveDish, type DishRef, type RestaurantRef } from './dishes';
+import {
+  CHANGE_MAX,
+  checkedSchema,
+  DISH_GONE,
+  dishGone,
+  isObject,
+  saveDish,
+  type DishRef,
+  type RestaurantRef,
+} from './dishes';
 import {
   checkRestaurantName,
   ESTIMATE_MAX_KCAL,
@@ -36,8 +45,6 @@ const lighterSchema = z
   })
   .nullable();
 
-const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
-const dishGone = () => new ValidationError({ form: DISH_GONE });
 
 /** The restaurant's name for a dish that is logged without being saved: the saved name, else as typed. */
 async function placeName(tx: Db, userId: string, where: RestaurantRef): Promise<string> {

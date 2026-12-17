@@ -54,9 +54,9 @@ export const checkedSchema = z.object({
 
 type Place = { kind: 'saved'; id: string; name: string } | { kind: 'typed'; name: string };
 
-const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
+export const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
 
-const dishGone = () => new ValidationError({ form: DISH_GONE });
+export const dishGone = () => new ValidationError({ form: DISH_GONE });
 
 /** The owner's saved restaurant by id or by name, or the typed name when none is saved. */
 async function findPlace(db: Db, userId: string, where: RestaurantRef): Promise<Place> {

@@ -189,7 +189,7 @@ describe('replace planned meals', () => {
     const kid = await addEater(db, userId, { name: 'Kid', factor: 0.5 });
     const id = await plan(TODAY, 'lunch', [owner.id, kid.id]);
     await age(db, id);
-    await replacePlanItems(db, userId, [id], TODAY);
+    await db.transaction((tx) => replacePlanItems(tx, userId, [id], TODAY));
     const after = await item(db, userId, id);
     expect(after).toMatchObject({ status: 'planned', ownerEats: false });
     expect(after?.eaters.map((e) => e.id)).toEqual([kid.id]);
@@ -200,17 +200,27 @@ describe('replace planned meals', () => {
     const { db, userId, plan } = await world();
     const id = await plan(TODAY, 'lunch');
     const other = await plan(TODAY, 'dinner');
-    await replacePlanItems(db, userId, Array.from({ length: 12 }, () => id), TODAY);
+    await db.transaction((tx) => replacePlanItems(tx, userId, Array.from({ length: 12 }, () => id), TODAY));
     expect((await item(db, userId, id))?.status).toBe('skipped');
     const many = [other, ...Array.from({ length: 10 }, () => crypto.randomUUID())];
-    expect(await message(replacePlanItems(db, userId, many, TODAY))).toBe(PLAN_CHANGED);
+    expect(await message(db.transaction((tx) => replacePlanItems(tx, userId, many, TODAY)))).toBe(PLAN_CHANGED);
     expect((await item(db, userId, other))?.status).toBe('planned');
-    await expect(replacePlanItems(db, userId, [], TODAY)).resolves.toBeUndefined();
+    await expect(db.transaction((tx) => replacePlanItems(tx, userId, [], TODAY))).resolves.toBeUndefined();
+  });
+
+  it('accepts exactly ten meals', async () => {
+    const { db, userId, plan } = await world();
+    const ids: string[] = [];
+    for (let i = 0; i < 10; i++) ids.push(await plan(TODAY, 'lunch'));
+    await db.transaction((tx) => replacePlanItems(tx, userId, ids, TODAY));
+    for (const id of ids) expect((await item(db, userId, id))?.status).toBe('skipped');
   });
 
   it('refuses a malformed id', async () => {
     const { db, userId } = await world();
-    await expect(replacePlanItems(db, userId, ['nope'], TODAY)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(db.transaction((tx) => replacePlanItems(tx, userId, ['nope'], TODAY))).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
   });
 
   it.each([

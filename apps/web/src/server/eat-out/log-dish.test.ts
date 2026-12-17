@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { foodLog, planItem, planItemEater, restaurant, restaurantDish } from '@/db/schema';
@@ -12,8 +12,14 @@ import { loadShoppingList } from '../shop/list';
 import { addOtherUser, addTestRecipe, setup } from '../test-helpers';
 import { DISH_GONE } from './dishes';
 import { logDish, type LogDishInput } from './log-dish';
-import { loadRestaurant, lookupMenu } from './menus';
+import { loadRestaurant, lookupMenu, touchRestaurant } from './menus';
 import { createFakeRestaurantAi } from './restaurant-ai-fake';
+
+// touchRestaurant is the last step of logDish; wrapped so one test can make it fail.
+vi.mock('./menus', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./menus')>();
+  return { ...actual, touchRestaurant: vi.fn(actual.touchRestaurant) };
+});
 
 afterEach(closeTestDbs);
 
@@ -295,6 +301,26 @@ describe('logDish', () => {
     expect(await w.counts()).toEqual(before);
     expect(await w.item(other)).toMatchObject({ status: 'planned', ownerEats: true });
     expect(await w.lastUsed()).toEqual(LOOKED_UP);
+  });
+
+  it('a failure after the meals are replaced rolls everything back', async () => {
+    const { db, userId, owner, plan, item, logs, counts, lastUsed } = await world();
+    const kid = await addEater(db, userId, { name: 'Kid', factor: 0.5 });
+    const alone = await plan(TODAY, 'lunch');
+    const shared = await plan(TODAY, 'lunch', [owner.id, kid.id]);
+    const before = await counts();
+    vi.mocked(touchRestaurant).mockClear().mockRejectedValueOnce(new Error('touch failed'));
+    const typed = input({ where: { name: 'Moonlight Grill' }, dish: { checked: PRAWN_CURRY }, replacing: [alone, shared] });
+    await expect(logDish(db, userId, typed, NOW)).rejects.toThrow('touch failed');
+    expect(vi.mocked(touchRestaurant)).toHaveBeenCalledTimes(1);
+
+    expect(await item(alone)).toMatchObject({ status: 'planned', ownerEats: true });
+    const sharedAfter = await item(shared);
+    expect(sharedAfter).toMatchObject({ status: 'planned', ownerEats: true });
+    expect(sharedAfter?.eaters.map((e) => e.id).sort()).toEqual([owner.id, kid.id].sort());
+    expect(await logs()).toHaveLength(0);
+    expect(await counts()).toEqual(before);
+    expect(await lastUsed()).toEqual(LOOKED_UP);
   });
 
   it('a dish that has gone logs nothing', async () => {
