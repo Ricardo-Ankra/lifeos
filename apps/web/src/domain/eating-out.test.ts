@@ -121,6 +121,13 @@ describe('effect on the day', () => {
     expect(dishEffect(0, 100)).toEqual({ kind: 'over', kcal: 100 });
     expect(dishEffect(100.4, 50.2)).toEqual({ kind: 'left', kcal: 50 });
   });
+  it('says nothing when the room rounds to nothing', () => {
+    expect(roomText({ kcal: 4, laterMeals: [] }, 'dinner', 'kcal')).toBeNull();
+    expect(roomText({ kcal: 4.9, laterMeals: ['dinner'] }, 'lunch', 'kcal')).toBeNull();
+    expect(roomText({ kcal: 5, laterMeals: [] }, 'dinner', 'kcal')).toBe('About 10 kcal for dinner');
+    expect(roomText({ kcal: 1, laterMeals: [] }, 'dinner', 'kj')).toBeNull();
+    expect(roomText({ kcal: 2, laterMeals: [] }, 'dinner', 'kj')).toBe('About 10 kJ for dinner');
+  });
   it('leaves off "leaving room for" when nothing is later', () => {
     expect(roomText({ kcal: 1300, laterMeals: [] }, 'dinner', 'kcal')).toBe('About 1,300 kcal for dinner');
   });

@@ -136,9 +136,9 @@ export default async function EatOutPage({ searchParams }: { searchParams: Promi
 
         {restaurant && (
           // Keyed by the restaurant's name key, so a typed restaurant that is saved keeps its
-          // checked dishes, and by the log day, so a new day starts again from its own meal.
+          // checked dishes. A new log day resets the meal inside, keeping any refused log's error.
           <EatOutScreen
-            key={`${restaurantKey(restaurant.name)}:${day.day}`}
+            key={restaurantKey(restaurant.name)}
             restaurant={restaurant}
             day={day}
             unit={week.energyUnit}

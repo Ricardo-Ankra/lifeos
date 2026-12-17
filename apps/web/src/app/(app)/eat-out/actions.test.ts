@@ -25,6 +25,7 @@ vi.mock('@/server/eat-out/dishes', () => ({
   setDishHidden: (...args: unknown[]) => setDishHidden(...args),
   DISH_GONE: 'That dish is no longer on this menu. Pick it again.',
   isObject: (value: unknown) => typeof value === 'object' && value !== null,
+  KCAL_MESSAGE: 'Enter calories from 1 to 4,000 kcal.',
 }));
 vi.mock('next/cache', () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
 

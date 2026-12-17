@@ -140,6 +140,14 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
   const mealId = useId();
   const [meal, setMeal] = useState<Slot>(day.startMeal);
   const [replace, setReplace] = useState(true);
+  // A new log day starts again from its own meal. The screen is not remounted for it, so a
+  // refused log's error, read again just as the day turns over, stays in view.
+  const [mealDay, setMealDay] = useState(day.day);
+  if (mealDay !== day.day) {
+    setMealDay(day.day);
+    setMeal(day.startMeal);
+    setReplace(true);
+  }
   /** The last refused log, by where it was asked: `pick:`, `rest:` or `check:`. */
   const [logError, setLogError] = useState<{ key: string; message: string } | null>(null);
   const [logging, startLog] = useTransition();

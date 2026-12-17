@@ -191,7 +191,10 @@ const searchOutputSchema = z.union([
     results: z.array(
       z.object({
         url: z.string(),
-        title: z.string(),
+        title: z
+          .string()
+          .nullish()
+          .transform((title) => title ?? ''),
         snippet: z
           .string()
           .nullish()

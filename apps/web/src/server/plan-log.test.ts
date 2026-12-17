@@ -216,11 +216,14 @@ describe('replace planned meals', () => {
     for (const id of ids) expect((await item(db, userId, id))?.status).toBe('skipped');
   });
 
-  it('refuses a malformed id', async () => {
-    const { db, userId } = await world();
-    await expect(db.transaction((tx) => replacePlanItems(tx, userId, ['nope'], TODAY))).rejects.toBeInstanceOf(
-      NotFoundError,
-    );
+  it('refuses a malformed id as a changed plan', async () => {
+    const { db, userId, plan } = await world();
+    const id = await plan(TODAY, 'lunch');
+    for (const ids of [['nope'], [id, 'nope'], [id, 42]]) {
+      const replacing = ids as string[];
+      expect(await message(db.transaction((tx) => replacePlanItems(tx, userId, replacing, TODAY)))).toBe(PLAN_CHANGED);
+    }
+    expect((await item(db, userId, id))?.status).toBe('planned');
   });
 
   it.each([

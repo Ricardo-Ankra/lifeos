@@ -188,6 +188,34 @@ describe('lookupMenu', () => {
     expect((await rowCounts(db)).restaurants).toBe(1);
   });
 
+  it('a saved chain typed with another area opens the saved menu without asking the AI', async () => {
+    const { db, userId } = await setup();
+    const [hussar] = await db
+      .insert(restaurant)
+      .values({ userId, name: 'The Hussar Grill', normName: 'hussar grill', typedName: 'hussar grill camps bay', lastUsedAt: NOW })
+      .returning();
+    const ai = createFakeRestaurantAi();
+    const steersId = readyId(await lookupMenu(db, userId, ai, 'steers', signal(), NOW));
+    ai.calls.length = 0;
+
+    expect(readyId(await lookupMenu(db, userId, ai, 'hussar grill rosebank', signal(), LATER))).toBe(hussar.id);
+    expect(readyId(await lookupMenu(db, userId, ai, 'steers rosebank', signal(), LATER))).toBe(steersId);
+    expect(ai.calls).toEqual([]);
+    const [row] = await db.select().from(restaurant).where(eq(restaurant.id, hussar.id));
+    expect(row.typedName).toBe('hussar grill camps bay');
+    expect(row.lastUsedAt.toISOString()).toBe(LATER.toISOString());
+    expect((await rowCounts(db)).restaurants).toBe(2);
+  });
+
+  it('a saved name inside another one does not open for it', async () => {
+    const { db, userId } = await setup();
+    await db.insert(restaurant).values({ userId, name: 'The Grill', normName: 'grill', menuReadAt: null });
+    const ai = createFakeRestaurantAi();
+    const draft = draftOf(await lookupMenu(db, userId, ai, 'hussar grill', signal(), NOW));
+    expect(draft.foundName).toBe('Moonlight Grill');
+    expect(ai.calls).toEqual(['search', 'readMenu']);
+  });
+
   it('a different restaurant is asked about and nothing is saved', async () => {
     const { db, userId } = await setup();
     const ai = createFakeRestaurantAi();
@@ -713,5 +741,24 @@ describe('findRestaurant', () => {
     expect(await findRestaurant(db, userId, 'Steers, Rosebank')).toBe(usedLast.id);
     expect(await findRestaurant(db, userId, 'nowhere')).toBeNull();
     expect(await findRestaurant(db, userId, '!!')).toBeNull();
+  });
+
+  it('a saved name followed by an area opens that restaurant, the longest name winning', async () => {
+    const { db, userId } = await setup();
+    const [steers, steersRosebank, theGrill] = await db
+      .insert(restaurant)
+      .values([
+        { userId, name: 'Steers', normName: 'steers', lastUsedAt: new Date(Date.UTC(2026, 0, 9)) },
+        { userId, name: 'Steers Rosebank', normName: 'steers rosebank', lastUsedAt: new Date(Date.UTC(2026, 0, 1)) },
+        { userId, name: 'The Grill', normName: 'grill' },
+      ])
+      .returning();
+    expect(await findRestaurant(db, userId, 'Steers Sandton')).toBe(steers.id);
+    expect(await findRestaurant(db, userId, 'steers rosebank mall')).toBe(steersRosebank.id);
+    expect(await findRestaurant(db, userId, 'Grill, Camps Bay')).toBe(theGrill.id);
+    // A saved name must start what was typed, as whole words.
+    expect(await findRestaurant(db, userId, 'hussar grill')).toBeNull();
+    expect(await findRestaurant(db, userId, 'steersville')).toBeNull();
+    expect(await findRestaurant(db, await addOtherUser(db), 'steers sandton')).toBeNull();
   });
 });

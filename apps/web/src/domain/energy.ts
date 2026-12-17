@@ -24,10 +24,15 @@ export function kcalToKj(kcal: number): number {
   return kcal * KJ_PER_KCAL;
 }
 
+/** The value `formatEnergy` shows, in the owner's unit and rounded, as a number. */
+export function roundedEnergy(kcal: number, unit: EnergyUnit, roundTo: 1 | 10 = 1): number {
+  const value = unit === 'kj' ? kcalToKj(kcal) : kcal;
+  return Math.round(value / roundTo) * roundTo;
+}
+
 /** The figure `formatEnergy` shows, without the unit name: "1,340". */
 export function formatEnergyNumber(kcal: number, unit: EnergyUnit, roundTo: 1 | 10 = 1): string {
-  const value = unit === 'kj' ? kcalToKj(kcal) : kcal;
-  const rounded = Math.round(value / roundTo) * roundTo;
+  const rounded = roundedEnergy(kcal, unit, roundTo);
   return new Intl.NumberFormat('en-US').format(rounded);
 }
 

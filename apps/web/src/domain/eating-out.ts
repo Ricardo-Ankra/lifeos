@@ -1,6 +1,6 @@
 import type { DishBasis, DishType } from '../db/schema';
 import { localDay, localMinutes, logDayFor, type Day } from './dates';
-import { formatEnergy, formatEnergyNumber, type EnergyUnit } from './energy';
+import { formatEnergy, formatEnergyNumber, roundedEnergy, type EnergyUnit } from './energy';
 import { SLOT_TIMES, type Slot } from './forecast';
 import type { Nutrition } from './nutrition';
 import { joinSlots, type PlanStatus } from './plan';
@@ -125,7 +125,8 @@ export function effectText(effect: DishEffect, unit: EnergyUnit): string {
 }
 
 export function roomText(room: MealRoom, meal: Slot, unit: EnergyUnit): string | null {
-  if (room.kcal <= 0) return null;
+  // A room that rounds to nothing is no room, so "About 0 kcal" is never shown.
+  if (roundedEnergy(room.kcal, unit, 10) <= 0) return null;
   const name = meal === 'snack' ? 'a snack' : meal;
   const base = `About ${formatEnergy(room.kcal, unit, 10)} for ${name}`;
   return room.laterMeals.length > 0 ? `${base}, leaving room for ${joinSlots(room.laterMeals)}` : base;

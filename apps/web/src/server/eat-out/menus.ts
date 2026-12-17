@@ -67,7 +67,11 @@ export async function askTwice<T>(ask: () => Promise<T>): Promise<T> {
   }
 }
 
-/** A saved restaurant by its name, then by what was typed to find it last time, newest use first. */
+/**
+ * A saved restaurant by its name, then by what was typed to find it last time, newest use first.
+ * Failing both, one whose saved name starts what was typed, as whole words, so a chain typed with
+ * another area opens its saved menu: the longest saved name wins, then the newest use.
+ */
 export async function findRestaurant(db: Db, userId: string, name: string): Promise<string | null> {
   const key = restaurantKey(name);
   if (key === '') return null;
@@ -82,7 +86,15 @@ export async function findRestaurant(db: Db, userId: string, name: string): Prom
     .where(and(eq(restaurant.userId, userId), eq(restaurant.typedName, key)))
     .orderBy(desc(restaurant.lastUsedAt))
     .limit(1);
-  return byTyped?.id ?? null;
+  if (byTyped) return byTyped.id;
+  const saved = await db
+    .select({ id: restaurant.id, normName: restaurant.normName, lastUsedAt: restaurant.lastUsedAt })
+    .from(restaurant)
+    .where(eq(restaurant.userId, userId));
+  const [byStart] = saved
+    .filter((r) => r.normName !== '' && key.startsWith(`${r.normName} `))
+    .sort((a, b) => b.normName.length - a.normName.length || b.lastUsedAt.getTime() - a.lastUsedAt.getTime());
+  return byStart?.id ?? null;
 }
 
 export async function ownedRestaurant(db: Db, userId: string, id: string): Promise<RestaurantRow> {

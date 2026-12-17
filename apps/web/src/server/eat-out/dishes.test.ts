@@ -6,7 +6,7 @@ import type { CheckedDish, DishView } from '@/domain/eating-out';
 import { closeTestDbs } from '@/db/test-db';
 import { NotFoundError, ValidationError } from '../errors';
 import { addOtherUser, setup } from '../test-helpers';
-import { checkDishes, correctDish, DISH_GONE, saveDish, setDishHidden } from './dishes';
+import { checkDishes, correctDish, DISH_GONE, KCAL_MESSAGE, saveDish, setDishHidden } from './dishes';
 import { findRestaurant, loadRestaurant, lookupMenu, refreshMenu, type LookupResult } from './menus';
 import { MalformedAnswerError, type RawCheck, type RestaurantAi } from './restaurant-ai';
 import { createFakeRestaurantAi } from './restaurant-ai-fake';
@@ -17,7 +17,6 @@ const NOW = new Date('2026-12-16T10:00:00Z');
 const LATER = new Date('2026-12-20T10:00:00Z');
 const signal = () => new AbortController().signal;
 const BLANK = { proteinG: null, carbsG: null, fatG: null };
-const KCAL_MESSAGE = 'Enter calories from 1 to 4,000 kcal.';
 const JOES = { name: 'Joes' };
 
 const PRAWN_CURRY: CheckedDish = {
@@ -361,6 +360,30 @@ describe('checkDishes', () => {
     expect(rows[0].dish.figure.kcal).toBe(1000);
   });
 
+  it('a typed dish named like a saved one is that saved dish, with the figure that gets logged', async () => {
+    const { db, userId } = await setup();
+    const id = await steers(db, userId);
+    const ribs = await dishNamed(db, userId, id, 'Ribs 400 g');
+    await correctDish(db, userId, { id }, { dishId: ribs.id }, { kcal: 1300, ...BLANK }, NOW);
+    const saved = await dishNamed(db, userId, id, 'Ribs 400 g');
+    const before = await rowCounts(db);
+    // The model leaves savedRef out but names the dish as the menu does, with its own estimate.
+    const byName = answering([rawCheck(0, { savedRef: null, name: 'ribs 400 G', kcal: 1600 })]);
+    const byTyped = answering([rawCheck(0, { savedRef: 42, name: null, kcal: 1600 })]);
+    for (const ai of [byName, byTyped]) {
+      const { rows, missed } = await checkDishes(db, userId, ai, { id }, 'Ribs 400 g', signal());
+      expect(missed).toEqual([]);
+      expect(rows).toEqual([
+        { dishId: ribs.id, dish: { name: 'Ribs 400 g', comesWith: null, type: 'main', figure: saved.figure }, lighter: null },
+      ]);
+      expect(rows[0].dish.figure.kcal).toBe(1300);
+      // Logging the row gives the same dish and figure.
+      const logged = await db.transaction((tx) => saveDish(tx, userId, { id }, { dishId: rows[0].dishId ?? '' }, NOW));
+      expect(logged.dish.figure).toEqual(rows[0].dish.figure);
+    }
+    expect(await rowCounts(db)).toEqual(before);
+  });
+
   it('the AI is never sent a figure', async () => {
     const { db, userId } = await setup();
     const id = await steers(db, userId);
@@ -477,6 +500,10 @@ describe('checkDishes', () => {
     const result = await checkDishes(db, userId, ai, { name: 'Joes' }, 'prawn curry', signal());
     expect(result.rows).toHaveLength(1);
     expect(n).toBe(2);
+  });
+
+  it('one message for figures out of range', () => {
+    expect(KCAL_MESSAGE).toBe('Enter calories from 1 to 4,000 kcal.');
   });
 
   it('limits', async () => {

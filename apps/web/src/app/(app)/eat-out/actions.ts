@@ -10,6 +10,7 @@ import {
   correctDish,
   DISH_GONE,
   isObject,
+  KCAL_MESSAGE,
   setDishHidden,
   type DishRef,
   type RestaurantRef,
@@ -25,7 +26,6 @@ export type LookupAnswer = LookupResult | { status: 'error'; error: string };
 
 /** One limit for every AI request an action makes. */
 const LOOKUP_MS = 45_000;
-const KCAL_MESSAGE = 'Enter calories from 1 to 4,000 kcal.';
 
 /** What the owner is told when an action fails. Only an unexpected failure is logged, and never with owner text. */
 function actionError(what: string, err: unknown): string {

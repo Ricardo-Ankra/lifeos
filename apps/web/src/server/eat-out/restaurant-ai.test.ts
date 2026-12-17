@@ -139,6 +139,24 @@ describe('gateway restaurant AI', () => {
     ]);
   });
 
+  it('a search result with no title reads as an empty title, and the others are kept', async () => {
+    const ai = createGatewayRestaurantAi({
+      model: searchModel({
+        id: 'r3',
+        results: [
+          { url: 'https://steers.co.za', snippet: 'Order online' },
+          { title: null, url: 'https://www.menucalories.co.za/steers', snippet: 'King burger 2,900 kJ' },
+          { title: 'Steers menu', url: 'https://www.menucalories.co.za/steers-menu', snippet: 'Chips' },
+        ],
+      }),
+    });
+    expect(await ai.search('Steers', signal())).toEqual([
+      { url: 'https://steers.co.za', title: '', text: 'Order online' },
+      { url: 'https://www.menucalories.co.za/steers', title: '', text: 'King burger 2,900 kJ' },
+      { url: 'https://www.menucalories.co.za/steers-menu', title: 'Steers menu', text: 'Chips' },
+    ]);
+  });
+
   it('a search error with a null status code is still read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const ai = createGatewayRestaurantAi({

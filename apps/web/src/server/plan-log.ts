@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
+import { z } from 'zod';
 import type { Db } from '@/db/client';
 import { foodLog, planItem, planItemEater } from '@/db/schema';
 import { logDayFor, type Day } from '@/domain/dates';
@@ -131,7 +132,8 @@ export async function replacePlanItems(tx: Db, userId: string, ids: string[], da
   if (!Array.isArray(ids)) throw new ValidationError({ form: PLAN_CHANGED });
   const unique = [...new Set(ids)];
   if (unique.length > MAX_REPLACED) throw new ValidationError({ form: PLAN_CHANGED });
-  for (const id of unique) checkId(id, 'Meal');
+  // A malformed id is a meal the page no longer has right, so it reads as a changed plan.
+  if (unique.some((id) => !z.uuid().safeParse(id).success)) throw new ValidationError({ form: PLAN_CHANGED });
   if (unique.length === 0) return;
   unique.sort();
 

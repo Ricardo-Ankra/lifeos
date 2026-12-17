@@ -240,6 +240,62 @@ test("replaces tonight's planned meal", async ({ page }) => {
   await removeTodaysDinner(page);
 });
 
+/** The day after a 'YYYY-MM-DD' day. */
+function nextDay(day: string): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+test('a changed plan stays said when the log day turns over', async ({ page, context }) => {
+  await planTodaysDinner(page);
+  await find(page, 'steers');
+  await chooseDinner(page);
+  const replaces = page.getByRole('checkbox', { name: `Replaces ${PLANNED_MEAL}` });
+  await expect(replaces).toBeChecked();
+
+  // The planned dinner goes in another tab, so logging in its place is refused.
+  const other = await context.newPage();
+  await removeTodaysDinner(other);
+  await other.close();
+
+  // The page data read after the refusal comes from the next log day, as it would just after
+  // the day turns over. The server clock cannot be moved, so the day in that data is.
+  let rewrite: () => void = () => {};
+  const rewritten = new Promise<void>((resolve) => (rewrite = resolve));
+  await page.route(
+    (url) => url.pathname === '/eat-out',
+    async (route) => {
+      const headers = route.request().headers();
+      if (route.request().method() !== 'GET' || headers['rsc'] !== '1' || headers['next-router-prefetch']) {
+        await route.fallback();
+        return;
+      }
+      const response = await route.fetch();
+      const body = await response.text();
+      const today = /"day":"(\d{4}-\d{2}-\d{2})"/.exec(body)?.[1];
+      const served = { ...response.headers() };
+      delete served['content-encoding'];
+      delete served['content-length'];
+      if (!today) {
+        await route.fulfill({ response, headers: served, body });
+        return;
+      }
+      const tomorrow = nextDay(today);
+      await route.fulfill({
+        response,
+        headers: served,
+        body: body.replaceAll(`"day":"${today}"`, `"day":"${tomorrow}"`).replaceAll(`:${today}"`, `:${tomorrow}"`),
+      });
+      rewrite();
+    },
+  );
+
+  await picks(page).nth(0).getByRole('button', { name: 'Log it' }).click();
+  await rewritten;
+  // The new data is on screen: the planned dinner has gone, and the sentence is still in view.
+  await expect(replaces).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Your plan changed. Check it and try again.');
+});
+
 test('every control is a full tap target and nothing scrolls sideways', async ({ page }) => {
   await page.goto('/eat-out');
   await expectTapTargets(page.getByRole('main'));

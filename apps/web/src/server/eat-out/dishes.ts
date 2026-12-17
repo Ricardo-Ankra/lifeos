@@ -30,7 +30,7 @@ export type RestaurantRef = { id: string } | { name: string };
 export type DishRef = { dishId: string } | { checked: CheckedDish };
 export const DISH_GONE = 'That dish is no longer on this menu. Pick it again.';
 
-const KCAL_MESSAGE = 'Enter calories from 1 to 4,000 kcal.';
+export const KCAL_MESSAGE = 'Enter calories from 1 to 4,000 kcal.';
 const DISHES_MESSAGE = 'Type up to five dishes.';
 const LENGTH_MESSAGE = 'Keep it to 300 characters.';
 const CHECK_MAX_DISHES = 5;
@@ -213,12 +213,29 @@ function lighterWay(raw: RawCheck['lighter']): CheckRow['lighter'] {
   return { change, saves };
 }
 
-/** A row for one typed dish: the saved dish it matches, else the AI's own estimate when usable. */
-function checkRow(entry: RawCheck, typed: string, saved: (typeof restaurantDish.$inferSelect)[]): CheckRow | null {
-  const lighter = lighterWay(entry.lighter);
+type SavedDish = typeof restaurantDish.$inferSelect;
+
+/**
+ * The saved dish an answer points at: by its ref, else the one named exactly like the AI's name,
+ * then like the typed text. A dish saved under that name is the one logging would use.
+ */
+function matchedDish(entry: RawCheck, typed: string, saved: SavedDish[]): SavedDish | null {
   const ref = entry.savedRef;
-  if (ref !== null && Number.isInteger(ref) && ref >= 0 && ref < saved.length) {
-    const { id, name, comesWith, type, figure } = dishView(saved[ref]);
+  if (ref !== null && Number.isInteger(ref) && ref >= 0 && ref < saved.length) return saved[ref];
+  for (const name of [entry.name ?? '', typed]) {
+    const key = normaliseName(name);
+    const found = key === '' ? undefined : saved.find((d) => d.normName === key);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** A row for one typed dish: the saved dish it matches, else the AI's own estimate when usable. */
+function checkRow(entry: RawCheck, typed: string, saved: SavedDish[]): CheckRow | null {
+  const lighter = lighterWay(entry.lighter);
+  const match = matchedDish(entry, typed, saved);
+  if (match !== null) {
+    const { id, name, comesWith, type, figure } = dishView(match);
     return { dishId: id, dish: { name, comesWith, type, figure }, lighter };
   }
   const figure = usableEstimate(entry);
