@@ -34,13 +34,17 @@ async function find(page: Page, name: string) {
 async function deleteEntry(page: Page, name: string) {
   await page.goto('/today');
   await page.getByRole('button', { name: new RegExp(`^Edit ${name}`) }).click();
-  await page.getByRole('button', { name: `Delete ${name}` }).click();
+  const remove = page.getByRole('button', { name: `Delete ${name}` });
+  await remove.click();
+  // The Edit button goes as soon as the panel opens, so wait for the row itself to go: a test
+  // that ends before the delete is saved cuts it off and leaves the entry for later specs.
+  await expect(remove).toHaveCount(0);
   await expect(page.getByRole('button', { name: new RegExp(`^Edit ${name}`) })).toHaveCount(0);
 }
 
 /** Every visible control in `scope` is a full tap target on a 360 px phone. */
 async function expectTapTargets(scope: Locator) {
-  const controls = scope.locator('button, a, select, summary, input:not([type="hidden"])').filter({ visible: true });
+  const controls = scope.locator('button, a, select, summary, textarea, input:not([type="hidden"])').filter({ visible: true });
   expect(await controls.count()).toBeGreaterThan(0);
   for (const control of await controls.all()) {
     const box = await control.boundingBox();
@@ -322,19 +326,38 @@ test('a corrected figure shows in both halves', async ({ page }) => {
 
   await correct(row, '820');
   await expect(row).toContainText('820 kcal');
+  await expect(row.getByRole('status')).toHaveText('Saved.');
   await expect(row).toContainText('Lighter: skip the chips, about 440 kcal');
   await openRest(page);
   await expect(menuCard(page, 'Burger & Chips')).toContainText('820 kcal');
 
-  // A figure out of range is refused in the form.
+  // Saving the same energy with new protein says so too, and the form starts again.
+  await row.getByLabel('Protein (g)').fill('40');
+  await correct(row, '820');
+  await expect(row).toContainText('820 kcal · 40 g protein');
+  await expect(row.getByRole('status')).toHaveText('Saved.');
+  await expect(row.getByLabel('Protein (g)')).toHaveValue('');
+
+  // A figure out of range is refused in the form, against the energy field.
   await correct(row, '9000');
   await expect(row.getByRole('alert')).toHaveText('Enter calories from 1 to 4,000 kcal.');
+  await expect(row.getByRole('status')).toHaveCount(0);
+  await expect(row.getByLabel('Energy (kcal)')).toHaveAttribute('aria-invalid', 'true');
+  await expect(row.getByLabel('Protein (g)')).not.toHaveAttribute('aria-invalid');
   await expect(row).toContainText('820 kcal');
 });
 
 test('checks typed dishes side by side', async ({ page }) => {
   await find(page, 'steers');
   await chooseDinner(page);
+  // Reading the menu again clears dishes checked against the old one, and keeps what was typed.
+  await checkDishes(page, 'ribs');
+  await expect(checkRows(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(checkRows(page)).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Up to five dishes, separated by commas' })).toHaveValue('ribs');
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+
   await checkDishes(page, 'king burger and chips, ribs');
   await expect(checkRows(page)).toHaveCount(2);
   const king = checkRow(page, 'King burger');
@@ -373,6 +396,8 @@ test('not for me brings in the next dish', async ({ page }) => {
   // Hidden dishes come last in the rest of the menu, with a way back.
   await openRest(page);
   await expect(rest(page).last().getByRole('heading')).toHaveText(name);
+  await expect(restCard(page, name).getByRole('button', { name: 'Bring back' })).toBeVisible();
+  await expectTapTargets(page.getByRole('main'));
   await restCard(page, name).getByRole('button', { name: 'Bring back' }).click();
   await expect(pick(page, name)).toBeVisible();
   await expect(restCard(page, name)).toHaveCount(0);

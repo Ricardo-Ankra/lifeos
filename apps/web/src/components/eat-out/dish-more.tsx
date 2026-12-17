@@ -26,7 +26,26 @@ function typedNumber(raw: string): number | undefined {
   return raw.trim() === '' ? undefined : Number(raw);
 }
 
-/** The owner's own figure, in their unit. Starts on the figure in use, with the macros blank. */
+type Macros = { proteinG: string; carbsG: string; fatG: string };
+type FormField = 'energy' | keyof Macros;
+const NO_MACROS: Macros = { proteinG: '', carbsG: '', fatG: '' };
+
+/** The field a refusal is about, from its message; null when it is about the whole form. */
+function failedField(message: string): FormField | null {
+  if (message.startsWith('Enter calories')) return 'energy';
+  if (message.startsWith('Protein')) return 'proteinG';
+  if (message.startsWith('Carbs')) return 'carbsG';
+  if (message.startsWith('Fat')) return 'fatG';
+  return null;
+}
+
+const rounded = (value: number) => String(Math.round(value));
+
+/**
+ * The owner's own figure, in their unit. Starts on the figure in use, with the macros blank, and
+ * goes back to that once a figure is saved. `onSavedNote` shows or hides "Saved." outside the form,
+ * so the note stays when a new figure starts the form again.
+ */
 function FigureForm({
   name,
   where,
@@ -35,6 +54,7 @@ function FigureForm({
   unit,
   online,
   onSaved,
+  onSavedNote,
 }: {
   name: string;
   where: RestaurantRef;
@@ -43,23 +63,26 @@ function FigureForm({
   unit: EnergyUnit;
   online: boolean;
   onSaved?: (saved: SavedFigure) => void;
+  onSavedNote: (show: boolean) => void;
 }) {
   const id = useId();
   const errorId = `${id}-error`;
-  const shown = unit === 'kj' ? kcalToKj(figure.kcal) : figure.kcal;
-  const [energy, setEnergy] = useState(String(Math.round(shown)));
-  const [macros, setMacros] = useState({ proteinG: '', carbsG: '', fatG: '' });
+  const [energy, setEnergy] = useState(rounded(unit === 'kj' ? kcalToKj(figure.kcal) : figure.kcal));
+  const [macros, setMacros] = useState<Macros>(NO_MACROS);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const failed = error === null ? null : failedField(error);
 
   const save = (e: FormEvent) => {
     e.preventDefault();
+    onSavedNote(false);
+    // A blank energy is not a number, so the server says what to enter.
+    const value = energy.trim() === '' ? Number.NaN : Number(energy);
     start(async () => {
       let result: CorrectAnswer;
       try {
         result = await correctDishAction(where, dish, {
-          // A blank energy is not a number, so the server says what to enter.
-          value: energy.trim() === '' ? Number.NaN : Number(energy),
+          value,
           unit,
           proteinG: typedNumber(macros.proteinG),
           carbsG: typedNumber(macros.carbsG),
@@ -73,15 +96,23 @@ function FigureForm({
         return;
       }
       setError(null);
+      setEnergy(rounded(value));
+      setMacros(NO_MACROS);
+      onSavedNote(true);
       onSaved?.(result);
     });
   };
 
-  const macroField = (key: keyof typeof macros, label: string) => (
+  /** Props that mark a field as the one refused, and point it at the message. */
+  const invalid = (field: FormField) =>
+    failed === field ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
+
+  const macroField = (key: keyof Macros, label: string) => (
     <label className={fieldLabel}>
       {label}
       <input
         {...numberProps}
+        {...invalid(key)}
         value={macros[key]}
         onChange={(e) => setMacros((m) => ({ ...m, [key]: e.target.value }))}
         className={`${input} px-3`}
@@ -90,15 +121,20 @@ function FigureForm({
   );
 
   return (
-    <form aria-label={`Your figure for ${name}`} onSubmit={save} noValidate className="flex flex-col gap-3">
+    <form
+      aria-label={`Your figure for ${name}`}
+      aria-describedby={error !== null && failed === null ? errorId : undefined}
+      onSubmit={save}
+      noValidate
+      className="flex flex-col gap-3"
+    >
       <label className={fieldLabel}>
         {`Energy (${unit === 'kj' ? 'kJ' : 'kcal'})`}
         <input
           {...numberProps}
+          {...invalid('energy')}
           value={energy}
           onChange={(e) => setEnergy(e.target.value)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
           className={input}
         />
       </label>
@@ -213,6 +249,7 @@ export function DishMore({
 }) {
   const source = sourceHost(sourceUrl);
   const dishId = 'dishId' in dish ? dish.dishId : null;
+  const [savedNote, setSavedNote] = useState(false);
   return (
     <MoreDetail summary="More" open={false}>
       {rejectedKcal !== null && (
@@ -236,7 +273,7 @@ export function DishMore({
           </p>
         )}
       </div>
-      {/* Keyed by the figure, so a saved correction shows here as the new starting point. */}
+      {/* Keyed by the figure, so a figure changed anywhere is the form's new starting point. */}
       <FigureForm
         key={figure.kcal}
         name={name}
@@ -246,7 +283,13 @@ export function DishMore({
         unit={unit}
         online={online}
         onSaved={onSaved}
+        onSavedNote={setSavedNote}
       />
+      {savedNote && (
+        <p role="status" className={noteText}>
+          Saved.
+        </p>
+      )}
       {hideable && dishId !== null && <NotForMe dishId={dishId} online={online} />}
     </MoreDetail>
   );

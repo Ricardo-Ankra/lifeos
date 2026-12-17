@@ -36,6 +36,7 @@ export function CheckDishes({
   onLog,
   logError,
   onCheck,
+  menuRound,
 }: {
   restaurant: RestaurantView;
   where: RestaurantRef;
@@ -48,6 +49,8 @@ export function CheckDishes({
   logError: (key: string) => string | null;
   /** Called as a check starts, so an error from the last rows does not follow the new ones. */
   onCheck: () => void;
+  /** Goes up each time the menu is read again. */
+  menuRound: number;
 }) {
   const router = useRouter();
   const titleId = useId();
@@ -58,6 +61,14 @@ export function CheckDishes({
   const [missed, setMissed] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [checkedRound, setCheckedRound] = useState(menuRound);
+
+  // A new menu replaces the dishes the rows were matched to, so the rows go; what was typed stays.
+  if (checkedRound !== menuRound) {
+    setCheckedRound(menuRound);
+    setRows([]);
+    setMissed([]);
+  }
 
   const check = (e: FormEvent) => {
     e.preventDefault();

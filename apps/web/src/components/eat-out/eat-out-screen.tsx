@@ -44,11 +44,14 @@ function MenuState({
   restaurant,
   online,
   onRefresh,
+  onReplaced,
 }: {
   restaurant: RestaurantView;
   online: boolean;
   /** Called as the menu is read again, since the dishes on screen may change. */
   onRefresh: () => void;
+  /** Called once a new menu is saved in place of the old one. */
+  onReplaced: () => void;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -67,6 +70,7 @@ function MenuState({
         ? `${noMenuText(result.name)}${restaurant.menuDay === null ? '' : ' The saved menu is unchanged.'}`
         : null,
     );
+    if (result.status === 'ready') onReplaced();
     // A failure may mean the restaurant is gone, so the page data is read again (an unknown one redirects).
     if (result.status === 'ready' || result.status === 'error') router.refresh();
   };
@@ -139,6 +143,8 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
   /** The last refused log, by where it was asked: `pick:`, `rest:` or `check:`. */
   const [logError, setLogError] = useState<{ key: string; message: string } | null>(null);
   const [logging, startLog] = useTransition();
+  /** Counts menus read again, so dishes checked against the old menu are cleared. */
+  const [menuRound, setMenuRound] = useState(0);
 
   const toReplace = replaceable(day, meal);
   const replacing = replace ? toReplace.map((p) => p.id) : [];
@@ -220,7 +226,12 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
           <h2 id={titleId} className="text-xl leading-7 font-bold tracking-[-0.01em] break-words">
             {restaurant.name}
           </h2>
-          <MenuState restaurant={restaurant} online={online} onRefresh={clearLogError} />
+          <MenuState
+            restaurant={restaurant}
+            online={online}
+            onRefresh={clearLogError}
+            onReplaced={() => setMenuRound((n) => n + 1)}
+          />
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
@@ -288,6 +299,7 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
         onLog={log}
         logError={errorFor}
         onCheck={clearLogError}
+        menuRound={menuRound}
       />
     </section>
   );
