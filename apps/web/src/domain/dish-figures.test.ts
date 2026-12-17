@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   correctedFigure,
   dishNote,
+  extraWordsFound,
   lighterFigure,
   restaurantKey,
   safeSourceUrl,
@@ -24,6 +25,32 @@ describe('restaurant names', () => {
     expect(sameRestaurant('The Hussar Grill', ['hussar grill camps bay'])).toBe(true);
     expect(sameRestaurant("Nando's", ['nandos'])).toBe(true);
     expect(sameRestaurant('Moonlight Grill', ['Zanzibar Grill Pofadder'])).toBe(false);
+  });
+});
+
+describe('extraWordsFound', () => {
+  it('is true when nothing was typed beyond the found name', () => {
+    expect(extraWordsFound('The Hussar Grill', 'hussar grill', '')).toBe(true);
+    expect(extraWordsFound('Steers', 'The Steers', 'Nothing about any area.')).toBe(true);
+  });
+
+  it('needs each typed word missing from the found name somewhere in the results', () => {
+    const text = 'The Hussar Grill, Camps Bay. Steaks and grills on Victoria Road.';
+    expect(extraWordsFound('The Hussar Grill', 'hussar grill camps bay', text)).toBe(true);
+    expect(extraWordsFound('The Hussar Grill', 'hussar grill camps bay', 'The Hussar Grill, Rosebank.')).toBe(false);
+    expect(extraWordsFound('The Hussar Grill', 'hussar grill camps bay', 'Hussar Grill, Camps Drift.')).toBe(false);
+  });
+
+  it('matches whole words only', () => {
+    expect(extraWordsFound('The Hussar Grill', 'hussar grill camps bay', 'Camps Bayside branch')).toBe(false);
+    expect(extraWordsFound('Steers', 'steers rose', 'Steers Rosebank')).toBe(false);
+  });
+
+  it('ignores case, accents and punctuation as restaurantKey does', () => {
+    expect(extraWordsFound('The Hussar Grill', 'HUSSAR GRILL Camps-Bay!', 'hussar-grill/camps_bay')).toBe(true);
+    expect(extraWordsFound('Café Paradiso', 'cafe paradiso Kloof Street', 'CAFÉ PARADISO, kloof street.')).toBe(true);
+    expect(extraWordsFound('Steers', "steers st john's", 'Steers, St Johns Road')).toBe(true);
+    expect(extraWordsFound('Steers', 'steers Rosébank', 'https://example.com/steers-rosebank')).toBe(true);
   });
 });
 

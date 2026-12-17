@@ -236,6 +236,35 @@ describe('lookupMenu', () => {
     expect(await rowCounts(db)).toEqual({ restaurants: 0, dishes: 0 });
   });
 
+  it('an area the results mention opens ready and saves', async () => {
+    const { db, userId } = await setup();
+    const ai = createFakeRestaurantAi();
+    const id = readyId(await lookupMenu(db, userId, ai, 'steers rosebank', signal(), NOW));
+    expect(ai.calls).toEqual(['search', 'readMenu', 'estimate']);
+    expect((await loadRestaurant(db, userId, id)).name).toBe('Steers');
+    const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id));
+    expect(row).toMatchObject({ normName: 'steers', typedName: 'steers rosebank' });
+  });
+
+  it('an area the results do not mention is asked about and nothing is saved', async () => {
+    const { db, userId } = await setup();
+    const ai = createFakeRestaurantAi();
+    const draft = draftOf(await lookupMenu(db, userId, ai, 'steers pofadder', signal(), NOW));
+    expect(draft.foundName).toBe('Steers');
+    expect(draft.typed).toBe('steers pofadder');
+    expect(draft.dishes).toHaveLength(7);
+    expect(ai.calls).toEqual(['search', 'readMenu']);
+    expect(await rowCounts(db)).toEqual({ restaurants: 0, dishes: 0 });
+
+    const accepting = createFakeRestaurantAi();
+    const id = readyId(await acceptMenu(db, userId, accepting, draft, null, signal(), NOW));
+    expect(accepting.calls).toEqual(['estimate']);
+    expect((await loadRestaurant(db, userId, id)).name).toBe('Steers');
+    const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id));
+    expect(row).toMatchObject({ normName: 'steers', typedName: 'steers pofadder' });
+    expect(await rowCounts(db)).toEqual({ restaurants: 1, dishes: 7 });
+  });
+
   it('a malformed answer is asked again once', async () => {
     const { db, userId } = await setup();
     const fake = createFakeRestaurantAi();
@@ -618,6 +647,30 @@ describe('refreshMenu', () => {
     expect(draft.foundName).toBe('Steers Express');
     expect(fake.calls).toEqual(['search', 'readMenu']);
     expect((await loadRestaurant(db, userId, id)).menuDay).toBe('2026-12-16');
+  });
+
+  it('an area typed last time that the results do not mention is asked about and changes nothing', async () => {
+    const { db, userId } = await setup();
+    const id = readyId(await lookupMenu(db, userId, createFakeRestaurantAi(), 'steers', signal(), NOW));
+    await db.update(restaurant).set({ typedName: 'steers pofadder' }).where(eq(restaurant.id, id));
+    const before = await loadRestaurant(db, userId, id);
+    const ai = createFakeRestaurantAi();
+    const draft = draftOf(await refreshMenu(db, userId, ai, id, signal(), LATER));
+    expect(draft.foundName).toBe('Steers');
+    expect(draft.typed).toBe('steers pofadder');
+    expect(ai.calls).toEqual(['search', 'readMenu']);
+    expect(await loadRestaurant(db, userId, id)).toEqual(before);
+    const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id));
+    expect(row.menuReadAt?.toISOString()).toBe(NOW.toISOString());
+  });
+
+  it('an area typed last time that the results mention refreshes', async () => {
+    const { db, userId } = await setup();
+    const id = readyId(await lookupMenu(db, userId, createFakeRestaurantAi(), 'steers sea point', signal(), NOW));
+    const ai = createFakeRestaurantAi();
+    expect(readyId(await refreshMenu(db, userId, ai, id, signal(), LATER))).toBe(id);
+    expect(ai.calls).toEqual(['search', 'readMenu', 'estimate']);
+    expect((await loadRestaurant(db, userId, id)).menuDay).toBe('2026-12-20');
   });
 
   it('a failed refresh keeps the old menu', async () => {

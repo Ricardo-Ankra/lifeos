@@ -3,7 +3,14 @@ import { z } from 'zod';
 import type { Db } from '@/db/client';
 import { dishTypeEnum, restaurant, restaurantDish, type DishType } from '@/db/schema';
 import { localDay } from '@/domain/dates';
-import { restaurantKey, safeSourceUrl, sameRestaurant, settleMenu, type ListedFigures } from '@/domain/dish-figures';
+import {
+  extraWordsFound,
+  restaurantKey,
+  safeSourceUrl,
+  sameRestaurant,
+  settleMenu,
+  type ListedFigures,
+} from '@/domain/dish-figures';
 import type { DishView, RestaurantView } from '@/domain/eating-out';
 import { kjToKcal } from '@/domain/energy';
 import { normaliseName, type Nutrition } from '@/domain/nutrition';
@@ -158,7 +165,7 @@ function readDishes(raw: RawDish[], results: SearchResult[]): ReadDish[] {
   return dishes;
 }
 
-type Menu = { kind: 'none' } | { kind: 'read'; foundName: string; dishes: ReadDish[] };
+type Menu = { kind: 'none' } | { kind: 'read'; foundName: string; dishes: ReadDish[]; resultsText: string };
 
 /** Search and read, with no write. No results, no usable name or no dishes left is no menu. */
 async function searchAndRead(ai: RestaurantAi, query: string, signal: AbortSignal): Promise<Menu> {
@@ -168,7 +175,13 @@ async function searchAndRead(ai: RestaurantAi, query: string, signal: AbortSigna
   const foundName = read.restaurant?.trim() ?? '';
   const dishes = readDishes(read.dishes, results);
   if (nameProblem(foundName) || dishes.length === 0) return { kind: 'none' };
-  return { kind: 'read', foundName, dishes };
+  const resultsText = results.map((r) => `${r.url} ${r.title} ${r.text}`).join(' ');
+  return { kind: 'read', foundName, dishes, resultsText };
+}
+
+/** The found name holds no word that was not typed, and every other word typed is in the results. */
+function nameAgrees(menu: { foundName: string; resultsText: string }, typed: string, typedWords: string[]): boolean {
+  return sameRestaurant(menu.foundName, typedWords) && extraWordsFound(menu.foundName, typed, menu.resultsText);
 }
 
 export function usableEstimate(e: RawFigures): Nutrition | null {
@@ -297,7 +310,8 @@ async function estimateAndSave(
 
 /**
  * Opens a saved restaurant without asking the AI, even one with no menu. Otherwise searches and
- * reads; a found name with a word that was not typed is asked about before anything is saved.
+ * reads; a found name with a word that was not typed, or a typed word such as an area that the
+ * results never mention, is asked about before anything is saved.
  */
 export async function lookupMenu(
   db: Db,
@@ -316,7 +330,7 @@ export async function lookupMenu(
   const menu = await searchAndRead(ai, typed, signal);
   if (menu.kind === 'none') return { status: 'none', name: typed };
   const draft: MenuDraft = { typed, foundName: menu.foundName, dishes: menu.dishes };
-  if (!sameRestaurant(menu.foundName, [typed])) return { status: 'confirm', draft };
+  if (!nameAgrees(menu, typed, [typed])) return { status: 'confirm', draft };
   const target: SaveTarget = { kind: 'new', name: menu.foundName, typedName: restaurantKey(typed) };
   return estimateAndSave(db, userId, ai, menu.foundName, target, menu.dishes, signal, now);
 }
@@ -385,7 +399,8 @@ export async function acceptMenu(
 
 /**
  * Reads the menu again and replaces it, keeping every dish the owner changed, hid or added.
- * Searches for what was typed when it holds the whole name, so an area is kept.
+ * Searches for what was typed when it holds the whole name, so an area is kept, and asks when the
+ * results never mention that area.
  */
 export async function refreshMenu(
   db: Db,
@@ -400,7 +415,7 @@ export async function refreshMenu(
   const menu = await searchAndRead(ai, query, signal);
   if (menu.kind === 'none') return { status: 'none', name: row.name };
   const typedWords = row.typedName === null ? [row.name] : [row.typedName, row.name];
-  if (!sameRestaurant(menu.foundName, typedWords)) {
+  if (!nameAgrees(menu, query, typedWords)) {
     return { status: 'confirm', draft: { typed: query, foundName: menu.foundName, dishes: menu.dishes } };
   }
   return estimateAndSave(db, userId, ai, row.name, { kind: 'existing', id: row.id }, menu.dishes, signal, now);

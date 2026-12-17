@@ -34,12 +34,28 @@ export function restaurantKey(name: string): string {
     .join(' ');
 }
 
+function keyWords(text: string): string[] {
+  return restaurantKey(text).split(' ').filter(Boolean);
+}
+
 /** True when every word of the found name appears somewhere in what the owner typed. */
 export function sameRestaurant(found: string, typed: string[]): boolean {
-  const foundWords = restaurantKey(found).split(' ').filter(Boolean);
+  const foundWords = keyWords(found);
   if (foundWords.length === 0) return false;
-  const typedWords = new Set(typed.flatMap((text) => restaurantKey(text).split(' ').filter(Boolean)));
+  const typedWords = new Set(typed.flatMap(keyWords));
   return foundWords.every((word) => typedWords.has(word));
+}
+
+/**
+ * True when every word typed beyond the found name, such as an area, appears as a whole word in
+ * the search results. Otherwise the results may be for another place with a similar name.
+ */
+export function extraWordsFound(found: string, typed: string, resultsText: string): boolean {
+  const foundWords = new Set(keyWords(found));
+  const extra = keyWords(typed).filter((word) => !foundWords.has(word));
+  if (extra.length === 0) return true;
+  const resultWords = new Set(keyWords(resultsText));
+  return extra.every((word) => resultWords.has(word));
 }
 
 function menuFigureFails(listed: ListedFigures, estimate: Nutrition): boolean {

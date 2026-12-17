@@ -14,7 +14,7 @@ type FakeDish = { dish: RawDish; estimate: RawFigures };
 const STEERS_SOURCE: SearchResult = {
   url: 'https://www.menucalories.co.za/steers',
   title: 'Steers menu calories',
-  text: 'Steers menu with energy and protein per item.',
+  text: 'Steers menu with energy and protein per item, at branches such as Rosebank and Sea Point.',
 };
 
 const MOONLIGHT_SOURCE: SearchResult = {
