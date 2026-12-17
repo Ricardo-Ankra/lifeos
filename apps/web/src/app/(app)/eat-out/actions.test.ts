@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SOMETHING_WRONG, ValidationError } from '@/server/errors';
+import { NotFoundError, SOMETHING_WRONG, ValidationError } from '@/server/errors';
 import { RestaurantAiBusyError, RestaurantAiUnavailableError } from '@/server/eat-out/restaurant-ai';
 
 const lookupMenu = vi.fn();
 const refreshMenu = vi.fn();
 const logDish = vi.fn();
+const checkDishes = vi.fn();
+const correctDish = vi.fn();
+const setDishHidden = vi.fn();
 const revalidatePath = vi.fn();
 
 vi.mock('@/auth/session', () => ({ requireOwner: async () => ({ userId: 'u1' }) }));
@@ -16,15 +19,32 @@ vi.mock('@/server/eat-out/menus', () => ({
   acceptMenu: vi.fn(),
 }));
 vi.mock('@/server/eat-out/log-dish', () => ({ logDish: (...args: unknown[]) => logDish(...args) }));
+vi.mock('@/server/eat-out/dishes', () => ({
+  checkDishes: (...args: unknown[]) => checkDishes(...args),
+  correctDish: (...args: unknown[]) => correctDish(...args),
+  setDishHidden: (...args: unknown[]) => setDishHidden(...args),
+  DISH_GONE: 'That dish is no longer on this menu. Pick it again.',
+  isObject: (value: unknown) => typeof value === 'object' && value !== null,
+}));
 vi.mock('next/cache', () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
 
-import { findMenuAction, logDishAction, refreshMenuAction } from './actions';
+import {
+  checkDishesAction,
+  correctDishAction,
+  findMenuAction,
+  logDishAction,
+  refreshMenuAction,
+  setDishHiddenAction,
+} from './actions';
 
 afterEach(() => {
   vi.restoreAllMocks();
   lookupMenu.mockReset();
   refreshMenu.mockReset();
   logDish.mockReset();
+  checkDishes.mockReset();
+  correctDish.mockReset();
+  setDishHidden.mockReset();
   revalidatePath.mockReset();
 });
 
@@ -85,5 +105,71 @@ describe('eating out actions', () => {
     logDish.mockResolvedValueOnce({ logId: 'l1' });
     expect(await logDishAction({ where: { id: 'r1' }, dish: { dishId: 'd1' }, lighter: null, replacing: [] })).toEqual({});
     expect(revalidatePath).toHaveBeenCalledWith('/today');
+  });
+
+  it('check typed dishes under one abort signal and say when the free AI is busy', async () => {
+    const answer = { rows: [], missed: ['mystery dish'] };
+    checkDishes.mockResolvedValueOnce(answer);
+    expect(await checkDishesAction({ id: 'r1' }, 'mystery dish')).toEqual(answer);
+    const [, userId, , where, text, signal] = checkDishes.mock.calls[0];
+    expect(userId).toBe('u1');
+    expect(where).toEqual({ id: 'r1' });
+    expect(text).toBe('mystery dish');
+    expect(signal).toBeInstanceOf(AbortSignal);
+
+    checkDishes.mockRejectedValueOnce(new RestaurantAiBusyError());
+    expect(await checkDishesAction({ name: 'busy bistro' }, 'ribs')).toEqual({
+      error: 'The free AI is at its limit. Try again in a minute.',
+    });
+    checkDishes.mockRejectedValueOnce(new ValidationError({ text: 'Type up to five dishes.' }));
+    expect(await checkDishesAction({ id: 'r1' }, '')).toEqual({ error: 'Type up to five dishes.' });
+  });
+
+  it('correct a figure typed in kJ as kcal, with blank macros left to be scaled', async () => {
+    correctDish.mockResolvedValueOnce({ restaurantId: 'r1', dishId: 'd1' });
+    expect(await correctDishAction({ id: 'r1' }, { dishId: 'd1' }, { value: 4184, unit: 'kj', proteinG: 30 })).toEqual({
+      restaurantId: 'r1',
+      dishId: 'd1',
+    });
+    const [, userId, where, dish, typed, now] = correctDish.mock.calls[0];
+    expect(userId).toBe('u1');
+    expect(where).toEqual({ id: 'r1' });
+    expect(dish).toEqual({ dishId: 'd1' });
+    expect(typed.kcal).toBeCloseTo(1000);
+    expect(typed).toMatchObject({ proteinG: 30, carbsG: null, fatG: null });
+    expect(now).toBeInstanceOf(Date);
+    expect(revalidatePath).toHaveBeenCalledWith('/eat-out');
+  });
+
+  it('pass a kcal figure on unchanged and show a refusal in the form', async () => {
+    correctDish.mockRejectedValueOnce(new ValidationError({ kcal: 'Enter calories from 1 to 4,000 kcal.' }));
+    expect(await correctDishAction({ name: 'Corner Bistro' }, { dishId: 'd1' }, { value: 9000, unit: 'kcal' })).toEqual({
+      error: 'Enter calories from 1 to 4,000 kcal.',
+    });
+    expect(correctDish.mock.calls[0][4]).toEqual({ kcal: 9000, proteinG: null, carbsG: null, fatG: null });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('refuse a figure that is not one, without saving', async () => {
+    for (const typed of [null, 'nine hundred', { value: 900, unit: 'stone' }]) {
+      expect(await correctDishAction({ id: 'r1' }, { dishId: 'd1' }, typed as never)).toEqual({
+        error: 'Enter calories from 1 to 4,000 kcal.',
+      });
+    }
+    expect(correctDish).not.toHaveBeenCalled();
+  });
+
+  it('hide a dish, and say when it has gone from the menu', async () => {
+    setDishHidden.mockResolvedValueOnce(undefined);
+    expect(await setDishHiddenAction('d1', true)).toEqual({});
+    expect(setDishHidden.mock.calls[0].slice(1)).toEqual(['u1', 'd1', true]);
+    expect(revalidatePath).toHaveBeenCalledWith('/eat-out');
+
+    revalidatePath.mockReset();
+    setDishHidden.mockRejectedValueOnce(new NotFoundError('Dish'));
+    expect(await setDishHiddenAction('d2', false)).toEqual({
+      error: 'That dish is no longer on this menu. Pick it again.',
+    });
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

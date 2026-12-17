@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useId, useState, useTransition } from 'react';
 import { acceptMenuAction, logDishAction, refreshMenuAction, type LookupAnswer } from '@/app/(app)/eat-out/actions';
 import { formatShortDay } from '@/domain/dates';
+import { dishNote, restaurantKey } from '@/domain/dish-figures';
 import {
   leftToday,
   mealRoom,
@@ -18,11 +19,15 @@ import {
 import type { EnergyUnit } from '@/domain/energy';
 import type { Slot } from '@/domain/forecast';
 import { SLOT_NAMES, SLOTS } from '@/domain/plan';
+import type { DishRef } from '@/server/eat-out/dishes';
 import type { MenuDraft } from '@/server/eat-out/menus';
 import { SOMETHING_WRONG } from '@/server/errors';
+import { MoreDetail } from '../more-detail';
 import { errorText, fieldLabel, input, noteText, panel, quietButton, sectionTitle } from '../ui';
 import { useOnline } from '../use-online';
+import { CheckDishes, type Lighter } from './check-dishes';
 import { DishCard } from './dish-card';
+import { BringBack, DishMore } from './dish-more';
 import { askSafely, DidYouMean, LookingUp, noMenuText } from './find-restaurant';
 
 const NONE_FIT = 'Nothing here fits this meal. These are the lightest.';
@@ -35,7 +40,16 @@ function joinNames(meals: PlannedMeal[]): string {
 }
 
 /** When the menu was read, with Refresh; or no menu yet, with Look again. A typed restaurant has neither. */
-function MenuState({ restaurant, online }: { restaurant: RestaurantView; online: boolean }) {
+function MenuState({
+  restaurant,
+  online,
+  onRefresh,
+}: {
+  restaurant: RestaurantView;
+  online: boolean;
+  /** Called as the menu is read again, since the dishes on screen may change. */
+  onRefresh: () => void;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [draft, setDraft] = useState<MenuDraft | null>(null);
@@ -56,7 +70,10 @@ function MenuState({ restaurant, online }: { restaurant: RestaurantView; online:
     // A failure may mean the restaurant is gone, so the page data is read again (an unknown one redirects).
     if (result.status === 'ready' || result.status === 'error') router.refresh();
   };
-  const refresh = () => start(async () => answer(await askSafely(() => refreshMenuAction(id))));
+  const refresh = () => {
+    onRefresh();
+    start(async () => answer(await askSafely(() => refreshMenuAction(id))));
+  };
   const accept = (asked: MenuDraft) => start(async () => answer(await askSafely(() => acceptMenuAction(asked, id))));
   const off = pending || !online;
 
@@ -119,7 +136,8 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
   const mealId = useId();
   const [meal, setMeal] = useState<Slot>(day.startMeal);
   const [replace, setReplace] = useState(true);
-  const [logError, setLogError] = useState<{ dishId: string; message: string } | null>(null);
+  /** The last refused log, by where it was asked: `pick:`, `rest:` or `check:`. */
+  const [logError, setLogError] = useState<{ key: string; message: string } | null>(null);
   const [logging, startLog] = useTransition();
 
   const toReplace = replaceable(day, meal);
@@ -127,33 +145,73 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
   const room = mealRoom(day, meal, replacing);
   const left = leftToday(day, replacing);
   const { picks, noneFit } = pickDishes(restaurant.dishes, room.kcal);
+  const pickIds = new Set(picks.map((d) => d.id));
+  // The rest of the saved menu, hidden dishes last.
+  const others = restaurant.dishes
+    .filter((d) => !pickIds.has(d.id))
+    .sort((a, b) => Number(a.hidden) - Number(b.hidden));
   const roomLine = roomText(room, meal, unit);
+  const where = restaurant.id === null ? { name: restaurant.name } : { id: restaurant.id };
+  const shownKeys = new Set([...picks.map((d) => `pick:${d.id}`), ...others.map((d) => `rest:${d.id}`)]);
   // After a refused log the page data is read again, which can drop or replace the dish that
   // failed (gone from the menu, or a changed plan changing the picks). Its error then shows here.
-  const orphanError = logError && !picks.some((d) => d.id === logError.dishId) ? logError.message : null;
+  // Checked rows stay until the next check, which clears the error.
+  const orphanError =
+    logError && !logError.key.startsWith('check:') && !shownKeys.has(logError.key) ? logError.message : null;
+  const errorFor = (key: string) => (logError?.key === key ? logError.message : null);
+  const clearLogError = () => setLogError(null);
 
   const changeMeal = (next: Slot) => {
     setMeal(next);
     setReplace(true);
+    setLogError(null);
   };
 
-  const log = (dish: DishView) =>
+  const log = (key: string, dish: DishRef, lighter: Lighter | null) =>
     startLog(async () => {
-      const where = restaurant.id === null ? { name: restaurant.name } : { id: restaurant.id };
       let result: { error?: string };
       try {
-        result = await logDishAction({ where, dish: { dishId: dish.id }, lighter: null, replacing });
+        result = await logDishAction({ where, dish, lighter, replacing });
       } catch {
         result = { error: SOMETHING_WRONG };
       }
       if (result.error) {
-        setLogError({ dishId: dish.id, message: result.error });
+        setLogError({ key, message: result.error });
         router.refresh();
         return;
       }
       setLogError(null);
       router.push('/today');
     });
+
+  /** A saved dish of this restaurant, in the picks or the rest of the menu. */
+  const card = (dish: DishView, key: string, hideable: boolean) => (
+    <DishCard
+      key={key}
+      name={dish.name}
+      comesWith={dish.comesWith}
+      figure={dish.figure}
+      leftKcal={left}
+      unit={unit}
+      onLog={() => log(key, { dishId: dish.id }, null)}
+      pending={logging || !online}
+      error={errorFor(key)}
+    >
+      {dish.hidden && <BringBack dishId={dish.id} online={online} />}
+      <DishMore
+        name={dish.name}
+        where={where}
+        dish={{ dishId: dish.id }}
+        figure={dish.figure}
+        rejectedKcal={dish.rejectedKcal}
+        note={dishNote(restaurant.name, dish.basis, dish.sourceUrl)}
+        sourceUrl={dish.sourceUrl}
+        unit={unit}
+        online={online}
+        hideable={hideable}
+      />
+    </DishCard>
+  );
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-5">
@@ -162,7 +220,7 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
           <h2 id={titleId} className="text-xl leading-7 font-bold tracking-[-0.01em] break-words">
             {restaurant.name}
           </h2>
-          <MenuState restaurant={restaurant} online={online} />
+          <MenuState restaurant={restaurant} online={online} onRefresh={clearLogError} />
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
@@ -194,28 +252,43 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
         )}
       </div>
 
-      {picks.length > 0 && (
-        <section aria-labelledby={`${titleId}-picks`} className={`${panel} px-5 pt-4 pb-2`}>
-          <h3 id={`${titleId}-picks`} className={sectionTitle}>
-            {noneFit ? NONE_FIT : 'Order one of these'}
-          </h3>
-          <ul aria-label="Dishes to order">
-            {picks.map((dish) => (
-              <DishCard
-                key={dish.id}
-                name={dish.name}
-                comesWith={dish.comesWith}
-                figure={dish.figure}
-                leftKcal={left}
-                unit={unit}
-                onLog={() => log(dish)}
-                pending={logging || !online}
-                error={logError?.dishId === dish.id ? logError.message : null}
-              />
-            ))}
-          </ul>
+      {(picks.length > 0 || others.length > 0) && (
+        <section
+          aria-labelledby={picks.length > 0 ? `${titleId}-picks` : undefined}
+          aria-label={picks.length > 0 ? undefined : 'The menu'}
+          className={`${panel} px-5 pt-4 pb-2`}
+        >
+          {picks.length > 0 && (
+            <>
+              <h3 id={`${titleId}-picks`} className={sectionTitle}>
+                {noneFit ? NONE_FIT : 'Order one of these'}
+              </h3>
+              <ul aria-label="Dishes to order">{picks.map((dish) => card(dish, `pick:${dish.id}`, true))}</ul>
+            </>
+          )}
+          {others.length > 0 && (
+            <div className="border-t border-line pt-2 pb-2">
+              <MoreDetail summary="See the rest of the menu" open={false}>
+                <ul aria-label="Rest of the menu">{others.map((dish) => card(dish, `rest:${dish.id}`, false))}</ul>
+              </MoreDetail>
+            </div>
+          )}
         </section>
       )}
+
+      {/* Check results belong to one restaurant, and stay when a typed one is saved. */}
+      <CheckDishes
+        key={restaurantKey(restaurant.name)}
+        restaurant={restaurant}
+        where={where}
+        unit={unit}
+        leftKcal={left}
+        online={online}
+        logging={logging}
+        onLog={log}
+        logError={errorFor}
+        onCheck={clearLogError}
+      />
     </section>
   );
 }

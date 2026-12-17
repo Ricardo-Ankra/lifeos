@@ -2,7 +2,18 @@
 
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
-import { logUnexpected, SOMETHING_WRONG, ValidationError } from '@/server/errors';
+import type { CheckRow } from '@/domain/eating-out';
+import { kjToKcal, type EnergyUnit } from '@/domain/energy';
+import { logUnexpected, NotFoundError, SOMETHING_WRONG, ValidationError } from '@/server/errors';
+import {
+  checkDishes,
+  correctDish,
+  DISH_GONE,
+  isObject,
+  setDishHidden,
+  type DishRef,
+  type RestaurantRef,
+} from '@/server/eat-out/dishes';
 import { logDish, type LogDishInput } from '@/server/eat-out/log-dish';
 import { AI_BUSY, AI_DOWN } from '@/server/eat-out/messages';
 import { acceptMenu, lookupMenu, refreshMenu, type LookupResult } from '@/server/eat-out/menus';
@@ -14,6 +25,7 @@ export type LookupAnswer = LookupResult | { status: 'error'; error: string };
 
 /** One limit for every AI request an action makes. */
 const LOOKUP_MS = 45_000;
+const KCAL_MESSAGE = 'Enter calories from 1 to 4,000 kcal.';
 
 /** What the owner is told when an action fails. Only an unexpected failure is logged, and never with owner text. */
 function actionError(what: string, err: unknown): string {
@@ -67,6 +79,71 @@ export async function logDishAction(input: LogDishInput): Promise<{ error?: stri
     await logDish(getDb(), userId, input, new Date());
   } catch (err) {
     return { error: actionError('Logging a dish', err) };
+  }
+  revalidateScreens();
+  return {};
+}
+
+export type CheckAnswer = { rows: CheckRow[]; missed: string[] } | { error: string };
+
+/** Checks up to five typed dishes against the restaurant's saved menu. Saves nothing. */
+export async function checkDishesAction(where: RestaurantRef, text: string): Promise<CheckAnswer> {
+  const { userId } = await requireOwner();
+  const signal = AbortSignal.timeout(LOOKUP_MS);
+  let result: { rows: CheckRow[]; missed: string[] };
+  try {
+    result = await checkDishes(getDb(), userId, getRestaurantAi(), where, text, signal);
+  } catch (err) {
+    return { error: actionError('Checking dishes', err) };
+  }
+  // Nothing was saved, but the page is read again so every matched dish is on it as it is now.
+  revalidateScreens();
+  return result;
+}
+
+export type TypedFigure = { value: number; unit: EnergyUnit; proteinG?: number; carbsG?: number; fatG?: number };
+export type CorrectAnswer = { restaurantId: string; dishId: string } | { error: string };
+
+/** A blank macro is null, so it is scaled from the old figure. Anything else goes on to be checked. */
+const typedMacro = (value: unknown): unknown => (value === undefined ? null : value);
+
+/**
+ * The owner's own figure for a dish, typed in their unit. A typed dish, and a restaurant that
+ * exists only as typed, are saved first.
+ */
+export async function correctDishAction(where: RestaurantRef, dish: DishRef, typed: TypedFigure): Promise<CorrectAnswer> {
+  const { userId } = await requireOwner();
+  let saved: { restaurantId: string; dishId: string };
+  try {
+    if (!isObject(typed) || (typed.unit !== 'kcal' && typed.unit !== 'kj')) {
+      throw new ValidationError({ kcal: KCAL_MESSAGE });
+    }
+    const value: unknown = typed.value;
+    const kcal = typed.unit === 'kj' && typeof value === 'number' ? kjToKcal(value) : value;
+    // correctDish checks every figure as unknown input, so what was sent goes on as it came.
+    const figures = {
+      kcal: kcal as number,
+      proteinG: typedMacro(typed.proteinG) as number | null,
+      carbsG: typedMacro(typed.carbsG) as number | null,
+      fatG: typedMacro(typed.fatG) as number | null,
+    };
+    saved = await correctDish(getDb(), userId, where, dish, figures, new Date());
+  } catch (err) {
+    return { error: actionError('Correcting a dish', err) };
+  }
+  revalidateScreens();
+  return saved;
+}
+
+/** Hides a dish from the picks ("Not for me"), or brings it back. */
+export async function setDishHiddenAction(dishId: string, hidden: boolean): Promise<{ error?: string }> {
+  const { userId } = await requireOwner();
+  try {
+    await setDishHidden(getDb(), userId, dishId, hidden);
+  } catch (err) {
+    // The dish went with a refreshed menu, or never was this owner's.
+    if (err instanceof NotFoundError) return { error: DISH_GONE };
+    return { error: actionError('Hiding a dish', err) };
   }
   revalidateScreens();
   return {};

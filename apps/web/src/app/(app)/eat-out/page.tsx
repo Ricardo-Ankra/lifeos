@@ -12,6 +12,7 @@ import { ProfileGate } from '@/components/profile-gate';
 import { pagePad, pageTitle, sectionTitle } from '@/components/ui';
 import { OfflineNote } from '@/components/week/plan-slot';
 import { logDayFor, weekStartOf } from '@/domain/dates';
+import { restaurantKey } from '@/domain/dish-figures';
 import type { RestaurantView } from '@/domain/eating-out';
 import { loadEatOutDay } from '@/server/eat-out/day';
 import { checkRestaurantName, findRestaurant, loadRestaurant, recentRestaurants } from '@/server/eat-out/menus';
@@ -134,9 +135,10 @@ export default async function EatOutPage({ searchParams }: { searchParams: Promi
         )}
 
         {restaurant && (
-          // Keyed by the log day too, so a new day starts again from its own meal.
+          // Keyed by the restaurant's name key, so a typed restaurant that is saved keeps its
+          // checked dishes, and by the log day, so a new day starts again from its own meal.
           <EatOutScreen
-            key={`${restaurant.id ?? `typed:${restaurant.name}`}:${day.day}`}
+            key={`${restaurantKey(restaurant.name)}:${day.day}`}
             restaurant={restaurant}
             day={day}
             unit={week.energyUnit}
