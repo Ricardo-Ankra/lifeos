@@ -91,6 +91,8 @@ export const planWeek = pgTable(
     weekStart: date('week_start', { mode: 'string' }).notNull(),
     carryInKcal: integer('carry_in_kcal').notNull().default(0),
     carryNote: text('carry_note'),
+    // The owner undid the carry: it stays stored so it can be put back, but counts for nothing.
+    carryOff: boolean('carry_off').notNull().default(false),
   },
   (t) => [unique('plan_week_user_week_unique').on(t.userId, t.weekStart)],
 );
