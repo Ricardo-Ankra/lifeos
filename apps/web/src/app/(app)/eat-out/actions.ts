@@ -4,6 +4,7 @@ import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { logUnexpected, SOMETHING_WRONG, ValidationError } from '@/server/errors';
 import { logDish, type LogDishInput } from '@/server/eat-out/log-dish';
+import { AI_BUSY, AI_DOWN } from '@/server/eat-out/messages';
 import { acceptMenu, lookupMenu, refreshMenu, type LookupResult } from '@/server/eat-out/menus';
 import { RestaurantAiBusyError, RestaurantAiUnavailableError, type RestaurantAi } from '@/server/eat-out/restaurant-ai';
 import { getRestaurantAi } from '@/server/eat-out/services';
@@ -11,15 +12,13 @@ import { revalidateScreens } from '../form-fields';
 
 export type LookupAnswer = LookupResult | { status: 'error'; error: string };
 
-const BUSY = 'The free AI is at its limit. Try again in a minute.';
-const DOWN = "Couldn't look that up right now. Try again in a moment.";
 /** One limit for every AI request an action makes. */
 const LOOKUP_MS = 45_000;
 
 /** What the owner is told when an action fails. Only an unexpected failure is logged, and never with owner text. */
 function actionError(what: string, err: unknown): string {
-  if (err instanceof RestaurantAiBusyError) return BUSY;
-  if (err instanceof RestaurantAiUnavailableError) return DOWN;
+  if (err instanceof RestaurantAiBusyError) return AI_BUSY;
+  if (err instanceof RestaurantAiUnavailableError) return AI_DOWN;
   if (err instanceof ValidationError) return Object.values(err.fields)[0] ?? SOMETHING_WRONG;
   logUnexpected(what, err);
   return SOMETHING_WRONG;

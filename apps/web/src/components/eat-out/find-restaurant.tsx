@@ -4,11 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import { acceptMenuAction, findMenuAction, type LookupAnswer } from '@/app/(app)/eat-out/actions';
 import type { MenuDraft } from '@/server/eat-out/menus';
+import { AI_DOWN } from '@/server/eat-out/messages';
 import { errorText, fieldLabel, input, noteText, primaryButton, primaryPair, secondaryPair } from '../ui';
 import { useOnline } from '../use-online';
 
 const LOOKING_UP = 'Looking up the menu. This takes about 15 seconds.';
-const DOWN = "Couldn't look that up right now. Try again in a moment.";
 
 export function noMenuText(name: string): string {
   return `Couldn't find a menu for ${name}. Check the name or add the area.`;
@@ -19,7 +19,7 @@ export async function askSafely(call: () => Promise<LookupAnswer>): Promise<Look
   try {
     return await call();
   } catch {
-    return { status: 'error', error: DOWN };
+    return { status: 'error', error: AI_DOWN };
   }
 }
 

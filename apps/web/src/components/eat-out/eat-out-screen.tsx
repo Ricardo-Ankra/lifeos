@@ -53,7 +53,8 @@ function MenuState({ restaurant, online }: { restaurant: RestaurantView; online:
         ? `${noMenuText(result.name)}${restaurant.menuDay === null ? '' : ' The saved menu is unchanged.'}`
         : null,
     );
-    if (result.status === 'ready') router.refresh();
+    // A failure may mean the restaurant is gone, so the page data is read again (an unknown one redirects).
+    if (result.status === 'ready' || result.status === 'error') router.refresh();
   };
   const refresh = () => start(async () => answer(await askSafely(() => refreshMenuAction(id))));
   const accept = (asked: MenuDraft) => start(async () => answer(await askSafely(() => acceptMenuAction(asked, id))));
@@ -65,7 +66,7 @@ function MenuState({ restaurant, online }: { restaurant: RestaurantView; online:
         <span className="text-sm font-semibold text-muted">
           {restaurant.menuDay === null ? 'No menu found yet' : `menu saved ${formatShortDay(restaurant.menuDay)}`}
         </span>
-        <button type="button" disabled={off} onClick={refresh} className={`${quietButton} -my-1`}>
+        <button type="button" disabled={off} onClick={refresh} className={`${quietButton} -my-1 disabled:cursor-not-allowed disabled:opacity-55`}>
           {restaurant.menuDay === null ? 'Look again' : 'Refresh'}
         </button>
       </div>
@@ -127,6 +128,9 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
   const left = leftToday(day, replacing);
   const { picks, noneFit } = pickDishes(restaurant.dishes, room.kcal);
   const roomLine = roomText(room, meal, unit);
+  // After a refused log the page data is read again, which can drop or replace the dish that
+  // failed (gone from the menu, or a changed plan changing the picks). Its error then shows here.
+  const orphanError = logError && !picks.some((d) => d.id === logError.dishId) ? logError.message : null;
 
   const changeMeal = (next: Slot) => {
     setMeal(next);
@@ -183,6 +187,11 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
         </div>
 
         {roomLine && <p className="text-[0.9375rem] leading-5 font-semibold">{roomLine}</p>}
+        {orphanError && (
+          <p role="alert" className={errorText}>
+            {orphanError}
+          </p>
+        )}
       </div>
 
       {picks.length > 0 && (

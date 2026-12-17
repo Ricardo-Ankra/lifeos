@@ -123,6 +123,7 @@ test('asks before using another restaurant', async ({ page }) => {
   await findButton(page).click();
   const question = page.getByText('Did you mean Moonlight Grill?');
   await expect(question).toBeVisible();
+  await expectTapTargets(page.getByRole('main'));
 
   await page.getByRole('button', { name: 'No', exact: true }).click();
   await expect(question).toHaveCount(0);
@@ -151,6 +152,34 @@ test('no menu and a busy AI say so', async ({ page }) => {
   await findButton(page).click();
   await expect(page.getByRole('form', { name: 'Find a restaurant' }).getByRole('alert')).toHaveText('The free AI is at its limit. Try again in a minute.');
   await expect(field(page)).toHaveValue('busy bistro');
+});
+
+test('says when a dish has gone from the menu, and logs nothing', async ({ page, context }) => {
+  await find(page, 'steers');
+  await chooseDinner(page);
+  const first = picks(page).nth(0);
+  const name = await first.getByRole('heading').innerText();
+
+  // Reading the menu again in another tab replaces every dish the owner has not touched,
+  // so the dish this page shows is no longer on the menu.
+  const other = await context.newPage();
+  await other.goto(page.url());
+  const refreshed = other.waitForResponse((r) => r.request().method() === 'POST');
+  await other.getByRole('button', { name: 'Refresh' }).click();
+  await refreshed;
+  await other.close();
+
+  await first.getByRole('button', { name: 'Log it' }).click();
+  const gone = 'That dish is no longer on this menu. Pick it again.';
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(gone);
+  // The page data is read again: the old card is replaced and the sentence stays in view above the picks.
+  await expect(page.getByRole('list', { name: 'Dishes to order' }).getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText(gone);
+  await expect(picks(page)).toHaveCount(3);
+  await expect(page).toHaveURL(/\/eat-out\?r=[0-9a-f-]{36}$/);
+
+  await page.goto('/today');
+  await expect(page.getByRole('button', { name: new RegExp(`^Edit ${name}`) })).toHaveCount(0);
 });
 
 /** Plans the seeded meal for today's dinner through the Week tab, as week.spec.ts does. */
@@ -188,6 +217,7 @@ test("replaces tonight's planned meal", async ({ page }) => {
   await chooseDinner(page);
   const replaces = page.getByRole('checkbox', { name: `Replaces ${PLANNED_MEAL}` });
   await expect(replaces).toBeChecked();
+  await expectTapTargets(page.getByRole('main'));
   await replaces.uncheck();
   // Changing the meal ticks it again.
   await page.getByRole('combobox', { name: 'Meal' }).selectOption('lunch');

@@ -106,7 +106,11 @@ export default async function EatOutPage({ searchParams }: { searchParams: Promi
       <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
         <Header />
         <OfflineNote />
-        <FindRestaurant initialText={restaurant?.id === null ? restaurant.name : ''} />
+        {/* Keyed by the restaurant, so an old error does not follow the owner to another one. */}
+        <FindRestaurant
+          key={restaurant === null ? 'none' : (restaurant.id ?? `typed:${restaurant.name}`)}
+          initialText={restaurant?.id === null ? restaurant.name : ''}
+        />
 
         {recent.length > 0 && (
           <section aria-labelledby="recent-title" className="-mt-2 flex flex-col gap-2">
@@ -119,7 +123,7 @@ export default async function EatOutPage({ searchParams }: { searchParams: Promi
                   <Link
                     href={`/eat-out?r=${r.id}`}
                     aria-current={restaurant?.id === r.id ? 'page' : undefined}
-                    className="inline-flex min-h-11 max-w-full items-center rounded-full bg-panel px-4 text-sm font-bold text-ink hover:bg-sunken aria-[current=page]:bg-ink aria-[current=page]:text-white"
+                    className="inline-flex min-h-11 max-w-full min-w-11 items-center justify-center rounded-full bg-panel px-4 text-sm font-bold text-ink hover:bg-sunken aria-[current=page]:bg-ink aria-[current=page]:text-white"
                   >
                     <span className="truncate">{r.name}</span>
                   </Link>
