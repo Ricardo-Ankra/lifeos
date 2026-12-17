@@ -1,6 +1,6 @@
 import type { Db } from '@/db/client';
 import { kjToKcal } from '@/domain/energy';
-import { per100gProblem, type Per100g } from '@/domain/nutrition';
+import { normaliseName, per100gProblem, type Per100g } from '@/domain/nutrition';
 import { ValidationError } from './errors';
 import { listSavedRefs } from './ingredients';
 import type { LabelReading, Photo } from './meal-ai';
@@ -54,8 +54,9 @@ export async function workOutPhoto(
   const reading = await services.ai.readPhoto(photo, note.trim() || null, refs);
   if (reading.kind === 'none') throw new NothingInPhotoError();
   if (reading.kind === 'meal') {
-    if (reading.lines.length === 0 || reading.lines.length > MAX_LINES) throw new NothingInPhotoError();
-    const lines = await workOutLines(db, userId, reading.lines, services, new Set(refs.map((r) => r.id)));
+    const named = reading.lines.filter((l) => normaliseName(l.name) !== '');
+    if (named.length === 0 || named.length > MAX_LINES) throw new NothingInPhotoError();
+    const lines = await workOutLines(db, userId, named, services, new Set(refs.map((r) => r.id)));
     return { kind: 'meal', lines };
   }
   const { per100g, needsCheck } = labelPer100g(reading.label);

@@ -123,6 +123,17 @@ describe('workOutPhoto', () => {
     );
   });
 
+  it('throws NothingInPhotoError for a meal whose lines all have blank names', async () => {
+    const base = (await createFakeMealAi().parse('2 egg', [])).at(0)!;
+    const lines = [
+      { ...base, name: '' },
+      { ...base, name: '  ' },
+    ];
+    await expect(workOutPhoto(db, userId, jpeg, '', reading({ kind: 'meal', lines }))).rejects.toBeInstanceOf(
+      NothingInPhotoError,
+    );
+  });
+
   it('throws NothingInPhotoError for more than 40 meal lines', async () => {
     const base = (await createFakeMealAi().parse('2 egg', [])).at(0)!;
     const lines = Array.from({ length: 41 }, () => base);
