@@ -3,6 +3,7 @@ import { APICallError } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import {
   CHECK_SYSTEM_PROMPT,
+  ESTIMATE_AI_MODEL,
   ESTIMATE_SYSTEM_PROMPT,
   MalformedAnswerError,
   RestaurantAiBusyError,
@@ -263,7 +264,24 @@ describe('gateway restaurant AI', () => {
       signal(),
     );
     expect(out).toEqual(entries);
-    expect(seen.options?.maxOutputTokens).toBe(4000);
+    // GPT-5 mini spends its allowance thinking at the default level and writes nothing.
+    expect(seen.options?.maxOutputTokens).toBe(8000);
+    expect(seen.options?.reasoning).toBe('low');
+  });
+
+  it('estimates on their own model, and the other calls stay on the main one', async () => {
+    const mainSeen: { options?: LanguageModelV4CallOptions } = {};
+    const estimateSeen: { options?: LanguageModelV4CallOptions } = {};
+    const ai = createGatewayRestaurantAi({
+      model: modelReturning({ restaurant: 'Steers', dishes: [] }, mainSeen),
+      estimateModel: modelReturning({ entries: [] }, estimateSeen),
+    });
+    await ai.readMenu('Steers', [], signal());
+    await ai.estimate('Steers', [{ key: 0, name: 'King burger', comesWith: null }], signal());
+    expect(JSON.stringify(mainSeen.options?.prompt)).toContain('list the dishes');
+    expect(mainSeen.options?.reasoning).toBeUndefined();
+    expect(JSON.stringify(estimateSeen.options?.prompt)).toContain('King burger');
+    expect(ESTIMATE_AI_MODEL).toBe('openai/gpt-5-mini');
   });
 
   it('the estimate prompt holds no figures', async () => {
@@ -413,6 +431,12 @@ describe('estimate wording', () => {
       expect(prompt).toContain('estimate it on its own unless');
       expect(prompt).toContain('always served with');
     }
+  });
+
+  // GPT-5 mini estimated Hussar Grill steaks without their side (fillet 440 kcal).
+  it('counts one regular side with a sit-down main', () => {
+    expect(ESTIMATE_SYSTEM_PROMPT).toContain('At a sit-down restaurant, a main such as a steak');
+    expect(ESTIMATE_SYSTEM_PROMPT).toContain('count one regular side');
   });
 
   it('keeps "comesWith" from a check to what the estimate counts', () => {

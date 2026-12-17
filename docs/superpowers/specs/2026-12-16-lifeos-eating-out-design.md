@@ -37,7 +37,7 @@ Success: at the table, the owner types the restaurant, sees three real dishes wi
 
 ## 3. Constraints
 
-- **AI.** Vercel AI Gateway, model `google/gemini-2.5-flash-lite`, on the free tier, which limits requests a minute (five when measured on 2026-12-16) and shares that limit with the meal AI. A menu lookup uses three requests, or four with a retry. A check uses one. The AI SDK's own retries are turned off here, because they wait on the limit and make the app seem to hang.
+- **AI.** Vercel AI Gateway, model `google/gemini-2.5-flash-lite`, on the free tier, which limits requests a minute (five when measured on 2026-12-16) and shares that limit with the meal AI. From 2026-12-17 the menu estimate alone uses `openai/gpt-5-mini` with low reasoning, also on the free tier and with its own limit, because a live comparison on Steers found it much closer to published figures. A menu lookup uses three requests, or four with a retry. A check uses one. The AI SDK's own retries are turned off here, because they wait on the limit and make the app seem to hang.
 - **Search.** The Gateway's Perplexity search tool, at $5 per 1,000 searches, out of the monthly free credit. A live test on 2026-12-16 showed it works on the free tier, and it reads text from menu PDFs. The app itself fetches no restaurant sites.
 - **Privacy.** The AI and the search get only the restaurant text, the dish text and the saved menu. They never get weight, remaining calories, workouts or the food log, because the app does the ranking itself.
 - **Search results are untrusted.** Their text is data. The AI's answer must fit a fixed schema, names are shown as plain text, and a source link is shown only for an http or https address.

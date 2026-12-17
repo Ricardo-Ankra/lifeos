@@ -111,6 +111,7 @@ export const ESTIMATE_SYSTEM_PROMPT = [
   'Estimate energy and macros for one normal South African restaurant portion of each dish.',
   'Rules:',
   '- Count the dish, what "comes with" lists, and anything the dish is always served with.',
+  '- At a sit-down restaurant, a main such as a steak, grill, ribs or fish is served with a side: count one regular side such as chips or vegetables unless the menu says it comes without one or "comes with" names the side.',
   '- Where the restaurant sells the dish both on its own and as a meal or combo (with chips, a drink or both), estimate it on its own unless its name or "comes with" says meal, combo, chips or a drink.',
   '- One entry per key.',
 ].join('\n');
@@ -252,8 +253,19 @@ function readSearchOutput(output: unknown): SearchResult[] {
   return parsed.data.results.map((r) => ({ url: r.url, title: r.title, text: r.snippet }));
 }
 
-export function createGatewayRestaurantAi(opts: { model?: LanguageModel } = {}): RestaurantAi {
+/**
+ * Menu estimates only. A live comparison on the Steers menu (2026-12-17) found it closest to the
+ * published figures of the free-tier models tried; Gemini 2.5 Flash Lite put a plain burger at
+ * twice the menu's figure. It needs low reasoning: at its default it thinks until it runs out.
+ */
+export const ESTIMATE_AI_MODEL = 'openai/gpt-5-mini';
+
+/** `model` alone replaces every model, as tests do; `estimateModel` replaces only the estimate's. */
+export function createGatewayRestaurantAi(
+  opts: { model?: LanguageModel; estimateModel?: LanguageModel } = {},
+): RestaurantAi {
   const model = opts.model ?? MEAL_AI_MODEL;
+  const estimateModel = opts.estimateModel ?? opts.model ?? ESTIMATE_AI_MODEL;
 
   return {
     async search(restaurant, signal) {
@@ -307,11 +319,12 @@ export function createGatewayRestaurantAi(opts: { model?: LanguageModel } = {}):
     async estimate(restaurant, dishes, signal) {
       try {
         const { output } = await generateText({
-          model,
+          model: estimateModel,
           system: ESTIMATE_SYSTEM_PROMPT,
           prompt: estimatePrompt(restaurant, dishes),
           output: Output.object({ schema: estimateSchema }),
-          maxOutputTokens: 4000,
+          reasoning: 'low',
+          maxOutputTokens: 8000,
           maxRetries: 0,
           abortSignal: signal,
         });
