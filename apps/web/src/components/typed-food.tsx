@@ -20,6 +20,7 @@ import type { IngredientState } from '@/db/schema';
 import type { EntryState } from './entry-state';
 import { labelOf, LineList, type DisplayLine, type LineHandlers } from './meals/line-list';
 import { NutritionSummary } from './meals/nutrition-summary';
+import { attempt, TRY_AGAIN } from './attempt';
 import { LabelFood } from './label-food';
 import { PhotoShrinkError, shrinkPhoto } from './photo-shrink';
 import { photoEntryName } from './photo-text';
@@ -42,16 +43,6 @@ const OK: EntryState = { errors: {}, values: null, saved: 0 };
 const WORK_OUT_FAILED = "Couldn't work that out right now. Your text is kept, so try again in a moment.";
 const PHOTO_FAILED = "Couldn't work that out right now. Try again in a moment.";
 const PHOTO_UNREADABLE = "Couldn't open that photo. Try taking it again from the camera.";
-const TRY_AGAIN = "Couldn't do that right now. Try again in a moment.";
-
-/** A failed call (network, server) becomes an outcome, so the typed text is never lost to an error page. */
-async function attempt<T>(call: () => Promise<T>, fallback: T): Promise<T> {
-  try {
-    return await call();
-  } catch {
-    return fallback;
-  }
-}
 
 const toTyped = (l: WorkedLine): TypedLine => ({
   text: l.text,

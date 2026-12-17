@@ -154,3 +154,43 @@ test('a logged label food is reused when typed', async ({ page }) => {
   }
   await expect(eaten).toHaveText('0 kcal');
 });
+
+test('out-of-range servings and grams explain themselves', async ({ page }) => {
+  const label = await pickLabel(page, 'label');
+  const logIt = label.getByRole('button', { name: 'Log it' });
+  await label.getByLabel('Servings').fill('25');
+  await expect(label.getByText('Choose 0.1 to 20 servings.')).toBeVisible();
+  await expect(logIt).toBeDisabled();
+  await label.getByLabel('Servings').fill('');
+  await expect(label.getByText('Choose 0.1 to 20 servings.')).toHaveCount(0);
+  await label.getByLabel('Servings').fill('1');
+  await label.getByLabel('or grams').fill('6000');
+  await expect(label.getByText('Enter an amount above 0, up to 5,000 g.')).toBeVisible();
+  await expect(logIt).toBeDisabled();
+});
+
+test('a kJ owner sees and logs the label in kJ', async ({ page }) => {
+  try {
+    await setProfile(page, 'kJ');
+    await page.goto('/today');
+    await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+    const typed = page.getByRole('form', { name: 'What did you eat?' });
+    await typed.getByLabel('What did you eat?').fill('label');
+    await typed.getByLabel('Photo of your food').setInputFiles({ name: 'label.jpg', mimeType: 'image/jpeg', buffer: await photoOf(page) });
+    const label = page.getByRole('region', { name: 'Label' });
+    await expect(label.getByText(/1,?630 kJ/)).toBeVisible();
+    await expect(label.getByLabel('Energy per 100 g (kJ)')).toHaveValue('1630');
+    await label.getByLabel('Servings').fill('2');
+    const total = label.getByLabel('Total');
+    await expect(total).toContainText(/1,46\d kJ/);
+    const shown = (await total.textContent())!.match(/[\d,]+ kJ/)![0];
+    await label.getByRole('button', { name: 'Log it' }).click();
+    // What is logged matches the total that was shown, in whole kJ.
+    await expect(page.locator('dt:has-text("Eaten") + dd')).toHaveText(shown);
+    await page.getByRole('button', { name: /^Edit Test muesli, 90 g/ }).click();
+    await page.getByRole('button', { name: 'Delete Test muesli, 90 g' }).click();
+    await expect(page.locator('dt:has-text("Eaten") + dd')).toHaveText('0 kJ');
+  } finally {
+    await setProfile(page);
+  }
+});

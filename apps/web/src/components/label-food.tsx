@@ -5,6 +5,7 @@ import { logLabelAction } from '@/app/(app)/today/actions';
 import { formatEnergy, kjToKcal, type EnergyUnit } from '@/domain/energy';
 import { forGrams, per100gProblem, type Per100g } from '@/domain/nutrition';
 import type { LabelDraft } from '@/server/photo';
+import { attempt, TRY_AGAIN } from './attempt';
 import type { EntryState } from './entry-state';
 import { labelStart } from './meals/line-list';
 import { MoreDetail } from './more-detail';
@@ -14,7 +15,8 @@ const MAX_GRAMS = 5000;
 const MIN_SERVINGS = 0.1;
 const MAX_SERVINGS = 20;
 const CHECK_FIGURES = 'Check these figures against the label.';
-const TRY_AGAIN = "Couldn't do that right now. Try again in a moment.";
+const GRAMS_RANGE = 'Enter an amount above 0, up to 5,000 g.';
+const SERVINGS_RANGE = `Choose ${MIN_SERVINGS} to ${MAX_SERVINGS} servings.`;
 
 const num = (raw: string) => (raw.trim() === '' ? Number.NaN : Number(raw));
 
@@ -62,6 +64,8 @@ export function LabelFood({
   else if (servingG !== null) grams = num(servings) * servingG;
   const gramsOk = Number.isFinite(grams) && grams > 0 && grams <= MAX_GRAMS;
   const servingsBad = gramsText.trim() === '' && servingG !== null && !(num(servings) >= MIN_SERVINGS && num(servings) <= MAX_SERVINGS);
+  const gramsBad = gramsText.trim() !== '' && !gramsOk;
+  const servingsShown = gramsText.trim() === '' && servings.trim() !== '';
   const amountOk = gramsOk && !servingsBad;
   const total = figuresOk && amountOk ? forGrams(per100g, grams) : null;
   const canLog = figuresOk && amountOk && name.trim() !== '';
@@ -76,12 +80,11 @@ export function LabelFood({
 
   const log = () => {
     startTransition(async () => {
-      let result: EntryState;
-      try {
-        result = await logLabelAction({ name, label, grams });
-      } catch {
-        result = { errors: { form: TRY_AGAIN }, values: null, saved: 0 };
-      }
+      const result: EntryState = await attempt(() => logLabelAction({ name, label, grams }), {
+        errors: { form: TRY_AGAIN },
+        values: null,
+        saved: 0,
+      });
       if (Object.keys(result.errors).length > 0) {
         setErrors(result.errors);
         return;
@@ -160,6 +163,11 @@ export function LabelFood({
                 aria-invalid={servingsBad ? true : undefined}
                 className={input}
               />
+              {servingsBad && servingsShown && (
+                <span role="alert" className={errorText}>
+                  {SERVINGS_RANGE}
+                </span>
+              )}
             </label>
             <p className={`${noteText} pb-3`}>1 serving = {servingG} g</p>
           </div>
@@ -173,13 +181,19 @@ export function LabelFood({
             step="any"
             value={gramsText}
             onChange={(e) => setGramsText(e.target.value)}
-            aria-invalid={errors.grams ? true : undefined}
+            aria-invalid={errors.grams || gramsBad ? true : undefined}
             className={input}
           />
-          {error('grams')}
+          {gramsBad ? (
+            <span role="alert" className={errorText}>
+              {GRAMS_RANGE}
+            </span>
+          ) : (
+            error('grams')
+          )}
         </label>
         {error('day')}
-        <p aria-label="Total" className="text-[0.9375rem] font-bold">
+        <p role="status" aria-label="Total" className="text-[0.9375rem] font-bold">
           {total
             ? `${formatEnergy(total.kcal, unit)} · P ${Math.round(total.proteinG)} g · C ${Math.round(total.carbsG)} g · F ${Math.round(total.fatG)} g`
             : 'Enter the figures and an amount to see the total.'}
