@@ -24,6 +24,12 @@ test('builds a meal and fixes a line', async ({ page }) => {
 
   await sauce.getByRole('button').first().click();
   await sauce.getByText('Label values', { exact: true }).click();
+  // The form starts with the estimate, ready to change.
+  await expect(sauce.getByText('These are estimated values.', { exact: false })).toBeVisible();
+  await expect(sauce.getByLabel('Energy per 100 g (kcal)')).toHaveValue('250');
+  await expect(sauce.getByLabel('Protein (g)')).toHaveValue('5');
+  await expect(sauce.getByLabel('Carbs (g)')).toHaveValue('40');
+  await expect(sauce.getByLabel('Fat (g)')).toHaveValue('8');
   await sauce.getByLabel('Energy per 100 g (kcal)').fill('300');
   await sauce.getByLabel('Protein (g)').fill('1');
   await sauce.getByLabel('Carbs (g)').fill('60');

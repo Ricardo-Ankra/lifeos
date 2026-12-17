@@ -31,7 +31,7 @@ function line(over: Partial<ParsedLine>): ParsedLine {
 }
 
 function stubAi(lines: ParsedLine[], resolve: MealAi['resolve'] = async () => []): MealServices {
-  return { ai: { parse: async () => lines, resolve }, usda: createFakeUsdaClient() };
+  return { ai: { parse: async () => lines, resolve, readPhoto: async () => ({ kind: 'none' }) }, usda: createFakeUsdaClient() };
 }
 
 describe('workOut', () => {
@@ -45,6 +45,25 @@ describe('workOut', () => {
 
   const rows = () => db.select().from(ingredient);
 
+  it('a typed raw line finds a saved food of the same name with no raw or cooked form', async () => {
+    const saved = await createIngredient(db, userId, {
+      name: 'Test muesli',
+      state: 'na',
+      kind: 'packaged',
+      per100g,
+      source: 'label',
+    });
+    const lines = await workOut(
+      db,
+      userId,
+      'x',
+      stubAi([line({ name: 'Test muesli', state: 'raw', grams: 50 })]),
+      undefined,
+      'eaten',
+    );
+    expect(lines[0].ingredient?.id).toBe(saved.id);
+  });
+
   it('reuses a saved ingredient with no lookup', async () => {
     const saved = await createIngredient(db, userId, {
       name: 'chicken breast',
@@ -56,6 +75,7 @@ describe('workOut', () => {
     const services: MealServices = {
       ai: {
         parse: fake.ai.parse,
+        readPhoto: async () => ({ kind: 'none' }),
         resolve: async () => {
           throw new Error('resolve must not be called');
         },
@@ -109,6 +129,7 @@ describe('workOut', () => {
       parse: async () => {
         throw new MealAiUnavailableError();
       },
+      readPhoto: async () => ({ kind: 'none' }),
       resolve: async () => [],
     };
     await expect(workOut(db, userId, '100 g rice', { ai, usda: fake.usda })).rejects.toBeInstanceOf(
@@ -231,6 +252,7 @@ describe('workOut', () => {
     const services: MealServices = {
       ai: {
         parse: async () => [line({ name: 'salt', search: 'salt' })],
+        readPhoto: async () => ({ kind: 'none' }),
         resolve: async (items) => {
           seen = items[0].candidates.map((c) => c.fdcId);
           return [{ key: items[0].key, fdcId: 1, estimate: null }];
@@ -313,7 +335,7 @@ describe('workOut', () => {
 
   it('tells the AI what the text is for, and marks a guessed amount', async () => {
     const parse = vi.fn(async () => [line({ name: 'milk', grams: 40, amountGuessed: true }), line({ name: 'egg', grams: 100 })]);
-    const services: MealServices = { ai: { parse, resolve: async () => [] }, usda: null };
+    const services: MealServices = { ai: { parse, resolve: async () => [], readPhoto: async () => ({ kind: 'none' }) }, usda: null };
     const out = await workOut(db, userId, 'milk, 2 egg', services, undefined, 'eaten');
     expect(parse).toHaveBeenLastCalledWith('milk, 2 egg', [], 'eaten');
     expect(out.map((l) => l.amountGuessed)).toEqual([true, false]);
@@ -327,5 +349,41 @@ describe('workOut', () => {
     expect(kept).toMatchObject({ grams: 75, amountGuessed: false });
     const bad = stubAi([line({ name: 'milk', grams: 0, amountGuessed: true })]);
     expect((await workOut(db, userId, 'milk', bad))[0]).toMatchObject({ grams: null, amountGuessed: false });
+  });
+});
+
+describe('workOut na fallback', () => {
+  let db: Db;
+  let userId: string;
+  beforeEach(async () => ({ db, userId } = await setup()));
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await closeTestDbs();
+  });
+
+  it('a cooked line does not take a packaged na row', async () => {
+    const dry = await createIngredient(db, userId, { name: 'Spaghetti', state: 'na', kind: 'packaged', per100g, source: 'label' });
+    const [l] = await workOut(
+      db,
+      userId,
+      'x',
+      stubAi([line({ name: 'Spaghetti', state: 'cooked', grams: 200, estimate: per100g, search: 'spaghetti, cooked' })], (i) =>
+        fake.ai.resolve(i),
+      ),
+    );
+    expect(l.ingredient?.id).not.toBe(dry.id);
+  });
+
+  it('a raw line does not take a generic na row', async () => {
+    const oil = await createIngredient(db, userId, { name: 'Olive oil', state: 'na', kind: 'generic', per100g, source: 'label' });
+    const [l] = await workOut(
+      db,
+      userId,
+      'x',
+      stubAi([line({ name: 'Olive oil', state: 'raw', grams: 10, estimate: per100g, search: 'olive oil' })], (i) =>
+        fake.ai.resolve(i),
+      ),
+    );
+    expect(l.ingredient?.id).not.toBe(oil.id);
   });
 });

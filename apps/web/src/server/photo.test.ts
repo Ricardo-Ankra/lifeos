@@ -1,0 +1,192 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '@/db/client';
+import { ingredient } from '@/db/schema';
+import { closeTestDbs } from '@/db/test-db';
+import { ValidationError } from './errors';
+import { MealAiUnavailableError, type LabelReading, type MealAi, type Photo, type PhotoReading } from './meal-ai';
+import { createFakeMealAi } from './meal-ai-fake';
+import type { MealServices } from './meal-services';
+import { MAX_NOTE, MAX_PHOTO_BYTES, NothingInPhotoError, labelPer100g, workOutPhoto } from './photo';
+import { setup } from './test-helpers';
+import { createFakeUsdaClient } from './usda-fake';
+
+const per100: LabelReading = {
+  name: 'x',
+  energy: { value: 200, unit: 'kcal' },
+  proteinG: 10,
+  carbsG: 20,
+  fatG: 5,
+  basis: 'per100g',
+  servingG: null,
+};
+const perServing: LabelReading = {
+  name: 'x',
+  energy: { value: 200, unit: 'kcal' },
+  proteinG: 5,
+  carbsG: 30,
+  fatG: 4,
+  basis: 'perServing',
+  servingG: 50,
+};
+
+describe('labelPer100g', () => {
+  it('converts kJ per 100 g to kcal', () => {
+    const r = labelPer100g({
+      name: 'x',
+      energy: { value: 1630, unit: 'kj' },
+      proteinG: 10,
+      carbsG: 60,
+      fatG: 8,
+      basis: 'per100g',
+      servingG: 45,
+    });
+    expect(r.per100g?.kcal).toBeCloseTo(389.58, 1);
+    expect(r.per100g).toMatchObject({ proteinG: 10, carbsG: 60, fatG: 8 });
+    expect(r.needsCheck).toBe(false);
+  });
+  it('scales a per-serving reading to per 100 g', () => {
+    const r = labelPer100g(perServing);
+    expect(r.per100g).toEqual({ kcal: 400, proteinG: 10, carbsG: 60, fatG: 8 });
+    expect(r.needsCheck).toBe(false);
+  });
+  it('a per-serving reading with no serving size has no figures and needs a check', () => {
+    expect(labelPer100g({ ...perServing, servingG: null })).toEqual({ per100g: null, needsCheck: true });
+  });
+  it('figures that fail per100gProblem are kept but flagged', () => {
+    const r = labelPer100g({ ...per100, proteinG: 70, carbsG: 60 });
+    expect(r.needsCheck).toBe(true);
+    expect(r.per100g).not.toBeNull();
+  });
+});
+
+describe('labelPer100g kJ read as kcal', () => {
+  const yoghurt: LabelReading = { ...per100, energy: { value: 400, unit: 'kcal' }, proteinG: 4, carbsG: 6, fatG: 3 };
+  it('flags a yoghurt label whose kJ was read as kcal', () => {
+    expect(labelPer100g(yoghurt).needsCheck).toBe(true);
+  });
+  it('does not flag the same label read as kJ', () => {
+    expect(labelPer100g({ ...yoghurt, energy: { value: 400, unit: 'kj' } }).needsCheck).toBe(false);
+  });
+  it('does not flag a muesli of 1630 kJ', () => {
+    const muesli: LabelReading = { ...per100, energy: { value: 1630, unit: 'kj' }, proteinG: 10, carbsG: 60, fatG: 8 };
+    expect(labelPer100g(muesli).needsCheck).toBe(false);
+  });
+  it('does not flag a near-zero drink', () => {
+    const drink: LabelReading = { ...per100, energy: { value: 2, unit: 'kcal' }, proteinG: 0, carbsG: 0.5, fatG: 0 };
+    expect(labelPer100g(drink).needsCheck).toBe(false);
+  });
+});
+
+describe('workOutPhoto', () => {
+  let db: Db;
+  let userId: string;
+  beforeEach(async () => ({ db, userId } = await setup()));
+  afterEach(closeTestDbs);
+
+  const jpeg: Photo = { bytes: new Uint8Array(1000), mediaType: 'image/jpeg' };
+  const fakeServices: MealServices = { ai: createFakeMealAi(), usda: createFakeUsdaClient() };
+  const reading = (r: PhotoReading): MealServices => ({
+    ai: { ...createFakeMealAi(), readPhoto: async () => r },
+    usda: createFakeUsdaClient(),
+  });
+  const explodingAi: MealServices = {
+    ai: {
+      ...createFakeMealAi(),
+      readPhoto: async () => {
+        throw new Error('readPhoto must not be called');
+      },
+    } as MealAi,
+    usda: createFakeUsdaClient(),
+  };
+
+  it('works a meal photo out into lines with ingredients', async () => {
+    const result = await workOutPhoto(db, userId, jpeg, '', fakeServices);
+    expect(result.kind).toBe('meal');
+    if (result.kind !== 'meal') return;
+    expect(result.lines).toHaveLength(2);
+    for (const l of result.lines) {
+      expect(l.ingredient).not.toBeNull();
+      expect(l.amountGuessed).toBe(false);
+    }
+  });
+
+  it('returns a label draft without saving anything', async () => {
+    const result = await workOutPhoto(db, userId, jpeg, 'label', fakeServices);
+    expect(result).toMatchObject({ kind: 'label', label: { name: 'Test muesli', servingG: 45, needsCheck: false } });
+    expect(await db.select().from(ingredient)).toHaveLength(0);
+  });
+
+  it('a per-serving label with no serving size has no figures', async () => {
+    const result = await workOutPhoto(db, userId, jpeg, 'per serving', fakeServices);
+    expect(result).toMatchObject({ kind: 'label', label: { per100g: null, servingG: null, needsCheck: true } });
+  });
+
+  it('falls back to a generic name and trims a long one', async () => {
+    const blank = await workOutPhoto(db, userId, jpeg, '', reading({ kind: 'label', label: { ...per100, name: '   ' } }));
+    expect(blank).toMatchObject({ kind: 'label', label: { name: 'Packaged food' } });
+    const long = await workOutPhoto(
+      db,
+      userId,
+      jpeg,
+      '',
+      reading({ kind: 'label', label: { ...per100, name: 'y'.repeat(300) } }),
+    );
+    expect(long.kind === 'label' && long.label.name).toHaveLength(200);
+  });
+
+  it('throws NothingInPhotoError for none and for a meal with no lines', async () => {
+    await expect(workOutPhoto(db, userId, jpeg, 'nothing', fakeServices)).rejects.toBeInstanceOf(NothingInPhotoError);
+    await expect(workOutPhoto(db, userId, jpeg, '', reading({ kind: 'meal', lines: [] }))).rejects.toBeInstanceOf(
+      NothingInPhotoError,
+    );
+  });
+
+  it('throws NothingInPhotoError for a meal whose lines all have blank names', async () => {
+    const base = (await createFakeMealAi().parse('2 egg', [])).at(0)!;
+    const lines = [
+      { ...base, name: '' },
+      { ...base, name: '  ' },
+    ];
+    await expect(workOutPhoto(db, userId, jpeg, '', reading({ kind: 'meal', lines }))).rejects.toBeInstanceOf(
+      NothingInPhotoError,
+    );
+  });
+
+  it('throws a ValidationError saying to keep it to 40 foods for more than 40 meal lines', async () => {
+    const base = (await createFakeMealAi().parse('2 egg', [])).at(0)!;
+    const lines = Array.from({ length: 41 }, () => base);
+    const err = await workOutPhoto(db, userId, jpeg, '', reading({ kind: 'meal', lines })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).fields).toEqual({ photo: 'Keep it to 40 foods. Take a closer photo.' });
+  });
+
+  it('refuses a photo over 1.5 MB or of another type before calling the AI', async () => {
+    const photoMessage = "Couldn't use that photo. Try taking it again from the camera.";
+    const big: Photo = { bytes: new Uint8Array(MAX_PHOTO_BYTES + 1), mediaType: 'image/jpeg' };
+    const gif = { bytes: new Uint8Array(10), mediaType: 'image/gif' } as unknown as Photo;
+    for (const photo of [big, gif]) {
+      const err = await workOutPhoto(db, userId, photo, '', explodingAi).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ValidationError);
+      expect((err as ValidationError).fields.photo).toBe(photoMessage);
+    }
+  });
+
+  it('refuses a note over 2,000 characters', async () => {
+    const err = await workOutPhoto(db, userId, jpeg, 'a'.repeat(MAX_NOTE + 1), explodingAi).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).fields.text).toBe('Keep the note to 2,000 characters.');
+  });
+
+  it('passes MealAiUnavailableError through', async () => {
+    const down: MealServices = {
+      ai: {
+        ...createFakeMealAi(),
+        readPhoto: async () => {
+          throw new MealAiUnavailableError();
+        },
+      },
+      usda: createFakeUsdaClient(),
+    };
+    await expect(workOutPhoto(db, userId, jpeg, '', down)).rejects.toBeInstanceOf(MealAiUnavailableError);
+  });
+});

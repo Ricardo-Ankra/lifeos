@@ -3,6 +3,7 @@ import type { Db } from '@/db/client';
 import { closeTestDbs } from '@/db/test-db';
 import { logDayFor } from '@/domain/dates';
 import { typedValue } from '@/components/entry-state';
+import { ingredient } from '@/db/schema';
 import { createIngredient } from './ingredients';
 import { createFakeMealAi } from './meal-ai-fake';
 import type { MealServices } from './meal-services';
@@ -13,6 +14,7 @@ import {
   deleteFoodEntry,
   estimateNote,
   listFood,
+  logLabel,
   logRecipe,
   logTyped,
   NotFoundError,
@@ -362,5 +364,50 @@ describe('logging from recipes and typed food', () => {
         { name: 'c', source: 'estimate' },
       ]),
     ).toBe('Estimated: a, c. Not counted: b.');
+  });
+  describe('logLabel', () => {
+    const label = { value: 1630, unit: 'kj' as const, proteinG: 10, carbsG: 60, fatG: 8 };
+
+    it('logs the label figures scaled to the grams eaten', async () => {
+      const { id } = await logLabel(db, userId, { name: 'Test muesli', label, grams: 90 }, now);
+      const [row] = (await listFood(db, userId, logDayFor(now))).filter((e) => e.id === id);
+      expect(row.name).toBe('Test muesli, 90 g');
+      expect(row.kcal).toBeCloseTo(350.6, 1);
+      expect(row.proteinG).toBeCloseTo(9);
+      expect(row.isEstimate).toBe(false);
+    });
+
+    it('saves the product as a label food', async () => {
+      await logLabel(db, userId, { name: 'Test muesli', label, grams: 90 }, now);
+      const rows = await db.select().from(ingredient);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ source: 'label', kind: 'packaged', state: 'na' });
+      expect(rows[0].kcal).toBeCloseTo(389.6, 1);
+    });
+
+    it('writes nothing when grams fail, and nothing when the name is blank', async () => {
+      await expect(logLabel(db, userId, { name: 'Test muesli', label, grams: 0 }, now)).rejects.toBeInstanceOf(ValidationError);
+      await expect(logLabel(db, userId, { name: '  ', label, grams: 90 }, now)).rejects.toSatisfy(
+        (e) => e instanceof ValidationError && 'name' in e.fields,
+      );
+      expect(await db.select().from(ingredient)).toHaveLength(0);
+      expect(await listFood(db, userId, logDayFor(now))).toHaveLength(0);
+    });
+
+    it('refuses a total too big to edit, and writes nothing', async () => {
+      const rich = { value: 500, unit: 'kcal' as const, proteinG: 10, carbsG: 40, fatG: 40 };
+      await expect(logLabel(db, userId, { name: 'Lard', label: rich, grams: 3000 }, now)).rejects.toSatisfy(
+        (e) => e instanceof ValidationError && e.fields.form === 'That is more than one entry can hold. Split it into smaller entries.',
+      );
+      expect(await db.select().from(ingredient)).toHaveLength(0);
+    });
+
+    it('rejects 0 g and 5001 g', async () => {
+      for (const grams of [0, 5001]) {
+        await expect(logLabel(db, userId, { name: 'x', label, grams }, now)).rejects.toSatisfy(
+          (e) => e instanceof ValidationError && 'grams' in e.fields,
+        );
+      }
+    });
   });
 });

@@ -9,9 +9,9 @@ related_targets: ["src/app/(app)/progress/page.tsx","src/app/(app)/settings/page
 
 Every signed-in screen of the LifeOS PWA (Today, Progress, Settings), plus sign-in, offline, the error screen and the bottom tabs. Mode: Operate. Phone first (390 wide), still sound on a desktop browser.
 
-Audience and job: the owner, on their phone, several times a day. Quick daily check (where does the week land, what is left today), logging food in seconds, and weekly planning on Progress. Constraints: keep every form name, field label and the Eaten, Burnt and Remaining labels that the e2e suite and screen readers rely on. Light theme only: used in daylight and in a lit kitchen, like a banking app.
+Audience and job: the owner, on their phone, several times a day. Quick daily check (where does the week land, what is left today), logging food in seconds, and weekly planning on Progress. Constraints: keep every form name, field label and the Target deficit, Eaten and Burnt labels that the e2e suite and screen readers rely on. Light theme only: used in daylight and in a lit kitchen, like a banking app.
 
-Memorable moment: one huge "about 640 kcal" with "remaining today" under it, and Add food opening in place right beneath it.
+Memorable moment: one huge "about 450 kcal" with "Deficit to go today" under it, and Add food opening in place right beneath it.
 
 Unresolved: none.
 
@@ -23,7 +23,7 @@ OWN-WORLD: cool grey ground #F5F7F8, white panels with 24px corners and no borde
 
 STORY: the owner sees in one glance whether today and the week are on track, taps Add food, logs, and sees the balance move.
 
-FIRST VIEWPORT: header with "Today", the date and a round settings button. Below it the hero figure at about 15vw (64 to 72px), "about" and the unit small beside it, "Remaining today" under it, then Eaten and Burnt on one line. A week status pill, then two equal pills: Add food (mint, primary) and Add workout (outlined). The week panel with seven day columns follows, then today's entries. Tabs are fixed at the bottom.
+FIRST VIEWPORT: header with "Today", the date and a round settings button. Below it the hero figure at about 15vw (64 to 72px), "about" and the unit small beside it, "Deficit to go today" under it, then Target deficit, Eaten and Burnt ("so far, and expecting … for today") on one line. A week status pill, then two equal pills: Add food (mint, primary) and Add workout (outlined). The week panel with seven day columns follows, then today's entries. Tabs are fixed at the bottom.
 
 FORM: banking balance screen, position 1 of 7 on my list, seed:b2a5b47dff6e31b1. Signature interaction: Add food and Add workout expand their form in place under the pills, with the name field focused.
 

@@ -2,8 +2,8 @@
 
 import { useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import type { NutritionSource } from '@/db/schema';
-import { formatEnergy, type EnergyUnit } from '@/domain/energy';
-import { normaliseName } from '@/domain/nutrition';
+import { formatEnergy, kcalToKj, type EnergyUnit } from '@/domain/energy';
+import { MAX_KCAL_PER_100G, normaliseName, type Per100g } from '@/domain/nutrition';
 import type { FoodChoice, LabelInput, MatchChoice } from '@/server/ingredients';
 import type { EntryState } from '../entry-state';
 import { MoreDetail } from '../more-detail';
@@ -30,6 +30,28 @@ export type DisplayLine = {
   amountGuessed?: boolean;
   kcal: number | null;
   source: NutritionSource | null;
+  /** The food's figures per 100 g, which start the label form. Null until the line has a food. */
+  per100g: Per100g | null;
+};
+
+type LabelFields = { value: string; proteinG: string; carbsG: string; fatG: string };
+
+/**
+ * What the label form starts with: the food's own per 100 g figures, rounded the way a packet
+ * prints them. Energy stays under the limit, so saving them unchanged never fails.
+ */
+export function labelStart(p: Per100g | null, unit: EnergyUnit): LabelFields {
+  if (!p) return { value: '', proteinG: '', carbsG: '', fatG: '' };
+  const energy = unit === 'kj' ? Math.min(Math.round(kcalToKj(p.kcal)), Math.floor(kcalToKj(MAX_KCAL_PER_100G))) : Math.round(p.kcal);
+  const grams = (g: number) => String(Math.round(g * 10) / 10);
+  return { value: String(energy), proteinG: grams(p.proteinG), carbsG: grams(p.carbsG), fatG: grams(p.fatG) };
+}
+
+const FROM: Record<NutritionSource, string> = {
+  usda: 'These are the USDA values.',
+  estimate: 'These are estimated values.',
+  label: 'These are the label values you saved.',
+  product: 'These are the values from the linked product.',
 };
 
 export type LineHandlers = {
@@ -41,7 +63,7 @@ export type LineHandlers = {
 };
 
 export type LineFixProps = {
-  line: { name: string; grams: number | null; source: NutritionSource | null };
+  line: { name: string; grams: number | null; source: NutritionSource | null; per100g: Per100g | null };
   unit: EnergyUnit;
   onGrams(g: number): Promise<Outcome>;
   onMatch(choice: MatchChoice): Promise<Outcome>;
@@ -67,15 +89,16 @@ const num = (raw: string) => (raw.trim() === '' ? Number.NaN : Number(raw));
 
 /** Fixes one line: its amount, which food it is, label values, or removing it. */
 export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, search: searchFoods }: LineFixProps) {
-  const [pending, start] = useTransition();
+  const [pending, startTransition] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [found, setFound] = useState<FoodChoice[] | null>(null);
   const [query, setQuery] = useState(line.name);
   const kj = unit === 'kj';
+  const start = labelStart(line.per100g, unit);
 
   /** Runs a change and shows whatever the server says is wrong. */
   const run = (change: () => Promise<Outcome>) =>
-    start(async () => {
+    startTransition(async () => {
       const result = await change();
       setErrors(result ? result.errors : {});
     });
@@ -94,7 +117,7 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, 
 
   const search = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    start(async () => setFound(await searchFoods(query)));
+    startTransition(async () => setFound(await searchFoods(query)));
   };
 
   return (
@@ -182,10 +205,12 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, 
           aria-label={`Label values for ${line.name}`}
           className="flex flex-col gap-3"
         >
-          <p className={noteText}>Copy the per 100 g column from the packet.</p>
+          <p className={noteText}>
+            {line.per100g && line.source ? `${FROM[line.source]} Change them to match the per 100 g column on the packet.` : 'Copy the per 100 g column from the packet.'}
+          </p>
           <label className={fieldLabel}>
             Energy per 100 g ({kj ? 'kJ' : 'kcal'})
-            <input name="value" type="number" inputMode="decimal" step="any" aria-invalid={errors.value ? true : undefined} className={input} />
+            <input name="value" type="number" inputMode="decimal" step="any" defaultValue={start.value} aria-invalid={errors.value ? true : undefined} className={input} />
             {error('value')}
           </label>
           <div className="grid grid-cols-3 gap-2">
@@ -198,7 +223,7 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, 
             ).map(([name, label]) => (
               <label key={name} className={fieldLabel}>
                 {label}
-                <input name={name} type="number" inputMode="decimal" step="any" aria-invalid={errors[name] ? true : undefined} className={input} />
+                <input name={name} type="number" inputMode="decimal" step="any" defaultValue={start[name]} aria-invalid={errors[name] ? true : undefined} className={input} />
                 {error(name)}
               </label>
             ))}
@@ -246,7 +271,7 @@ function LineRow({ line, unit, handlers }: { line: DisplayLine; unit: EnergyUnit
       </button>
       {open && (
         <LineFixPanel
-          line={{ name, grams: line.grams, source }}
+          line={{ name, grams: line.grams, source, per100g: source === null ? null : line.per100g }}
           unit={unit}
           onGrams={(g) => closing(handlers.onGrams(line.key, g))}
           onMatch={(choice) => closing(handlers.onMatch(line.key, choice))}

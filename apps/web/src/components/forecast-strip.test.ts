@@ -7,12 +7,11 @@ import { ForecastStrip } from './forecast-strip';
 import {
   carryOffer,
   dayFlagNotes,
+  deficitParts,
   forecastStripLines,
   pastWeekText,
   projectedLine,
   signedDeficit,
-  remainingParts,
-  remainingText,
   weekDayCells,
   weekStatus,
 } from './forecast-strip-lines';
@@ -235,17 +234,6 @@ describe('carryOffer', () => {
   });
 });
 
-describe('remainingText', () => {
-  it('is an estimate rounded to 10', () => {
-    expect(remainingText(1254, 'kcal')).toBe('about 1,250 kcal');
-  });
-  it('says over by only when the rounded figure is negative', () => {
-    expect(remainingText(-120, 'kcal')).toBe('over by about 120 kcal');
-    expect(remainingText(-3, 'kcal')).toBe('about 0 kcal');
-    expect(remainingText(-1, 'kj')).toBe('about 0 kJ');
-    expect(remainingText(-5, 'kj')).toBe('over by about 20 kJ');
-  });
-});
 
 describe('pastWeekText', () => {
   const pastWeek = () => specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
@@ -276,15 +264,26 @@ describe('pastWeekText', () => {
   });
 });
 
-describe('remainingParts', () => {
-  it('splits the estimate into words, figure and unit', () => {
-    expect(remainingParts(1254, 'kcal')).toEqual({ over: false, prefix: 'about', figure: '1,250', unitName: 'kcal' });
+describe('deficitParts', () => {
+  it('shows the deficit still to go, rounded to 10', () => {
+    expect(deficitParts(1254, 'kcal')).toEqual({
+      beyond: false,
+      label: 'Deficit to go today',
+      figure: '1,250',
+      unitName: 'kcal',
+    });
   });
 
-  it('says over when the rounded figure is below zero', () => {
-    expect(remainingParts(-120, 'kcal')).toEqual({ over: true, prefix: 'over by about', figure: '120', unitName: 'kcal' });
-    expect(remainingParts(-3, 'kcal')).toEqual({ over: false, prefix: 'about', figure: '0', unitName: 'kcal' });
-    expect(remainingParts(-5, 'kj')).toEqual({ over: true, prefix: 'over by about', figure: '20', unitName: 'kJ' });
+  it('says the target is passed only when the rounded figure is below zero', () => {
+    expect(deficitParts(-120, 'kcal')).toEqual({
+      beyond: true,
+      label: 'Past today’s deficit target',
+      figure: '120',
+      unitName: 'kcal',
+    });
+    expect(deficitParts(-3, 'kcal')).toMatchObject({ beyond: false, figure: '0' });
+    expect(deficitParts(-1, 'kj')).toMatchObject({ beyond: false, figure: '0', unitName: 'kJ' });
+    expect(deficitParts(-5, 'kj')).toMatchObject({ beyond: true, figure: '20', unitName: 'kJ' });
   });
 });
 

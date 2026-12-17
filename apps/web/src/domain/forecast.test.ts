@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { weekDays, type Day } from './dates';
-import { computeWeekForecast, splitShortfall, type DayInput, type Slot, type WeekInput } from './forecast';
+import {
+  computeWeekForecast,
+  splitShortfall,
+  todayDeficit,
+  type DayInput,
+  type Slot,
+  type WeekInput,
+} from './forecast';
 
 type Overrides = {
   now?: Date;
@@ -232,6 +239,55 @@ describe('computeWeekForecast: emptiness and exercise', () => {
   it('adds net exercise logged today to the burn so far', () => {
     const f = computeWeekForecast(week({ now: WED_3PM, exercise: { '2026-12-16': [[600, 1]] } }));
     expect(f.days[2].burn).toBeCloseTo((3050 * 15) / 24 + netOneHourRun, 6);
+  });
+});
+
+describe('todayDeficit', () => {
+  const WED_3PM = new Date('2026-12-16T13:00:00Z');
+  const WED = 2;
+  const net45MinGym = 400 - (3050 / 24) * 0.75;
+
+  it('counts the whole day of baseline burn against the goal deficit, less what is eaten', () => {
+    const f = computeWeekForecast(week({ now: WED_3PM, food: { '2026-12-16': [2500] } }));
+    const d = todayDeficit(f, WED);
+    expect(d.target).toBeCloseTo(1100, 6);
+    expect(d.projected).toBeCloseTo(3050 - 2500, 6);
+    expect(d.toGo).toBeCloseTo(1100 - 550, 6);
+  });
+
+  it('lets exercise close the gap', () => {
+    const f = computeWeekForecast(
+      week({ now: WED_3PM, food: { '2026-12-16': [2500] }, exercise: { '2026-12-16': [[400, 0.75]] } }),
+    );
+    const d = todayDeficit(f, WED);
+    expect(d.projected).toBeCloseTo(3050 + net45MinGym - 2500, 6);
+    expect(d.toGo).toBeCloseTo(550 - net45MinGym, 6);
+  });
+
+  it('goes negative once the day is past its target', () => {
+    const f = computeWeekForecast(
+      week({ now: WED_3PM, food: { '2026-12-16': [1500] }, exercise: { '2026-12-16': [[400, 0.75]] } }),
+    );
+    expect(todayDeficit(f, WED).toGo).toBeCloseTo(1100 - (1550 + net45MinGym), 6);
+  });
+
+  it('counts only planned meals whose slot time has passed, like Eaten', () => {
+    const f = computeWeekForecast(
+      week({ now: WED_3PM, planned: { '2026-12-16': [['lunch', 600], ['dinner', 700]] } }),
+    );
+    expect(todayDeficit(f, WED).projected).toBeCloseTo(3050 - 600, 6);
+  });
+
+  it('spreads a carried-in shortfall over the week', () => {
+    const f = computeWeekForecast(week({ now: WED_3PM, carryInKcal: 350 }));
+    expect(todayDeficit(f, WED).target).toBeCloseTo(1150, 6);
+  });
+
+  it('is not held back by the floor', () => {
+    // The floor stops the intake target at 2,500, but the deficit target stays at 1,100.
+    const f = computeWeekForecast(week({ now: WED_3PM, floorKcal: 2500, food: { '2026-12-16': [2500] } }));
+    expect(f.dailyTarget).toEqual({ intake: 2500, floorBinds: true });
+    expect(todayDeficit(f, WED).toGo).toBeCloseTo(550, 6);
   });
 });
 

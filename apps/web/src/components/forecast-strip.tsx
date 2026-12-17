@@ -15,9 +15,8 @@ import { noteText, panel, sectionTitle } from './ui';
 export {
   carryOffer,
   dayFlagNotes,
+  deficitParts,
   pastWeekText,
-  remainingParts,
-  remainingText,
   forecastStripLines,
   projectedLine,
   weekStatus,

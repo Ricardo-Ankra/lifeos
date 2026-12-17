@@ -5,6 +5,9 @@ import {
   MEAL_AI_MODEL,
   MealAiUnavailableError,
   PARSE_SYSTEM_PROMPT,
+  PHOTO_AI_MODEL,
+  PHOTO_SYSTEM_PROMPT,
+  PHOTO_TIMEOUT_MS,
   createGatewayMealAi,
   parsePrompt,
   type SavedRef,
@@ -137,6 +140,153 @@ describe('gateway meal AI', () => {
       { key: 1, name: 'teriyaki sauce', state: 'na', kind: 'packaged', candidates: [] },
     ]);
     expect(result).toEqual(resolutions);
+  });
+});
+
+describe('gateway readPhoto', () => {
+  const photo = { bytes: new Uint8Array([1, 2, 3]), mediaType: 'image/jpeg' as const };
+  const label = {
+    name: 'Muesli',
+    energy: { value: 1630, unit: 'kj' },
+    proteinG: 10,
+    carbsG: 60,
+    fatG: 8,
+    basis: 'per100g',
+    servingG: 45,
+  };
+
+  it('uses its own photo model id', () => {
+    expect(PHOTO_AI_MODEL).toBe('google/gemini-2.5-flash-lite');
+  });
+
+  it('readPhoto sends the image and note, and maps a meal answer', async () => {
+    const seen: { prompt?: unknown } = {};
+    const line = {
+      text: 'rice',
+      name: 'basmati rice',
+      state: 'cooked',
+      quantity: null,
+      unit: null,
+      grams: 150,
+      amountGuessed: true,
+      estimate: { kcal: 130, proteinG: 3, carbsG: 28, fatG: 0.3 },
+      kind: 'generic',
+      savedId: 'abc',
+      search: 'rice, basmati, cooked',
+    };
+    const ai = createGatewayMealAi({ model: modelReturning({ kind: 'meal', lines: [line], label: null }, seen) });
+    const result = await ai.readPhoto(photo, 'half a plate', saved);
+    expect(result).toEqual({ kind: 'meal', lines: [line] });
+    const sent = JSON.stringify(seen.prompt);
+    expect(sent).toContain('image/jpeg');
+    expect(sent).toContain('half a plate');
+    expect(sent).toContain('Basmati rice');
+  });
+
+  it('readPhoto maps a label answer', async () => {
+    const ai = createGatewayMealAi({ model: modelReturning({ kind: 'label', lines: [], label }) });
+    expect(await ai.readPhoto(photo, null, [])).toEqual({ kind: 'label', label });
+  });
+
+  it('readPhoto maps a none answer', async () => {
+    const ai = createGatewayMealAi({ model: modelReturning({ kind: 'none', lines: [], label: null }) });
+    expect(await ai.readPhoto(photo, null, [])).toEqual({ kind: 'none' });
+  });
+
+  it('readPhoto treats a label answer with no label as none', async () => {
+    const ai = createGatewayMealAi({ model: modelReturning({ kind: 'label', lines: [], label: null }) });
+    expect(await ai.readPhoto(photo, null, [])).toEqual({ kind: 'none' });
+  });
+
+  it('readPhoto throws MealAiUnavailableError when the model fails', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const original = new Error('network down');
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw original;
+      },
+    });
+    const err = await createGatewayMealAi({ model })
+      .readPhoto(photo, 'secret note', [])
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MealAiUnavailableError);
+    expect((err as Error).cause).toBe(original);
+    expect(String(spy.mock.calls[0][0])).toContain('readPhoto');
+    expect(String(spy.mock.calls[0][0])).not.toContain('secret note');
+    spy.mockRestore();
+  });
+
+  it('the photo prompt treats served food as cooked and drops the as-bought rule', () => {
+    expect(PHOTO_SYSTEM_PROMPT).not.toContain('as bought');
+    expect(PHOTO_SYSTEM_PROMPT).toMatch(/served/);
+    expect(PHOTO_SYSTEM_PROMPT).toMatch(/cooked/);
+    expect(EATEN_SYSTEM_PROMPT).toContain('as bought');
+    expect(PARSE_SYSTEM_PROMPT).toContain('as bought');
+  });
+
+  it('readPhoto makes one attempt only, even for a retryable error', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const model = new MockLanguageModelV4({
+      doGenerate: async () => {
+        throw Object.assign(new Error('busy'), { isRetryable: true, statusCode: 503 });
+      },
+    });
+    await createGatewayMealAi({ model }).readPhoto(photo, null, []).catch(() => {});
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(PHOTO_TIMEOUT_MS).toBe(30_000);
+    spy.mockRestore();
+  });
+
+  it('the photo prompt says to prefer kJ and the per 100 g column', () => {
+    expect(PHOTO_SYSTEM_PROMPT).toMatch(/kJ/);
+    expect(PHOTO_SYSTEM_PROMPT).toMatch(/per 100 g/);
+  });
+});
+
+describe('fake readPhoto', () => {
+  const photo = { bytes: new Uint8Array([1]), mediaType: 'image/png' as const };
+  const label = {
+    name: 'Test muesli',
+    energy: { value: 1630, unit: 'kj' as const },
+    proteinG: 10,
+    carbsG: 60,
+    fatG: 8,
+    basis: 'per100g' as const,
+    servingG: 45,
+  };
+
+  it('a note with "label" gives a per 100 g label', async () => {
+    expect(await createFakeMealAi().readPhoto(photo, 'The Label', [])).toEqual({ kind: 'label', label });
+  });
+
+  it('a note with "per serving" gives a per serving label, even with "label" in it', async () => {
+    expect(await createFakeMealAi().readPhoto(photo, 'label, per serving', [])).toEqual({
+      kind: 'label',
+      label: { ...label, basis: 'perServing', servingG: null },
+    });
+  });
+
+  it('a note with "nothing" gives none', async () => {
+    expect(await createFakeMealAi().readPhoto(photo, 'nothing here', [])).toEqual({ kind: 'none' });
+  });
+
+  it('any other note is parsed as what was eaten', async () => {
+    const result = await createFakeMealAi().readPhoto(photo, '200 g chicken breast', []);
+    expect(result.kind).toBe('meal');
+    if (result.kind === 'meal') expect(result.lines.map((l) => l.grams)).toEqual([200]);
+  });
+
+  it('an empty or missing note gives the default two lines', async () => {
+    for (const note of [null, '', '   ']) {
+      const result = await createFakeMealAi().readPhoto(photo, note, []);
+      expect(result.kind).toBe('meal');
+      if (result.kind === 'meal') {
+        expect(result.lines.map((l) => [l.name, l.grams])).toEqual([
+          ['egg', 100],
+          ['bread', 50],
+        ]);
+      }
+    }
   });
 });
 
