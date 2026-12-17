@@ -1,23 +1,31 @@
 'use client';
 
-import { useState, useTransition, type FormEvent } from 'react';
+import { useRef, useState, useTransition, type ChangeEvent, type FormEvent } from 'react';
 import {
   labelTypedLineAction,
   logTypedAction,
   matchTypedLineAction,
+  workOutPhotoAction,
   workOutTypedAction,
+  type PhotoActionResult,
   type TypedFixResult,
   type TypedIngredient,
 } from '@/app/(app)/today/actions';
 import { searchFoodsAction } from '@/app/(app)/meals/actions';
 import type { EnergyUnit } from '@/domain/energy';
 import { addUp, forGrams, ZERO } from '@/domain/nutrition';
+import type { LabelDraft } from '@/server/photo';
 import type { WorkedLine } from '@/server/work-out';
 import type { IngredientState } from '@/db/schema';
 import type { EntryState } from './entry-state';
 import { labelOf, LineList, type DisplayLine, type LineHandlers } from './meals/line-list';
 import { NutritionSummary } from './meals/nutrition-summary';
-import { errorText, fieldLabel, input, primaryButton, secondaryButton } from './ui';
+import { attempt, TRY_AGAIN } from './attempt';
+import { LabelFood } from './label-food';
+import { PhotoShrinkError, shrinkPhoto } from './photo-shrink';
+import { photoEntryName } from './photo-text';
+import { errorText, fieldLabel, input, noteText, primaryButton, secondaryButton } from './ui';
+import { useOnline } from './use-online';
 
 type TypedLine = {
   text: string;
@@ -33,16 +41,8 @@ const problem = (errors: Record<string, string>): EntryState => ({ errors, value
 const OK: EntryState = { errors: {}, values: null, saved: 0 };
 
 const WORK_OUT_FAILED = "Couldn't work that out right now. Your text is kept, so try again in a moment.";
-const TRY_AGAIN = "Couldn't do that right now. Try again in a moment.";
-
-/** A failed call (network, server) becomes an outcome, so the typed text is never lost to an error page. */
-async function attempt<T>(call: () => Promise<T>, fallback: T): Promise<T> {
-  try {
-    return await call();
-  } catch {
-    return fallback;
-  }
-}
+const PHOTO_FAILED = "Couldn't work that out right now. Try again in a moment.";
+const PHOTO_UNREADABLE = "Couldn't open that photo. Try taking it again from the camera.";
 
 const toTyped = (l: WorkedLine): TypedLine => ({
   text: l.text,
@@ -59,7 +59,12 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
   const [lines, setLines] = useState<TypedLine[] | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [fromPhoto, setFromPhoto] = useState(false);
+  const [label, setLabel] = useState<LabelDraft | null>(null);
   const [pending, start] = useTransition();
+  const [reading, setReading] = useState(false);
+  const online = useOnline();
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const workOutText = (e: FormEvent) => {
     e.preventDefault();
@@ -70,7 +75,47 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
         return;
       }
       setTextError(null);
+      setFromPhoto(false);
       setLines(result.lines.map(toTyped));
+    });
+  };
+
+  const pickPhoto = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    // Reset at once, so picking the same photo again still fires onChange.
+    e.target.value = '';
+    if (!file) return;
+    // Set outside the transition: updates made inside an async action are held until it settles.
+    setReading(true);
+    start(async () => {
+      try {
+        const result = await attempt<PhotoActionResult>(async () => {
+          let photo: Blob;
+          try {
+            photo = await shrinkPhoto(file);
+          } catch (err) {
+            if (err instanceof PhotoShrinkError) return { error: PHOTO_UNREADABLE };
+            throw err;
+          }
+          const form = new FormData();
+          form.set('photo', photo, 'photo.jpg');
+          form.set('note', text);
+          return workOutPhotoAction(form);
+        }, { error: PHOTO_FAILED });
+        if ('error' in result) {
+          setTextError(result.error);
+          return;
+        }
+        setTextError(null);
+        if (result.kind === 'meal') {
+          setFromPhoto(true);
+          setLines(result.lines.map(toTyped));
+        } else {
+          setLabel(result.label);
+        }
+      } finally {
+        setReading(false);
+      }
     });
   };
 
@@ -106,6 +151,28 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
     search: searchFoodsAction,
   };
 
+  const backToForm = () => {
+    setLines(null);
+    setFromPhoto(false);
+    setLabel(null);
+  };
+
+  if (label !== null) {
+    return (
+      <LabelFood
+        draft={label}
+        unit={unit}
+        onChange={backToForm}
+        onDone={() => {
+          setText('');
+          setFormError(null);
+          setTextError(null);
+          backToForm();
+        }}
+      />
+    );
+  }
+
   if (lines === null) {
     return (
       <form aria-label="What did you eat?" onSubmit={workOutText} className="flex flex-col gap-3">
@@ -129,8 +196,13 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
           )}
         </label>
         <button type="submit" disabled={pending} className={`${primaryButton} w-full`}>
-          {pending ? 'Working it out' : 'Work it out'}
+          {pending && !reading ? 'Working it out' : 'Work it out'}
         </button>
+        <input ref={fileInput} type="file" accept="image/*" aria-label="Photo of your food" onChange={pickPhoto} className="hidden" />
+        <button type="button" onClick={() => fileInput.current?.click()} disabled={pending || !online} className={`${secondaryButton} w-full`}>
+          {reading ? 'Reading the photo' : 'Snap a photo'}
+        </button>
+        <p className={noteText}>{online ? 'Typed words go with the photo.' : 'Needs a connection'}</p>
       </form>
     );
   }
@@ -152,12 +224,13 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
   const log = () => {
     start(async () => {
       const ready = lines.flatMap((l) => (l.grams !== null && l.ingredient ? [{ name: labelOf(l), grams: l.grams, ingredientId: l.ingredient.id, amountGuessed: l.amountGuessed }] : []));
-      const result = await attempt(() => logTypedAction({ text, lines: ready }), problem({ form: TRY_AGAIN }));
+      const result = await attempt(() => logTypedAction({ text: fromPhoto ? photoEntryName(text, lines.map(labelOf)) : text, lines: ready }), problem({ form: TRY_AGAIN }));
       if (Object.keys(result.errors).length > 0) {
         setFormError(result.errors.form ?? result.errors.text ?? null);
         return;
       }
       setText('');
+      setFromPhoto(false);
       setLines(null);
       setFormError(null);
     });
@@ -173,7 +246,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
         </p>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" onClick={() => setLines(null)} disabled={pending} className={secondaryButton}>
+        <button type="button" onClick={backToForm} disabled={pending} className={secondaryButton}>
           Change
         </button>
         <button type="button" onClick={log} disabled={pending || needsFixing.length > 0 || lines.length === 0} className={primaryButton}>

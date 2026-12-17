@@ -31,6 +31,7 @@ const down: MealServices = {
     parse: async () => {
       throw new MealAiUnavailableError();
     },
+    readPhoto: async () => ({ kind: 'none' }),
     resolve: async () => [],
   },
   usda: createFakeUsdaClient(),
@@ -41,6 +42,7 @@ const noAi: MealServices = {
     parse: async () => {
       throw new Error('the AI must not be called');
     },
+    readPhoto: async () => ({ kind: 'none' }),
     resolve: async () => {
       throw new Error('the AI must not be called');
     },
@@ -145,7 +147,7 @@ describe('recipes', () => {
   });
 
   it('reparse works an unfixed needs-fixing line out again', async () => {
-    const usdaDown: MealServices = { ai: { parse: fake.ai.parse, resolve: async () => [] }, usda: null };
+    const usdaDown: MealServices = { ai: { parse: fake.ai.parse, resolve: async () => [], readPhoto: fake.ai.readPhoto }, usda: null };
     const id = await saveRecipe(db, userId, null, { ...input, text: '100 g basmati rice' }, usdaDown);
     expect((await getRecipe(db, userId, id)).lines[0].ingredient).toBeNull();
 
@@ -253,6 +255,7 @@ describe('recipes', () => {
           },
         ],
         resolve: fake.ai.resolve,
+        readPhoto: async () => ({ kind: 'none' }),
       },
       usda: fake.usda,
     };

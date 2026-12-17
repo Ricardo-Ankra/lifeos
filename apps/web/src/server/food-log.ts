@@ -6,7 +6,7 @@ import { logDayFor, type Day } from '@/domain/dates';
 import { kjToKcal, type EnergyUnit } from '@/domain/energy';
 import { addUp, forGrams, times } from '@/domain/nutrition';
 import { NotFoundError, ValidationError, zodFields } from './errors';
-import { getIngredients, per100gOf } from './ingredients';
+import { checkLabel, getIngredients, per100gOf, saveLabelFood, type LabelInput } from './ingredients';
 import { getRecipe } from './recipes';
 import { checkDay, checkId, dayString, dayTooFarAhead, FUTURE_DAY_MESSAGE, macro } from './schemas';
 
@@ -238,6 +238,43 @@ export async function logTyped(
       enteredValue: oneDecimal(total.kcal),
       isEstimate: items.some((i) => i.source === 'estimate'),
       sourceNote: estimateNote(items),
+    })
+    .returning({ id: foodLog.id });
+  return { id: entry.id, day };
+}
+
+/** Saves a food read off a pack, then logs an amount of it. The label's figures are checked and scaled to the grams eaten. */
+export async function logLabel(
+  db: Db,
+  userId: string,
+  input: { name: string; label: LabelInput; grams: number; day?: Day },
+  now: Date,
+): Promise<{ id: string; day: Day }> {
+  const { grams } = input;
+  if (!(Number.isFinite(grams) && grams > 0 && grams <= 5000)) {
+    throw new ValidationError({ grams: 'Enter an amount above 0, up to 5,000 g.' });
+  }
+  const day = resolveDay(input.day, now);
+  const eaten = forGrams(checkLabel(input.label), grams);
+  if (tooBigToEdit(eaten)) throw new ValidationError({ form: TOO_BIG_TYPED_MESSAGE });
+  // Every check above runs before any write. The product is saved so it can be logged again.
+  await saveLabelFood(db, userId, input.name, input.label);
+  const [entry] = await db
+    .insert(foodLog)
+    .values({
+      userId,
+      day,
+      loggedAt: now,
+      source: 'text',
+      name: `${input.name.trim()}, ${Math.round(grams)} g`.slice(0, 200),
+      kcal: eaten.kcal,
+      proteinG: eaten.proteinG,
+      carbsG: eaten.carbsG,
+      fatG: eaten.fatG,
+      enteredUnit: 'kcal',
+      enteredValue: oneDecimal(eaten.kcal),
+      isEstimate: false,
+      sourceNote: null,
     })
     .returning({ id: foodLog.id });
   return { id: entry.id, day };
