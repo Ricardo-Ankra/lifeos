@@ -14,6 +14,8 @@ import {
   profile,
   recipe,
   recipeLine,
+  restaurant,
+  restaurantDish,
   shopMark,
   user,
   weighIn,
@@ -189,5 +191,23 @@ describe('db schema', () => {
       .returning();
     expect(ing.source).toBe('product');
     expect(ing.boughtAsIs).toBe(false);
+  });
+
+  it('a restaurant name is unique per owner', async () => {
+    const { db, userId } = await setup();
+    const otherId = await addOtherUser(db);
+    await db.insert(restaurant).values({ userId, name: 'Nando\'s', normName: 'nandos' });
+    await expect(db.insert(restaurant).values({ userId, name: 'Nandos', normName: 'nandos' })).rejects.toThrow();
+    await db.insert(restaurant).values({ userId: otherId, name: 'Nando\'s', normName: 'nandos' });
+  });
+
+  it('a dish name is unique per restaurant and goes with it', async () => {
+    const { db, userId } = await setup();
+    const [r] = await db.insert(restaurant).values({ userId, name: 'Steers', normName: 'steers' }).returning();
+    const dish = { restaurantId: r.id, name: 'Wacky Burger', normName: 'wacky burger', type: 'main' as const, kcal: 700, proteinG: 30, carbsG: 60, fatG: 35, basis: 'menu' as const };
+    await db.insert(restaurantDish).values(dish);
+    await expect(db.insert(restaurantDish).values(dish)).rejects.toThrow();
+    await db.delete(restaurant).where(eq(restaurant.id, r.id));
+    expect(await db.select().from(restaurantDish)).toHaveLength(0);
   });
 });
