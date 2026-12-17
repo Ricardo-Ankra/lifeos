@@ -35,7 +35,7 @@ const DISHES_MESSAGE = 'Type up to five dishes.';
 const LENGTH_MESSAGE = 'Keep it to 300 characters.';
 const CHECK_MAX_DISHES = 5;
 const CHECK_MAX_CHARS = 300;
-const CHANGE_MAX = 80;
+export const CHANGE_MAX = 80;
 
 const ownerKcal = numberIn(ESTIMATE_MIN_KCAL, ESTIMATE_MAX_KCAL, KCAL_MESSAGE);
 
@@ -46,7 +46,8 @@ const typedSchema = z.object({
   fatG: macro('Fat').nullable(),
 });
 
-const checkedSchema = z.object({
+/** A dish the owner typed and the check worked out, as the page sends it back. */
+export const checkedSchema = z.object({
   ...dishFields,
   figure: z.object({ kcal: ownerKcal, proteinG: macro('Protein'), carbsG: macro('Carbs'), fatG: macro('Fat') }),
 });

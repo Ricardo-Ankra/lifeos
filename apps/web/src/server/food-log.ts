@@ -132,7 +132,7 @@ function resolveDay(given: Day | undefined, now: Date): Day {
 }
 
 /** What the edit form shows for a worked-out entry: kcal to one decimal, never 337.40000000000003. */
-const oneDecimal = (kcal: number) => Math.round(kcal * 10) / 10;
+export const oneDecimal = (kcal: number) => Math.round(kcal * 10) / 10;
 
 const PORTIONS_MESSAGE = 'Choose 0.1 to 10 portions.';
 const TOO_BIG_RECIPE_MESSAGE = 'That is more than one entry can hold. Log fewer portions.';

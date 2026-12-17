@@ -1,7 +1,7 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { foodLog, planItem, planItemEater } from '@/db/schema';
-import { logDayFor } from '@/domain/dates';
+import { logDayFor, type Day } from '@/domain/dates';
 import { ensureOwnerEater } from './eaters';
 import { isUniqueViolation, NotFoundError, ValidationError } from './errors';
 import { logRecipe } from './food-log';
@@ -11,6 +11,8 @@ const UNDO_CONFIRM_MESSAGE = 'Undo the confirm first.';
 const UNDO_SKIP_MESSAGE = 'Undo the skip first.';
 const TOO_EARLY_MESSAGE = 'You can confirm a meal on its day or later.';
 const NOT_EATING_MESSAGE = "You're not eating this one.";
+export const PLAN_CHANGED = 'Your plan changed. Check it and try again.';
+const MAX_REPLACED = 10;
 
 type ItemRow = typeof planItem.$inferSelect;
 
@@ -116,4 +118,60 @@ export async function unskipPlanItem(db: Db, userId: string, id: string): Promis
 export async function undoConfirm(db: Db, userId: string, id: string): Promise<void> {
   const item = await ownedItem(db, userId, id);
   await db.delete(foodLog).where(and(eq(foodLog.userId, userId), eq(foodLog.planItemId, item.id)));
+}
+
+/**
+ * Takes the owner off planned meals they are eating elsewhere. Runs inside the caller's
+ * transaction and locks the meals first, in id order, so a confirm or skip cannot slip in
+ * between the checks and the change. A meal only the owner eats is skipped; a shared one keeps
+ * its other eaters, so their food stays on the shopping list. Any meal that is not still
+ * planned for the owner on `day` refuses the whole call before anything is written.
+ */
+export async function replacePlanItems(tx: Db, userId: string, ids: string[], day: Day): Promise<void> {
+  if (!Array.isArray(ids)) throw new ValidationError({ form: PLAN_CHANGED });
+  const unique = [...new Set(ids)];
+  if (unique.length > MAX_REPLACED) throw new ValidationError({ form: PLAN_CHANGED });
+  for (const id of unique) checkId(id, 'Meal');
+  if (unique.length === 0) return;
+  unique.sort();
+
+  const rows = await tx
+    .select()
+    .from(planItem)
+    .where(and(eq(planItem.userId, userId), inArray(planItem.id, unique)))
+    .orderBy(asc(planItem.id))
+    .for('update');
+  if (rows.length !== unique.length || rows.some((r) => r.day !== day || r.skipped)) {
+    throw new ValidationError({ form: PLAN_CHANGED });
+  }
+  const logged = await tx
+    .select({ id: foodLog.id })
+    .from(foodLog)
+    .where(and(eq(foodLog.userId, userId), inArray(foodLog.planItemId, unique)));
+  if (logged.length > 0) throw new ValidationError({ form: PLAN_CHANGED });
+
+  const owner = await ensureOwnerEater(tx, userId);
+  const links = await tx
+    .select({ planItemId: planItemEater.planItemId, eaterId: planItemEater.eaterId })
+    .from(planItemEater)
+    .where(inArray(planItemEater.planItemId, unique));
+  const eaters = (id: string) => links.filter((l) => l.planItemId === id);
+  if (unique.some((id) => !eaters(id).some((l) => l.eaterId === owner.id))) {
+    throw new ValidationError({ form: PLAN_CHANGED });
+  }
+
+  const at = new Date();
+  for (const id of unique) {
+    if (eaters(id).length === 1) {
+      await tx
+        .update(planItem)
+        .set({ skipped: true, updatedAt: at })
+        .where(and(eq(planItem.id, id), eq(planItem.userId, userId)));
+    } else {
+      await tx
+        .delete(planItemEater)
+        .where(and(eq(planItemEater.planItemId, id), eq(planItemEater.eaterId, owner.id)));
+      await tx.update(planItem).set({ updatedAt: at }).where(and(eq(planItem.id, id), eq(planItem.userId, userId)));
+    }
+  }
 }
