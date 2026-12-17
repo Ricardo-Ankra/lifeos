@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ZERO, addUp, divide, forGrams, normaliseName, per100gProblem, times } from '@/domain/nutrition';
+import { ZERO, addUp, divide, forGrams, labelProblem, normaliseName, per100gProblem, times } from '@/domain/nutrition';
 
 describe('nutrition maths', () => {
   it('scales per 100 g to grams', () => {
@@ -33,5 +33,34 @@ describe('nutrition maths', () => {
     expect(per100gProblem({ kcal: 400, proteinG: 60, carbsG: 50, fatG: 0 })).not.toBeNull();
     expect(per100gProblem({ kcal: 100, proteinG: -1, carbsG: 0, fatG: 0 })).not.toBeNull();
     expect(per100gProblem({ kcal: 100, proteinG: 101, carbsG: 0, fatG: 0 })).not.toBeNull();
+  });
+});
+
+describe('labelProblem', () => {
+  const figures = { proteinG: 10, carbsG: 60, fatG: 8 };
+
+  it('accepts real figures in either unit, up to the limit', () => {
+    expect(labelProblem({ value: 1630, unit: 'kj', ...figures })).toBeNull();
+    expect(labelProblem({ value: 3974, unit: 'kj', ...figures })).toBeNull();
+    expect(labelProblem({ value: 950, unit: 'kcal', ...figures })).toBeNull();
+  });
+
+  it('names the energy limit in kJ for a kJ owner', () => {
+    for (const value of [3975, 5000, -1, Number.NaN]) {
+      const problem = labelProblem({ value, unit: 'kj', ...figures });
+      expect(problem).toBe('Enter energy from 0 up to 3,974 kJ per 100 g.');
+    }
+  });
+
+  it('names the energy limit in kcal for a kcal owner', () => {
+    expect(labelProblem({ value: 951, unit: 'kcal', ...figures })).toBe('Enter energy from 0 up to 950 kcal per 100 g.');
+    expect(labelProblem({ value: -1, unit: 'kcal', ...figures })).toBe('Enter energy from 0 up to 950 kcal per 100 g.');
+  });
+
+  it('still explains the macros once the energy is fine', () => {
+    expect(labelProblem({ value: 1630, unit: 'kj', proteinG: 10, carbsG: 60, fatG: 101 })).toBe(
+      'Fat per 100 g must be between 0 and 100 g.',
+    );
+    expect(labelProblem({ value: 1630, unit: 'kj', proteinG: 60, carbsG: 60, fatG: 0 })).toMatch(/together/);
   });
 });

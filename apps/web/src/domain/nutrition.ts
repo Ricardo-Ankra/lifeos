@@ -1,3 +1,5 @@
+import { kcalToKj, kjToKcal, type EnergyUnit } from './energy';
+
 export type Per100g = { kcal: number; proteinG: number; carbsG: number; fatG: number };
 export type Nutrition = Per100g;
 
@@ -62,4 +64,25 @@ export function per100gProblem(p: Per100g): string | null {
     return `Protein, carbs and fat together cannot be more than ${MAX_MACROS_TOTAL_G} g per 100 g.`;
   }
   return null;
+}
+
+/** A label's figures as typed: energy per 100 g in the owner's unit, macros in grams. */
+export type LabelFigures = { value: number; unit: EnergyUnit; proteinG: number; carbsG: number; fatG: number };
+
+/** The kcal limit in kJ, rounded down so a value at it never passes the kcal limit. */
+export const MAX_KJ_PER_100G = Math.floor(kcalToKj(MAX_KCAL_PER_100G));
+
+/** What is wrong with a label's energy, named in the unit the owner typed, or null. */
+export function labelEnergyProblem(value: number, unit: EnergyUnit): string | null {
+  const kcal = unit === 'kj' ? kjToKcal(value) : value;
+  if (Number.isFinite(value) && value >= 0 && kcal <= MAX_KCAL_PER_100G) return null;
+  return unit === 'kj'
+    ? `Enter energy from 0 up to ${MAX_KJ_PER_100G.toLocaleString('en-US')} kJ per 100 g.`
+    : `Enter energy from 0 up to ${MAX_KCAL_PER_100G} kcal per 100 g.`;
+}
+
+/** What is wrong with a label's figures, with energy in the owner's unit, or null. */
+export function labelProblem(f: LabelFigures): string | null {
+  const kcal = f.unit === 'kj' ? kjToKcal(f.value) : f.value;
+  return labelEnergyProblem(f.value, f.unit) ?? per100gProblem({ kcal, proteinG: f.proteinG, carbsG: f.carbsG, fatG: f.fatG });
 }

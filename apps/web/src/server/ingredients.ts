@@ -7,12 +7,13 @@ import {
   type IngredientState,
   type NutritionSource,
 } from '@/db/schema';
-import { kjToKcal, type EnergyUnit } from '@/domain/energy';
+import { kjToKcal } from '@/domain/energy';
 import {
-  MAX_KCAL_PER_100G,
   MAX_MACRO_G,
+  labelEnergyProblem,
   normaliseName,
   per100gProblem,
+  type LabelFigures,
   type Per100g,
 } from '@/domain/nutrition';
 import { logUnexpected, NotFoundError, ValidationError } from './errors';
@@ -207,20 +208,14 @@ export async function applyMatch(
   return upsertNamed(db, userId, target.name, target.state, fix);
 }
 
-export type LabelInput = { value: number; unit: EnergyUnit; proteinG: number; carbsG: number; fatG: number };
-
-const KJ_PER_KCAL = 4.184;
+export type LabelInput = LabelFigures;
 
 export function checkLabel(input: LabelInput): Per100g {
   const kcal = input.unit === 'kj' ? kjToKcal(input.value) : input.value;
   const p: Per100g = { kcal, proteinG: input.proteinG, carbsG: input.carbsG, fatG: input.fatG };
   const fields: Record<string, string> = {};
-  if (!(Number.isFinite(input.value) && input.value >= 0 && kcal <= MAX_KCAL_PER_100G)) {
-    fields.value =
-      input.unit === 'kj'
-        ? `Enter energy from 0 up to ${Math.floor(MAX_KCAL_PER_100G * KJ_PER_KCAL).toLocaleString('en-ZA')} kJ per 100 g.`
-        : `Enter energy from 0 up to ${MAX_KCAL_PER_100G} kcal per 100 g.`;
-  }
+  const energyProblem = labelEnergyProblem(input.value, input.unit);
+  if (energyProblem) fields.value = energyProblem;
   const macros: [string, string, number][] = [
     ['proteinG', 'Protein', input.proteinG],
     ['carbsG', 'Carbs', input.carbsG],

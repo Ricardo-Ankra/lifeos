@@ -363,8 +363,7 @@ describe('ingredients', () => {
       { ingredientId: null, name: 'X', state: 'na' },
       { value: 4000, unit: 'kj', proteinG: 1, carbsG: 1, fatG: 1 },
     ).catch((e) => e);
-    expect(err.fields.value).toContain('kJ');
-    expect(err.fields.value).not.toContain('kcal');
+    expect(err.fields.value).toBe('Enter energy from 0 up to 3,974 kJ per 100 g.');
   });
 
   it('deleteIfUnused keeps a used ingredient and removes an unused one', async () => {

@@ -187,6 +187,12 @@ test('a kJ owner sees and logs the label in kJ', async ({ page }) => {
     const label = page.getByRole('region', { name: 'Label' });
     await expect(label.getByText(/1,?630 kJ/)).toBeVisible();
     await expect(label.getByLabel('Energy per 100 g (kJ)')).toHaveValue('1630');
+    // A wrong energy figure is explained in kJ, never in kcal.
+    await label.getByText('Change figures').click();
+    await label.getByLabel('Energy per 100 g (kJ)').fill('5000');
+    await expect(label.getByRole('alert')).toHaveText('Enter energy from 0 up to 3,974 kJ per 100 g.');
+    await label.getByLabel('Energy per 100 g (kJ)').fill('1630');
+    await expect(label.getByRole('alert')).toHaveCount(0);
     await label.getByLabel('Servings').fill('2');
     const total = label.getByLabel('Total');
     await expect(total).toContainText(/1,46\d kJ/);

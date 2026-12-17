@@ -3,7 +3,7 @@
 import { useState, useTransition, type ReactNode } from 'react';
 import { logLabelAction } from '@/app/(app)/today/actions';
 import { formatEnergy, kjToKcal, type EnergyUnit } from '@/domain/energy';
-import { forGrams, per100gProblem, type Per100g } from '@/domain/nutrition';
+import { forGrams, labelProblem, type Per100g } from '@/domain/nutrition';
 import type { LabelDraft } from '@/server/photo';
 import { attempt, TRY_AGAIN } from './attempt';
 import type { EntryState } from './entry-state';
@@ -60,7 +60,8 @@ export function LabelFood({
     carbsG: label.carbsG,
     fatG: label.fatG,
   };
-  const problem = per100gProblem(per100g);
+  // Named in the owner's unit, so a kJ owner is never told a limit in kcal.
+  const problem = labelProblem(label);
   const figuresOk = problem === null;
   const filled = [energy, label.proteinG, label.carbsG, label.fatG].every(Number.isFinite);
 
