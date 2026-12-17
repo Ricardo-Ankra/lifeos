@@ -1,4 +1,4 @@
-import { and, eq, gte, lte } from 'drizzle-orm';
+import { and, eq, gt, gte, lte } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { foodLog, manualWorkout, planWeek, weighIn } from '@/db/schema';
 import { addDays, ageOn, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
@@ -23,7 +23,10 @@ export type WeekResult =
       macros: { proteinG: number; fatG: number; carbsG: number };
       energyUnit: EnergyUnit;
       carryNote: string | null;
+      /** The carry counted this week; 0 when none, or when the owner undid it. */
       carryInKcal: number;
+      /** A carry into this week the owner undid, which can be put back; else 0. */
+      undoneCarryKcal: number;
     };
 
 type Built = Extract<WeekResult, { status: 'ok' }>;
@@ -75,7 +78,9 @@ async function build(
     .select()
     .from(planWeek)
     .where(and(eq(planWeek.userId, userId), eq(planWeek.weekStart, weekStart)));
-  const carryInKcal = plan?.carryInKcal ?? 0;
+  const storedCarry = plan?.carryInKcal ?? 0;
+  const carryOff = plan?.carryOff ?? false;
+  const carryInKcal = carryOff ? 0 : storedCarry;
 
   const food = await db
     .select({ day: foodLog.day, kcal: foodLog.kcal })
@@ -121,8 +126,10 @@ async function build(
       carbsG: profile.carbsG ?? defaults.carbsG,
     },
     energyUnit: profile.energyUnit,
-    carryNote: plan?.carryNote ?? null,
+    // The note is about what this carry dropped, so it goes when the carry does.
+    carryNote: carryOff ? null : (plan?.carryNote ?? null),
     carryInKcal,
+    undoneCarryKcal: carryOff ? storedCarry : 0,
   };
 }
 
@@ -142,6 +149,7 @@ export async function loadWeekForecast(
     energyUnit: built.energyUnit,
     carryNote: built.carryNote,
     carryInKcal: built.carryInKcal,
+    undoneCarryKcal: built.undoneCarryKcal,
   };
 }
 
@@ -176,10 +184,40 @@ export async function carryShortfall(
 
   await db
     .insert(planWeek)
-    .values({ userId, weekStart: addDays(weekStart, 7), carryInKcal: carried, carryNote })
+    .values({ userId, weekStart: addDays(weekStart, 7), carryInKcal: carried, carryNote, carryOff: false })
     .onConflictDoUpdate({
       target: [planWeek.userId, planWeek.weekStart],
-      set: { carryInKcal: carried, carryNote },
+      set: { carryInKcal: carried, carryNote, carryOff: false },
     });
   return { carried, dropped: droppedRounded };
+}
+
+/** What was carried into a week: `on` is false when nothing was, or the owner undid it. */
+export async function carryInto(db: Db, userId: string, weekStart: Day): Promise<{ kcal: number; on: boolean }> {
+  checkWeekStart(weekStart);
+  const [row] = await db
+    .select({ kcal: planWeek.carryInKcal, off: planWeek.carryOff })
+    .from(planWeek)
+    .where(and(eq(planWeek.userId, userId), eq(planWeek.weekStart, weekStart)));
+  const kcal = row?.kcal ?? 0;
+  return { kcal, on: kcal > 0 && !row.off };
+}
+
+/**
+ * Undoes the carry into a week (`on` false) or puts it back (`on` true), keeping the figure
+ * either way. Only this week or a later one: a closed week's figures stay as they ended.
+ * Returns the carried figure.
+ */
+export async function setCarryOn(db: Db, userId: string, weekStart: Day, on: boolean, now: Date): Promise<number> {
+  checkWeekStart(weekStart);
+  if (weekStart < weekStartOf(logDayFor(now))) {
+    throw new ValidationError({ weekStart: 'That week has closed, so its carry cannot change.' });
+  }
+  const [row] = await db
+    .update(planWeek)
+    .set({ carryOff: !on })
+    .where(and(eq(planWeek.userId, userId), eq(planWeek.weekStart, weekStart), gt(planWeek.carryInKcal, 0)))
+    .returning({ kcal: planWeek.carryInKcal });
+  if (!row) throw new ValidationError({ weekStart: 'Nothing was carried into that week.' });
+  return row.kcal;
 }

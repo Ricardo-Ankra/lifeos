@@ -2,13 +2,13 @@
 
 import { useActionState, useState, type ReactNode } from 'react';
 import { addFood, addWorkoutEntry, deleteFood, deleteWorkoutEntry, updateFood, updateWorkoutEntry } from '@/app/(app)/today/actions';
-import { carryIntoNextWeek, saveWeighIn } from '@/app/(app)/progress/actions';
+import { carryIntoNextWeek, saveWeighIn, setCarry } from '@/app/(app)/progress/actions';
 import { ACTIVITIES } from '@/domain/activities';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { initialEntryState, typedValue, type CarryState, type EntryState } from './entry-state';
 import { CloseIcon, RunIcon, TrashIcon } from './icons';
 import { MoreDetail } from './more-detail';
-import { darkButton, dangerButton, errorText, fieldLabel, input, noteText, primaryButton } from './ui';
+import { darkButton, dangerButton, errorText, fieldLabel, input, noteText, primaryButton, secondaryPair } from './ui';
 
 type EntryAction = (previous: EntryState, form: FormData) => Promise<EntryState>;
 export type Initial = Record<string, string>;
@@ -406,6 +406,36 @@ export function CarryButton({ amount, weekStart }: { amount: string; weekStart: 
       <button type="submit" disabled={pending} className={`${darkButton} w-full`}>
         Carry {amount} into next week
       </button>
+      {state.message && (
+        <p role="status" className="text-sm font-semibold text-mint-ink">
+          {state.message}
+        </p>
+      )}
+      {state.error && (
+        <p role="alert" className={errorText}>
+          {state.error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/**
+ * A carried figure and the button that undoes it, or puts an undone one back. `weekStart` is
+ * the week the figure went into. One per carry, so its message stays as the page redraws.
+ */
+export function CarryToggle({ text, weekStart, on }: { text: string; weekStart: string; on: boolean }) {
+  const [state, action, pending] = useActionState(setCarry, { message: null, error: null } as CarryState);
+  return (
+    <form action={action} className="flex flex-col gap-2">
+      <input type="hidden" name="weekStart" value={weekStart} />
+      <input type="hidden" name="on" value={on ? 'false' : 'true'} />
+      <div className="flex items-center justify-between gap-3">
+        <p className={noteText}>{text}</p>
+        <button type="submit" disabled={pending} className={`${secondaryPair} shrink-0`}>
+          {on ? 'Undo' : 'Put back'}
+        </button>
+      </div>
       {state.message && (
         <p role="status" className="text-sm font-semibold text-mint-ink">
           {state.message}

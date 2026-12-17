@@ -216,7 +216,7 @@ export async function workOutPhotoAction(form: FormData): Promise<PhotoActionRes
   }
 }
 
-export async function logLabelAction(input: { name: string; label: LabelInput; grams: number }): Promise<EntryState> {
+export async function logLabelAction(input: { name: string; label: LabelInput; grams: number; day?: string }): Promise<EntryState> {
   const { userId } = await requireOwner();
   try {
     await logLabel(getDb(), userId, input, new Date());

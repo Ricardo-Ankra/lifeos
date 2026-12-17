@@ -7,7 +7,7 @@ import { formatEnergy } from '@/domain/energy';
 import { NotFoundError, ValidationError } from '@/server/errors';
 import { getProfile } from '@/server/profile';
 import { deleteWeighIn, upsertWeighIn } from '@/server/weigh-ins';
-import { carryShortfall } from '@/server/week';
+import { carryShortfall, setCarryOn } from '@/server/week';
 import { failed, readValues, required, revalidateScreens, succeeded } from '../form-fields';
 
 export async function saveWeighIn(previous: EntryState, form: FormData): Promise<EntryState> {
@@ -49,6 +49,23 @@ export async function carryIntoNextWeek(_previous: CarryState, form: FormData): 
     const droppedNote =
       dropped > 0 ? ` ${formatEnergy(dropped, energyUnit, 10)} could not be carried again and was dropped.` : '';
     return { message: `Carried ${formatEnergy(carried, energyUnit, 10)} into next week.${droppedNote}`, error: null };
+  } catch (err) {
+    if (err instanceof ValidationError) return { message: null, error: Object.values(err.fields)[0] };
+    throw err;
+  }
+}
+
+/** Undoes a carry (`on` = "false") or puts it back (`on` = "true"). Fields: weekStart, the week it went into. */
+export async function setCarry(_previous: CarryState, form: FormData): Promise<CarryState> {
+  const { userId } = await requireOwner();
+  const { weekStart, on } = readValues(form, ['weekStart', 'on']);
+  const db = getDb();
+  try {
+    const kcal = await setCarryOn(db, userId, weekStart, on === 'true', new Date());
+    const { energyUnit } = await getProfile(db, userId);
+    revalidateScreens();
+    const amount = formatEnergy(kcal, energyUnit, 10);
+    return { message: on === 'true' ? `Put back the ${amount}.` : `Undone. The ${amount} no longer counts.`, error: null };
   } catch (err) {
     if (err instanceof ValidationError) return { message: null, error: Object.values(err.fields)[0] };
     throw err;

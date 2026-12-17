@@ -1,0 +1,1 @@
+ALTER TABLE "plan_week" ADD COLUMN "carry_off" boolean DEFAULT false NOT NULL;

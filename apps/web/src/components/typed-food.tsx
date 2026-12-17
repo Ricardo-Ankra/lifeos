@@ -53,8 +53,8 @@ const toTyped = (l: WorkedLine): TypedLine => ({
   ingredient: l.ingredient,
 });
 
-/** Type what you ate, have it worked out, fix any line, then log it. */
-export function TypedFood({ unit }: { unit: EnergyUnit }) {
+/** Type what you ate, have it worked out, fix any line, then log it on `day`. */
+export function TypedFood({ unit, day }: { unit: EnergyUnit; day: string }) {
   const [text, setText] = useState('');
   const [lines, setLines] = useState<TypedLine[] | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
@@ -162,6 +162,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
       <LabelFood
         draft={label}
         unit={unit}
+        day={day}
         onChange={backToForm}
         onDone={() => {
           setText('');
@@ -224,7 +225,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
   const log = () => {
     start(async () => {
       const ready = lines.flatMap((l) => (l.grams !== null && l.ingredient ? [{ name: labelOf(l), grams: l.grams, ingredientId: l.ingredient.id, amountGuessed: l.amountGuessed }] : []));
-      const result = await attempt(() => logTypedAction({ text: fromPhoto ? photoEntryName(text, lines.map(labelOf)) : text, lines: ready }), problem({ form: TRY_AGAIN }));
+      const result = await attempt(() => logTypedAction({ text: fromPhoto ? photoEntryName(text, lines.map(labelOf)) : text, lines: ready, day }), problem({ form: TRY_AGAIN }));
       if (Object.keys(result.errors).length > 0) {
         setFormError(result.errors.form ?? result.errors.text ?? null);
         return;

@@ -27,11 +27,14 @@ const validServing = (g: number | null): g is number => typeof g === 'number' &&
 export function LabelFood({
   draft,
   unit,
+  day,
   onDone,
   onChange,
 }: {
   draft: LabelDraft;
   unit: EnergyUnit;
+  /** The day it is logged on. */
+  day: string;
   onDone: () => void;
   onChange: () => void;
 }) {
@@ -85,7 +88,7 @@ export function LabelFood({
 
   const log = () => {
     startTransition(async () => {
-      const result: EntryState = await attempt(() => logLabelAction({ name, label, grams }), {
+      const result: EntryState = await attempt(() => logLabelAction({ name, label, grams, day }), {
         errors: { form: TRY_AGAIN },
         values: null,
         saved: 0,

@@ -2,14 +2,15 @@ import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
-import { CarryButton, WeighInForm } from '@/components/entry-forms';
+import { CarryButton, CarryToggle, WeighInForm } from '@/components/entry-forms';
 import { carryOffer, DayNoteLine, dayFlagNotes, ForecastStrip, pastWeekText } from '@/components/forecast-strip';
 import { TrashIcon } from '@/components/icons';
 import { ProfileGate } from '@/components/profile-gate';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { addDays, logDayFor, weekStartOf } from '@/domain/dates';
 import { sevenDayAverage } from '@/domain/targets';
-import { loadWeekForecast } from '@/server/week';
+import { formatEnergy } from '@/domain/energy';
+import { carryInto, loadWeekForecast } from '@/server/week';
 import { listWeighIns } from '@/server/weigh-ins';
 import { removeWeighIn } from './actions';
 import { WeightTrend } from './weight-trend';
@@ -42,10 +43,16 @@ export default async function ProgressPage() {
     );
   }
 
-  const { forecast, energyUnit: unit, carryNote, carryInKcal } = week;
+  const { forecast, energyUnit: unit, carryNote, carryInKcal, undoneCarryKcal } = week;
   const todayIndex = forecast.days.findIndex((d) => d.status === 'today');
   const notes = dayFlagNotes(forecast);
+  const nextWeek = addDays(weekStart, 7);
+  const carriedOut = await carryInto(db, userId, nextWeek);
   const offer = carryOffer(forecast, carryInKcal, unit);
+  // Once carried (even if undone), the button shows only if the figure has since changed.
+  const showOffer = offer !== null && !(carriedOut.kcal > 0 && offer.carriedKcal === carriedOut.kcal);
+  const amount = (kcal: number) => formatEnergy(kcal, unit, 10);
+  const carriedIn = carryInKcal > 0 || undoneCarryKcal > 0;
 
   // The average for the earliest listed day looks back 6 more days.
   const firstDay = addDays(today, -(TREND_DAYS - 1));
@@ -67,13 +74,35 @@ export default async function ProgressPage() {
 
         <ForecastStrip forecast={forecast} unit={unit} todayIndex={todayIndex} showStatus />
 
-        {(notes.length > 0 || carryNote || offer) && (
+        {(notes.length > 0 || carryNote || carriedIn || carriedOut.kcal > 0 || showOffer) && (
           <div className="-mt-2 flex flex-col gap-3 px-1">
             {notes.map((note) => (
               <DayNoteLine key={note.text} note={note} />
             ))}
+            {carriedIn && (
+              <CarryToggle
+                weekStart={weekStart}
+                on={carryInKcal > 0}
+                text={
+                  carryInKcal > 0
+                    ? `This week's target includes ${amount(carryInKcal)} carried in from last week.`
+                    : `You undid the ${amount(undoneCarryKcal)} carried in from last week.`
+                }
+              />
+            )}
             {carryNote && <p className={noteText}>{carryNote}</p>}
-            {offer && <CarryButton amount={offer.label} weekStart={weekStart} />}
+            {carriedOut.kcal > 0 && (
+              <CarryToggle
+                weekStart={nextWeek}
+                on={carriedOut.on}
+                text={
+                  carriedOut.on
+                    ? `${amount(carriedOut.kcal)} carried into next week.`
+                    : `You undid carrying ${amount(carriedOut.kcal)} into next week.`
+                }
+              />
+            )}
+            {showOffer && offer && <CarryButton amount={offer.label} weekStart={weekStart} />}
           </div>
         )}
 
