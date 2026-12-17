@@ -6,7 +6,7 @@ import { logDayFor, type Day } from '@/domain/dates';
 import { kjToKcal, type EnergyUnit } from '@/domain/energy';
 import { addUp, forGrams, times } from '@/domain/nutrition';
 import { NotFoundError, ValidationError, zodFields } from './errors';
-import { checkLabel, getIngredients, per100gOf, type LabelInput } from './ingredients';
+import { checkLabel, getIngredients, per100gOf, saveLabelFood, type LabelInput } from './ingredients';
 import { getRecipe } from './recipes';
 import { checkDay, checkId, dayString, dayTooFarAhead, FUTURE_DAY_MESSAGE, macro } from './schemas';
 
@@ -243,7 +243,7 @@ export async function logTyped(
   return { id: entry.id, day };
 }
 
-/** Logs an amount of a food read off a pack. The label's figures are checked and scaled to the grams eaten. */
+/** Saves a food read off a pack, then logs an amount of it. The label's figures are checked and scaled to the grams eaten. */
 export async function logLabel(
   db: Db,
   userId: string,
@@ -257,6 +257,8 @@ export async function logLabel(
   const day = resolveDay(input.day, now);
   const eaten = forGrams(checkLabel(input.label), grams);
   if (tooBigToEdit(eaten)) throw new ValidationError({ form: TOO_BIG_TYPED_MESSAGE });
+  // Every check above runs before any write. The product is saved so it can be logged again.
+  await saveLabelFood(db, userId, input.name, input.label);
   const [entry] = await db
     .insert(foodLog)
     .values({

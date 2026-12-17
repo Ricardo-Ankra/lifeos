@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const workOut = vi.fn();
 const logTyped = vi.fn();
@@ -32,12 +32,17 @@ vi.mock('@/server/ingredients', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/ingredients')>()),
   applyLabel: (...args: unknown[]) => applyLabel(...args),
 }));
-vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+const revalidatePath = vi.fn();
+vi.mock('next/cache', () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
 
 import { MealAiUnavailableError } from '@/server/meal-ai';
+import { ValidationError } from '@/server/errors';
 import { NothingInPhotoError } from '@/server/photo';
 import { labelTypedLineAction, logLabelAction, logTypedAction, workOutPhotoAction, workOutTypedAction } from './actions';
 
+beforeEach(() => {
+  for (const m of [workOut, logTyped, applyLabel, workOutPhoto, logLabel, revalidatePath]) m.mockReset();
+});
 afterEach(() => vi.restoreAllMocks());
 
 describe('typed food actions on an unexpected error', () => {
@@ -125,5 +130,39 @@ describe('photo actions', () => {
     });
     expect(result.errors).toEqual({ form: "Couldn't do that right now. Try again in a moment." });
     expect(String(log.mock.calls[0][0])).toBe('Logging a label failed: DrizzleQueryError (08006)');
+  });
+  it('rejects a file that is not an image without calling workOutPhoto', async () => {
+    const form = new FormData();
+    form.set('photo', new Blob(['x'], { type: 'application/pdf' }), 'x.pdf');
+    expect(await workOutPhotoAction(form)).toEqual({ error: "Couldn't use that photo. Try taking it again from the camera." });
+    expect(workOutPhoto).not.toHaveBeenCalled();
+  });
+
+  it('returns the first field message of a ValidationError', async () => {
+    const message = "Couldn't use that photo. Try taking it again from the camera.";
+    workOutPhoto.mockRejectedValueOnce(new ValidationError({ photo: message }));
+    expect(await workOutPhotoAction(photoForm())).toEqual({ error: message });
+  });
+
+  const labelInput = {
+    name: 'Muesli',
+    label: { value: 100, unit: 'kcal' as const, proteinG: 1, carbsG: 1, fatG: 1 },
+    grams: 50,
+  };
+
+  it('logLabelAction reports saved and revalidates on success', async () => {
+    logLabel.mockResolvedValueOnce({ id: 'e1', day: '2026-12-16' });
+    const result = await logLabelAction(labelInput);
+    expect(result.saved).toBe(1);
+    expect(result.errors).toEqual({});
+    expect(revalidatePath).toHaveBeenCalledWith('/today');
+  });
+
+  it('logLabelAction returns the fields of a ValidationError', async () => {
+    logLabel.mockRejectedValueOnce(new ValidationError({ grams: 'Enter an amount above 0, up to 5,000 g.' }));
+    const result = await logLabelAction({ ...labelInput, grams: 0 });
+    expect(result.errors).toEqual({ grams: 'Enter an amount above 0, up to 5,000 g.' });
+    expect(result.saved).toBe(0);
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

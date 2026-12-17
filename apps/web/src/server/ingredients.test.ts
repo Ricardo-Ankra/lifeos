@@ -412,6 +412,15 @@ describe('ingredients', () => {
       expect((await getIngredients(db, userId, [usda.id])).get(usda.id)?.kcal).toBe(884);
     });
 
+    it('keeps the pack name within 200 characters', async () => {
+      const long = 'a'.repeat(200);
+      await createIngredient(db, userId, { name: long, state: 'na', kind: 'generic', per100g, source: 'usda', usdaFdcId: 5 });
+      const id = await saveLabelFood(db, userId, long, label);
+      const row = (await getIngredients(db, userId, [id])).get(id);
+      expect(row?.name).toBe(`${'a'.repeat(193)} (pack)`);
+      expect(row?.name.length).toBeLessThanOrEqual(200);
+    });
+
     it('rejects a blank name', async () => {
       await expect(saveLabelFood(db, userId, '   ', label)).rejects.toSatisfy(
         (e) => e instanceof ValidationError && 'name' in e.fields,

@@ -269,7 +269,7 @@ export async function saveLabelFood(db: Db, userId: string, name: string, input:
   if (trimmed.length < 1 || trimmed.length > 200) throw new ValidationError({ name: 'Enter a name.' });
   const fix: Fix = { per100g: checkLabel(input), source: 'label', kind: 'packaged', usdaFdcId: null };
   const existing = await findByName(db, userId, trimmed, 'na');
-  if (existing && existing.source === 'usda') return upsertNamed(db, userId, `${trimmed} (pack)`, 'na', fix);
+  if (existing && existing.source === 'usda') return upsertNamed(db, userId, `${trimmed.slice(0, 200 - ' (pack)'.length).trim()} (pack)`, 'na', fix);
   return upsertNamed(db, userId, trimmed, 'na', fix);
 }
 
