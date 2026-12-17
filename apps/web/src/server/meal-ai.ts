@@ -179,17 +179,17 @@ export const PHOTO_SYSTEM_PROMPT = [
   '- Set "kind" to "none" when neither food nor a label is visible. Fill nothing else.',
 ].join('\n');
 
+function formatSaved(saved: SavedRef[]): string {
+  return saved.length ? saved.map((s) => `- id ${s.id}: ${s.name} (${s.state})`).join('\n') : '(none)';
+}
+
 export function parsePrompt(text: string, saved: SavedRef[]): string {
-  const savedList = saved.length
-    ? saved.map((s) => `- id ${s.id}: ${s.name} (${s.state})`).join('\n')
-    : '(none)';
+  const savedList = formatSaved(saved);
   return `Saved ingredients:\n${savedList}\n\nIngredient list:\n${text}`;
 }
 
 export function photoNotePrompt(note: string | null, saved: SavedRef[]): string {
-  const savedList = saved.length
-    ? saved.map((s) => `- id ${s.id}: ${s.name} (${s.state})`).join('\n')
-    : '(none)';
+  const savedList = formatSaved(saved);
   return `Saved ingredients:\n${savedList}\n\nNote from the eater:\n${note?.trim() || '(none)'}`;
 }
 
