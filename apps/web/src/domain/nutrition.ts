@@ -66,6 +66,13 @@ export function per100gProblem(p: Per100g): string | null {
   return null;
 }
 
+/** True when the energy disagrees with the macros: kcal against 4 x protein + 4 x carbs + 9 x fat is outside 0.6 to 1.6, with both above 40. It catches kJ typed or read as kcal. */
+export function energyMismatch(p: Per100g): boolean {
+  const macroKcal = 4 * p.proteinG + 4 * p.carbsG + 9 * p.fatG;
+  const ratio = macroKcal > 0 ? p.kcal / macroKcal : 1;
+  return p.kcal > 40 && macroKcal > 40 && (ratio < 0.6 || ratio > 1.6);
+}
+
 /** A label's figures as typed: energy per 100 g in the owner's unit, macros in grams. */
 export type LabelFigures = { value: number; unit: EnergyUnit; proteinG: number; carbsG: number; fatG: number };
 

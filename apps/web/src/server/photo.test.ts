@@ -6,7 +6,7 @@ import { ValidationError } from './errors';
 import { MealAiUnavailableError, type LabelReading, type MealAi, type Photo, type PhotoReading } from './meal-ai';
 import { createFakeMealAi } from './meal-ai-fake';
 import type { MealServices } from './meal-services';
-import { MAX_NOTE, MAX_PHOTO_BYTES, NotALabelError, NothingInPhotoError, labelPer100g, readLabel, workOutPhoto } from './photo';
+import { MAX_NOTE, MAX_PHOTO_BYTES, NotALabelError, NothingInPhotoError, labelDraft, labelPer100g, readLabel, workOutPhoto } from './photo';
 import { setup } from './test-helpers';
 import { createFakeUsdaClient } from './usda-fake';
 
@@ -59,6 +59,17 @@ describe('labelPer100g', () => {
     const r = labelPer100g({ ...per100, proteinG: 70, carbsG: 60 });
     expect(r.needsCheck).toBe(true);
     expect(r.per100g).not.toBeNull();
+  });
+});
+
+describe('labelDraft serving', () => {
+  it('drops a serving above 5,000 g with its name, and keeps one at the limit', () => {
+    const big = labelDraft({ ...per100, servingG: 5001, servingName: '1 tub' });
+    expect(big.servingG).toBeNull();
+    expect(big.servingName).toBeNull();
+    const ok = labelDraft({ ...per100, servingG: 5000, servingName: '1 tub' });
+    expect(ok).toMatchObject({ servingG: 5000, servingName: '1 tub' });
+    expect(labelDraft({ ...per100, servingG: 0, servingName: 'x' })).toMatchObject({ servingG: null, servingName: null });
   });
 });
 

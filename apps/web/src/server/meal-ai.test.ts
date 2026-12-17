@@ -374,11 +374,33 @@ describe('serving prompts', () => {
     expect(prompt).toContain('- id c: Rice (cooked)\n');
   });
 
-  it('the typed, recipe and photo prompts say to use a saved serving', () => {
+  it('the typed, recipe and photo prompts all carry the serving arithmetic', () => {
     for (const p of [EATEN_SYSTEM_PROMPT, PARSE_SYSTEM_PROMPT, PHOTO_SYSTEM_PROMPT]) {
       expect(p).toContain('one biscuit is 22.5 g');
-      expect(p).toContain('use one serving, and set "amountGuessed" to true');
+      expect(p).toContain('Two servings of a 45 g serving is 90 g');
+      expect(p).toContain('An amount written in grams always wins');
     }
+  });
+
+  it('only the typed prompt says to use one serving when no amount is written', () => {
+    expect(EATEN_SYSTEM_PROMPT).toContain('use one serving, and set "amountGuessed" to true');
+    expect(PHOTO_SYSTEM_PROMPT).not.toContain('use one serving');
+    expect(PHOTO_SYSTEM_PROMPT).not.toContain('When no amount is written for a saved ingredient');
+    expect(PARSE_SYSTEM_PROMPT).not.toContain('use one serving');
+    expect(PARSE_SYSTEM_PROMPT).not.toContain('When no amount is written for a saved ingredient');
+  });
+
+  it('the photo prompt counts visible pieces against the serving', () => {
+    expect(PHOTO_SYSTEM_PROMPT).toContain(
+      'Count visible pieces or servings of a saved food against its serving; otherwise judge the portion from the photo.',
+    );
+    expect(EATEN_SYSTEM_PROMPT).not.toContain('Count visible pieces');
+    expect(PARSE_SYSTEM_PROMPT).not.toContain('Count visible pieces');
+  });
+
+  it('the recipe prompt keeps amountGuessed false and does not contradict itself', () => {
+    expect(PARSE_SYSTEM_PROMPT).toContain('"amountGuessed" is always false');
+    expect(PARSE_SYSTEM_PROMPT).not.toContain('set "amountGuessed" to true');
   });
 
   it('a label scan tells the AI it is a label scan', () => {

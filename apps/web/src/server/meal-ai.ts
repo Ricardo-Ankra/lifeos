@@ -148,8 +148,17 @@ const FIELD_RULES = [
   '- "search" is a short USDA FoodData Central style phrase for generic foods, such as "chicken, breast, raw". Null for packaged foods.',
 ];
 
+/** The arithmetic for a saved food's serving. It applies to a recipe, a typed note and a photo alike. */
 const SERVING_RULE =
-  '- When the amount is given in servings or pieces of a saved ingredient that lists a serving, work "grams" out from that serving. Two servings of a 45 g serving is 90 g. With a serving of 45 g (2 biscuits), one biscuit is 22.5 g. An amount written in grams always wins. When no amount is written for a saved ingredient that lists a serving, use one serving, and set "amountGuessed" to true wherever an unwritten amount is guessed.';
+  '- When the amount is given in servings or pieces of a saved ingredient that lists a serving, work "grams" out from that serving. Two servings of a 45 g serving is 90 g. With a serving of 45 g (2 biscuits), one biscuit is 22.5 g. An amount written in grams always wins.';
+
+/** Typed eaten notes only: a note with no amount for a saved food means one serving of it. */
+const TYPED_NO_AMOUNT_RULE =
+  '- When no amount is written for a saved ingredient that lists a serving, use one serving, and set "amountGuessed" to true wherever an unwritten amount is guessed.';
+
+/** Photos almost never carry a written amount, so the serving is a unit to count, not a default. */
+const PHOTO_SERVING_RULE =
+  '- Count visible pieces or servings of a saved food against its serving; otherwise judge the portion from the photo.';
 
 const TYPED_RULES = [
   '- "text" is the fragment exactly as written.',
@@ -182,13 +191,14 @@ const EATEN_RULES = [
   '- Parts share realistic proportions. Milk in a mug of coffee or tea is about 40 g beside about 200 g of the drink. Butter on a slice of toast is about 7 g. Salad dressing is about 15 g.',
   '- A food eaten by the piece, with no number written, is one piece at its usual size. A small snack such as a rissole, samosa or meatball is about 50 g.',
   '- A drink is the drink as it is drunk, never powder or leaves.',
-  SERVING_RULE,
 ];
 
 export const EATEN_SYSTEM_PROMPT = [
   'You turn a short note of what one person ate or drank into structured lines.',
   'Rules:',
   ...EATEN_RULES,
+  SERVING_RULE,
+  TYPED_NO_AMOUNT_RULE,
   ...TYPED_RULES,
   ...FIELD_RULES,
 ].join('\n');
@@ -197,6 +207,8 @@ export const PHOTO_SYSTEM_PROMPT = [
   'You read a photo of either a meal or a nutrition information label, with an optional note from the person who took it.',
   'Rules for a meal, which are the same as for a typed note of what was eaten:',
   ...EATEN_RULES,
+  SERVING_RULE,
+  PHOTO_SERVING_RULE,
   ...FIELD_RULES,
   ...PHOTO_FOOD_RULES,
   'Rules for the photo:',

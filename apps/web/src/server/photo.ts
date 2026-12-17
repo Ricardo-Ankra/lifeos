@@ -1,8 +1,8 @@
 import type { Db } from '@/db/client';
 import { kjToKcal } from '@/domain/energy';
-import { normaliseName, per100gProblem, type Per100g } from '@/domain/nutrition';
+import { energyMismatch, normaliseName, per100gProblem, type Per100g } from '@/domain/nutrition';
 import { ValidationError } from './errors';
-import { listSavedRefs } from './ingredients';
+import { MAX_SERVING_G, listSavedRefs } from './ingredients';
 import type { LabelReading, Photo } from './meal-ai';
 import type { MealServices } from './meal-services';
 import { workOutLines, type WorkedLine } from './work-out';
@@ -43,19 +43,20 @@ export function labelPer100g(r: LabelReading): { per100g: Per100g | null; needsC
     per100g = { kcal: kcal * k, proteinG: r.proteinG * k, carbsG: r.carbsG * k, fatG: r.fatG * k };
   }
   // kJ read as kcal passes every limit on a low-energy label, so compare with the macro energy.
-  const macroKcal = 4 * per100g.proteinG + 4 * per100g.carbsG + 9 * per100g.fatG;
-  const ratio = macroKcal > 0 ? per100g.kcal / macroKcal : 1;
-  const mismatch = per100g.kcal > 40 && macroKcal > 40 && (ratio < 0.6 || ratio > 1.6);
-  return { per100g, needsCheck: per100gProblem(per100g) !== null || mismatch };
+  return { per100g, needsCheck: per100gProblem(per100g) !== null || energyMismatch(per100g) };
 }
 
 /** A label reading as a draft the owner can check: figures per 100 g, a tidy name and a serving. */
 export function labelDraft(r: LabelReading): LabelDraft {
   const { per100g, needsCheck } = labelPer100g(r);
   const name = r.name.trim().slice(0, MAX_NAME).trim() || 'Packaged food';
-  const hasServing = typeof r.servingG === 'number' && r.servingG > 0;
-  const servingName = hasServing ? r.servingName?.trim().slice(0, MAX_SERVING_NAME).trim() || null : null;
-  return { name, per100g, servingG: r.servingG, servingName, needsCheck };
+  // A serving outside what a saved food accepts is dropped here, so saving the draft never fails on it.
+  const servingG =
+    typeof r.servingG === 'number' && Number.isFinite(r.servingG) && r.servingG > 0 && r.servingG <= MAX_SERVING_G
+      ? r.servingG
+      : null;
+  const servingName = servingG !== null ? r.servingName?.trim().slice(0, MAX_SERVING_NAME).trim() || null : null;
+  return { name, per100g, servingG, servingName, needsCheck };
 }
 
 /** The photo was sent to be scanned as a label, but shows no nutrition label. */

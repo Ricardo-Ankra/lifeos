@@ -229,7 +229,7 @@ export type LabelInput = LabelFigures;
 
 export type ServingInput = { servingG: number | null; servingName: string | null };
 
-const MAX_SERVING_G = 5000;
+export const MAX_SERVING_G = 5000;
 const MAX_SERVING_NAME = 40;
 
 /** Checks a serving: grams above 0 up to 5,000, a name up to 40 characters. A name without grams is dropped. */

@@ -60,7 +60,7 @@ describe('my foods', () => {
   });
 
   it('a kJ owner saving unchanged figures keeps a USDA food as USDA', async () => {
-    const id = await usdaFood('Rice', { kcal: 130, proteinG: 2.7, carbsG: 28.2, fatG: 0.3 });
+    const id = await usdaFood('Rice', { kcal: 130, proteinG: 2.68, carbsG: 28.2, fatG: 0.3 });
     await updateFood(db, userId, id, {
       name: 'Rice',
       label: { value: 544, unit: 'kj', proteinG: 2.7, carbsG: 28.2, fatG: 0.3 },

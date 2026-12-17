@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ZERO, addUp, divide, forGrams, labelProblem, normaliseName, per100gProblem, times } from '@/domain/nutrition';
+import { ZERO, addUp, divide, energyMismatch, forGrams, labelProblem, normaliseName, per100gProblem, times } from '@/domain/nutrition';
 
 describe('nutrition maths', () => {
   it('scales per 100 g to grams', () => {
@@ -62,5 +62,21 @@ describe('labelProblem', () => {
       'Fat per 100 g must be between 0 and 100 g.',
     );
     expect(labelProblem({ value: 1630, unit: 'kj', proteinG: 60, carbsG: 60, fatG: 0 })).toMatch(/together/);
+  });
+});
+
+describe('energyMismatch', () => {
+  it('is false when the energy agrees with the macros', () => {
+    expect(energyMismatch({ kcal: 390, proteinG: 10, carbsG: 60, fatG: 8 })).toBe(false);
+  });
+  it('is true for kJ typed as kcal, and for energy far below the macros', () => {
+    expect(energyMismatch({ kcal: 1630, proteinG: 10, carbsG: 60, fatG: 8 })).toBe(true);
+    expect(energyMismatch({ kcal: 100, proteinG: 10, carbsG: 60, fatG: 8 })).toBe(true);
+  });
+  it('is false at the 0.6 and 1.6 edges, and when either side is 40 or less', () => {
+    expect(energyMismatch({ kcal: 120, proteinG: 0, carbsG: 50, fatG: 0 })).toBe(false);
+    expect(energyMismatch({ kcal: 320, proteinG: 0, carbsG: 50, fatG: 0 })).toBe(false);
+    expect(energyMismatch({ kcal: 40, proteinG: 0, carbsG: 5, fatG: 0 })).toBe(false);
+    expect(energyMismatch({ kcal: 300, proteinG: 0, carbsG: 0, fatG: 0 })).toBe(false);
   });
 });

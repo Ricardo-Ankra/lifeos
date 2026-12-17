@@ -171,6 +171,16 @@ export function usedInMessage(names: string[]): string {
 
 export async function deleteFood(db: Db, userId: string, id: string): Promise<void> {
   checkId(id, 'Food');
+  if (await deleteUnused(db, userId, id)) return;
+  await ownedFood(db, userId, id);
+  const usedIn = await foodUsedIn(db, userId, id);
+  // A meal stopped using the food since the delete ran, so try once more.
+  if (usedIn.length === 0 && (await deleteUnused(db, userId, id))) return;
+  throw new ValidationError({ form: usedInMessage(usedIn) });
+}
+
+/** Deletes the food unless a meal line uses it. True when a row went. */
+async function deleteUnused(db: Db, userId: string, id: string): Promise<boolean> {
   const deleted = await db
     .delete(ingredient)
     .where(
@@ -181,7 +191,5 @@ export async function deleteFood(db: Db, userId: string, id: string): Promise<vo
       ),
     )
     .returning({ id: ingredient.id });
-  if (deleted.length > 0) return;
-  await ownedFood(db, userId, id);
-  throw new ValidationError({ form: usedInMessage(await foodUsedIn(db, userId, id)) });
+  return deleted.length > 0;
 }

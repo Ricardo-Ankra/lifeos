@@ -3,7 +3,8 @@
 import { useActionState, useState } from 'react';
 import { deleteFoodAction, updateFoodAction } from '@/app/(app)/meals/foods/actions';
 import type { FoodView } from '@/server/my-foods';
-import type { EnergyUnit } from '@/domain/energy';
+import { kjToKcal, type EnergyUnit } from '@/domain/energy';
+import { energyMismatch } from '@/domain/nutrition';
 import { initialEntryState } from '../entry-state';
 import { labelStart } from '../meals/line-list';
 import { dangerButton, errorText, fieldLabel, input, noteText, primaryButton, quietButton } from '../ui';
@@ -40,6 +41,22 @@ export function FoodForm({
   const [confirming, setConfirming] = useState(false);
   const values = (state.values ?? initial) as FoodFormValues;
   const energyUnit = unit === 'kj' ? 'kJ' : 'kcal';
+  const [typed, setTyped] = useState({
+    value: values.value,
+    proteinG: values.proteinG,
+    carbsG: values.carbsG,
+    fatG: values.fatG,
+  });
+  const figure = (s: string) => Number(s.replace(',', '.'));
+  const typedEnergy = figure(typed.value);
+  const mismatch =
+    [typed.value, typed.proteinG, typed.carbsG, typed.fatG].every((s) => s.trim() !== '' && Number.isFinite(figure(s))) &&
+    energyMismatch({
+      kcal: unit === 'kj' ? kjToKcal(typedEnergy) : typedEnergy,
+      proteinG: figure(typed.proteinG),
+      carbsG: figure(typed.carbsG),
+      fatG: figure(typed.fatG),
+    });
   const error = (name: string) =>
     state.errors[name] && (
       <span role="alert" className={errorText}>
@@ -69,6 +86,11 @@ export function FoodForm({
         aria-label="Food"
         noValidate
         key={state.values ? JSON.stringify(state.values) : 'fresh'}
+        onChange={(e) => {
+          const form = new FormData(e.currentTarget);
+          const read = (k: string) => String(form.get(k) ?? '');
+          setTyped({ value: read('value'), proteinG: read('proteinG'), carbsG: read('carbsG'), fatG: read('fatG') });
+        }}
         className="flex flex-col gap-4"
       >
         <input type="hidden" name="id" value={id} />
@@ -90,6 +112,11 @@ export function FoodForm({
           {error('name')}
         </label>
         {number('value', `Energy per 100 g (${energyUnit})`, 'numeric')}
+        {mismatch && (
+          <p role="note" className={noteText}>
+            Check the energy against the label.
+          </p>
+        )}
         {number('proteinG', 'Protein (g)')}
         {number('carbsG', 'Carbs (g)')}
         {number('fatG', 'Fat (g)')}

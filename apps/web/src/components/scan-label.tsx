@@ -33,6 +33,7 @@ export function ScanLabel({ unit }: { unit: EnergyUnit }) {
     if (!file) return;
     // Set outside the transition: updates made inside an async action are held until it settles.
     setReading(true);
+    setError(null);
     start(async () => {
       try {
         const result = await attempt<ScanResult>(async () => {

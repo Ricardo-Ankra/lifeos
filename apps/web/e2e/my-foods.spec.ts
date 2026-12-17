@@ -87,7 +87,17 @@ test('a saved serving is matched when typed', async ({ page }) => {
 test('a kJ owner sees kJ on My foods', async ({ page }) => {
   try {
     await setProfile(page, 'kJ');
-    await scanCupboardMuesli(page);
+    await page.goto('/meals/foods');
+    await page.getByLabel('Photo of a nutrition label').setInputFiles({
+      name: 'label.jpg',
+      mimeType: 'image/jpeg',
+      buffer: await photoOf(page),
+    });
+    const label = page.getByRole('region', { name: 'Label' });
+    await expect(label.getByLabel('Energy per 100 g (kJ)')).toHaveValue('1630');
+    await label.getByLabel('Name', { exact: true }).fill('Cupboard muesli');
+    await label.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toHaveText('Saved Cupboard muesli.');
     const row = foods(page).getByRole('link', { name: /Cupboard muesli/ });
     await expect(row).toContainText('kJ');
     await expect(foods(page)).not.toContainText('kcal');
