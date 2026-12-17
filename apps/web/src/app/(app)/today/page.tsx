@@ -42,13 +42,15 @@ function Header({ day }: { day: string }) {
 
 /**
  * The balance: one figure for how far today is from its share of the weekly deficit goal,
- * with the target, what was eaten and the day's burn beneath it. Burn minus eaten is the
- * day's deficit, so the three small figures add up to the big one.
+ * with the target, what was eaten and the burn beneath it. The burn shows both what is gone
+ * so far and the whole day's estimate; the whole day's burn minus eaten is the day's
+ * deficit, so the small figures add up to the big one.
  */
 function Balance({
   toGo,
   target,
   eaten,
+  burntSoFar,
   burn,
   unit,
   countedSlots,
@@ -57,6 +59,7 @@ function Balance({
   toGo: number;
   target: number;
   eaten: number;
+  burntSoFar: number;
   burn: number;
   unit: EnergyUnit;
   countedSlots: Slot[];
@@ -85,7 +88,7 @@ function Balance({
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.9375rem]">
           <div className="flex items-baseline gap-1.5">
-            <dt className="font-semibold text-muted">Target</dt>
+            <dt className="font-semibold text-muted">Target deficit</dt>
             <dd className="font-bold">
               <EnergyText kcal={target} unit={unit} roundTo={10} />
             </dd>
@@ -97,9 +100,12 @@ function Balance({
             </dd>
           </div>
           <div className="flex items-baseline gap-1.5">
-            <dt className="font-semibold text-muted">Burn today</dt>
-            <dd className="font-bold">
-              about <EnergyText kcal={burn} unit={unit} roundTo={10} />
+            <dt className="font-semibold text-muted">Burnt</dt>
+            <dd>
+              <EnergyText kcal={burntSoFar} unit={unit} roundTo={10} className="font-bold" />
+              <span className="font-semibold text-muted"> so far, and expecting </span>
+              <EnergyText kcal={burn} unit={unit} roundTo={10} className="font-bold" />
+              <span className="font-semibold text-muted"> for today</span>
             </dd>
           </div>
         </div>
@@ -156,6 +162,7 @@ export default async function TodayPage() {
   );
   // The forecast already counts planned meals whose time has passed, so Eaten follows it.
   const eaten = forecast.days[todayIndex].intake;
+  const burntSoFar = forecast.days[todayIndex].burn;
   const burn = forecast.days[todayIndex].fullBurn;
   const deficit = todayDeficit(forecast, todayIndex);
   const notes = dayFlagNotes(forecast);
@@ -176,6 +183,7 @@ export default async function TodayPage() {
             toGo={deficit.toGo}
             target={deficit.target}
             eaten={eaten}
+            burntSoFar={burntSoFar}
             burn={burn}
             unit={unit}
             countedSlots={countedSlots}
