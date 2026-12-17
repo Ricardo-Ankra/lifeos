@@ -1,12 +1,22 @@
 import { normaliseName } from '@/domain/nutrition';
-import type { MealAi, ParsedLine } from './meal-ai';
+import type { LabelReading, MealAi, ParsedLine } from './meal-ai';
 
 const WITH_UNIT = /^(\d+(?:\.\d+)?)\s*(g|ml)\s+(.+)$/;
 const WITH_COUNT = /^(\d+(?:\.\d+)?)\s+(.+)$/;
 
+const TEST_LABEL: LabelReading = {
+  name: 'Test muesli',
+  energy: { value: 1630, unit: 'kj' },
+  proteinG: 10,
+  carbsG: 60,
+  fatG: 8,
+  basis: 'per100g',
+  servingG: 45,
+};
+
 /** Deterministic stand-in for the Gateway AI, used in development and tests. */
 export function createFakeMealAi(): MealAi {
-  return {
+  const ai: MealAi = {
     async parse(text, saved, purpose = 'recipe') {
       const fragments = text
         .split(/[,\n]/)
@@ -57,5 +67,16 @@ export function createFakeMealAi(): MealAi {
           : { key: item.key, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 } };
       });
     },
+    async readPhoto(_photo, note, saved) {
+      const text = note?.trim() ?? '';
+      const lower = text.toLowerCase();
+      if (lower.includes('per serving')) {
+        return { kind: 'label', label: { ...TEST_LABEL, basis: 'perServing', servingG: null } };
+      }
+      if (lower.includes('label')) return { kind: 'label', label: TEST_LABEL };
+      if (lower.includes('nothing')) return { kind: 'none' };
+      return { kind: 'meal', lines: await ai.parse(text || '2 egg, 50 g bread', saved, 'eaten') };
+    },
   };
+  return ai;
 }

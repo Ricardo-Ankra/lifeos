@@ -7,6 +7,9 @@ import type { IngredientKind, IngredientState } from '@/db/schema';
 // On the AI Gateway free tier; anthropic/claude-haiku-5.5 needs paid credit.
 export const MEAL_AI_MODEL = 'google/gemini-2.5-flash-lite';
 
+/** Photos are read by the same free-tier model, but the id is kept separate so it can change alone. */
+export const PHOTO_AI_MODEL = 'google/gemini-2.5-flash-lite';
+
 export type SavedRef = { id: string; name: string; state: IngredientState };
 
 export type ParsedLine = {
@@ -38,9 +41,29 @@ export type ResolveItem = {
 
 export type Resolution = { key: number; fdcId: number | null; estimate: Per100g | null };
 
+export type PhotoMediaType = 'image/jpeg' | 'image/png' | 'image/webp';
+
+export type Photo = { bytes: Uint8Array; mediaType: PhotoMediaType };
+
+export type LabelReading = {
+  name: string;
+  energy: { value: number; unit: 'kj' | 'kcal' };
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  basis: 'per100g' | 'perServing';
+  servingG: number | null;
+};
+
+export type PhotoReading =
+  | { kind: 'meal'; lines: ParsedLine[] }
+  | { kind: 'label'; label: LabelReading }
+  | { kind: 'none' };
+
 export interface MealAi {
   parse(text: string, saved: SavedRef[], purpose?: ParsePurpose): Promise<ParsedLine[]>;
   resolve(items: ResolveItem[]): Promise<Resolution[]>;
+  readPhoto(photo: Photo, note: string | null, saved: SavedRef[]): Promise<PhotoReading>;
 }
 
 /** The AI could not be reached or gave an answer that could not be used. */
@@ -56,22 +79,37 @@ const kindSchema = z.enum(['generic', 'packaged']);
 
 const per100gSchema = z.object({ kcal: z.number(), proteinG: z.number(), carbsG: z.number(), fatG: z.number() });
 
-const parseSchema = z.object({
-  lines: z.array(
-    z.object({
-      text: z.string(),
+const lineSchema = z.object({
+  text: z.string(),
+  name: z.string(),
+  state: stateSchema,
+  quantity: z.number().nullable(),
+  unit: z.string().nullable(),
+  grams: z.number().nullable(),
+  amountGuessed: z.boolean(),
+  estimate: per100gSchema.nullable(),
+  kind: kindSchema,
+  savedId: z.string().nullable(),
+  search: z.string().nullable(),
+});
+
+const parseSchema = z.object({ lines: z.array(lineSchema) });
+
+// Flat on purpose: Gemini structured output handles unions poorly.
+const photoSchema = z.object({
+  kind: z.enum(['meal', 'label', 'none']),
+  lines: z.array(lineSchema),
+  label: z
+    .object({
       name: z.string(),
-      state: stateSchema,
-      quantity: z.number().nullable(),
-      unit: z.string().nullable(),
-      grams: z.number().nullable(),
-      amountGuessed: z.boolean(),
-      estimate: per100gSchema.nullable(),
-      kind: kindSchema,
-      savedId: z.string().nullable(),
-      search: z.string().nullable(),
-    }),
-  ),
+      energy: z.object({ value: z.number(), unit: z.enum(['kj', 'kcal']) }),
+      proteinG: z.number(),
+      carbsG: z.number(),
+      fatG: z.number(),
+      basis: z.enum(['per100g', 'perServing']),
+      servingG: z.number().nullable(),
+    })
+    .nullable(),
 });
 
 const resolveSchema = z.object({
@@ -106,9 +144,7 @@ export const PARSE_SYSTEM_PROMPT = [
   ...FIELD_RULES,
 ].join('\n');
 
-export const EATEN_SYSTEM_PROMPT = [
-  'You turn a short note of what one person ate or drank into structured lines.',
-  'Rules:',
+const EATEN_RULES = [
   '- Return one entry per food. When the note names the parts of a dish or drink ("coffee with milk", "toast and butter"), return one entry for each part. A dish named as a whole ("prawn rissole", "lasagne") is one entry.',
   '- Leave out anything the note says was not there, such as "no sugar" or "without cheese".',
   '- "grams" is the weight eaten, and is never null. When an amount is written, convert it using the density of that particular food.',
@@ -116,7 +152,31 @@ export const EATEN_SYSTEM_PROMPT = [
   '- Parts share realistic proportions. Milk in a mug of coffee or tea is about 40 g beside about 200 g of the drink. Butter on a slice of toast is about 7 g. Salad dressing is about 15 g.',
   '- A food eaten by the piece, with no number written, is one piece at its usual size. A small snack such as a rissole, samosa or meatball is about 50 g.',
   '- A drink is the drink as it is drunk, never powder or leaves.',
+];
+
+export const EATEN_SYSTEM_PROMPT = [
+  'You turn a short note of what one person ate or drank into structured lines.',
+  'Rules:',
+  ...EATEN_RULES,
   ...FIELD_RULES,
+].join('\n');
+
+export const PHOTO_SYSTEM_PROMPT = [
+  'You read a photo of either a meal or a nutrition information label, with an optional note from the person who took it.',
+  'Rules for a meal, which are the same as for a typed note of what was eaten:',
+  ...EATEN_RULES,
+  ...FIELD_RULES,
+  'Rules for the photo:',
+  '- Judge portions against the plate, cutlery and hands in the photo.',
+  '- Split a dish into parts only when the parts are visible.',
+  '- Include visible oil and sauce.',
+  '- Follow the note where it says something the photo cannot show.',
+  '- Set "kind" to "meal" for food. Set "label" to null, and fill "lines".',
+  '- Set "kind" to "label" for a nutrition information table, and read the name from the packet. Fill "label" and leave "lines" empty.',
+  '- Read the per 100 g column when there is one. Otherwise read the per serving column and set "basis" to "perServing".',
+  '- Give "energy" with its printed unit, "kj" or "kcal". Prefer kJ when both are printed.',
+  '- "servingG" is the printed serving size in g or ml, or null.',
+  '- Set "kind" to "none" when neither food nor a label is visible. Fill nothing else.',
 ].join('\n');
 
 export function parsePrompt(text: string, saved: SavedRef[]): string {
@@ -124,6 +184,13 @@ export function parsePrompt(text: string, saved: SavedRef[]): string {
     ? saved.map((s) => `- id ${s.id}: ${s.name} (${s.state})`).join('\n')
     : '(none)';
   return `Saved ingredients:\n${savedList}\n\nIngredient list:\n${text}`;
+}
+
+export function photoNotePrompt(note: string | null, saved: SavedRef[]): string {
+  const savedList = saved.length
+    ? saved.map((s) => `- id ${s.id}: ${s.name} (${s.state})`).join('\n')
+    : '(none)';
+  return `Saved ingredients:\n${savedList}\n\nNote from the eater:\n${note?.trim() || '(none)'}`;
 }
 
 export const RESOLVE_SYSTEM_PROMPT = [
@@ -141,7 +208,7 @@ export function resolvePrompt(items: ResolveItem[]): string {
   return `Items:\n${JSON.stringify(items)}`;
 }
 
-function fail(call: 'parse' | 'resolve', err: unknown): MealAiUnavailableError {
+function fail(call: 'parse' | 'resolve' | 'readPhoto', err: unknown): MealAiUnavailableError {
   console.error(`meal AI ${call} failed: ${describeError(err)}`);
   return new MealAiUnavailableError(undefined, { cause: err });
 }
@@ -178,6 +245,31 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
         return output.resolutions;
       } catch (err) {
         throw fail('resolve', err);
+      }
+    },
+    async readPhoto(photo, note, saved) {
+      try {
+        const { output } = await generateText({
+          model: opts.model ?? PHOTO_AI_MODEL,
+          system: PHOTO_SYSTEM_PROMPT,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'image', image: photo.bytes, mediaType: photo.mediaType },
+                { type: 'text', text: photoNotePrompt(note, saved) },
+              ],
+            },
+          ],
+          output: Output.object({ schema: photoSchema }),
+          maxRetries: 0,
+          abortSignal: AbortSignal.timeout(30_000),
+        });
+        if (output.kind === 'meal') return { kind: 'meal', lines: output.lines };
+        if (output.kind === 'label' && output.label) return { kind: 'label', label: output.label };
+        return { kind: 'none' };
+      } catch (err) {
+        throw fail('readPhoto', err);
       }
     },
   };
