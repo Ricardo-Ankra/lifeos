@@ -256,7 +256,7 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
             {
               role: 'user',
               content: [
-                { type: 'image', image: photo.bytes, mediaType: photo.mediaType },
+                { type: 'file', data: photo.bytes, mediaType: photo.mediaType },
                 { type: 'text', text: photoNotePrompt(note, saved) },
               ],
             },
