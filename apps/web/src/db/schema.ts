@@ -354,28 +354,6 @@ export const manualWorkout = pgTable(
   (t) => [index('manual_workout_user_day_idx').on(t.userId, t.day)],
 );
 
-/** App tables plus Better Auth tables: the schema passed to drizzle() and used by `Db`. */
-export const schema = {
-  ...authSchema,
-  profile,
-  weighIn,
-  planWeek,
-  ingredient,
-  product,
-  priceHistory,
-  ingredientProduct,
-  shopMark,
-  priceRun,
-  shopCategory,
-  recipe,
-  recipeLine,
-  eater,
-  planItem,
-  planItemEater,
-  foodLog,
-  manualWorkout,
-};
-
 export const restaurant = pgTable(
   'restaurant',
   {
@@ -418,3 +396,27 @@ export const restaurantDish = pgTable(
   },
   (t) => [unique('restaurant_dish_name_unique').on(t.restaurantId, t.normName)],
 );
+
+/** App tables plus Better Auth tables: the schema passed to drizzle() and used by `Db`. */
+export const schema = {
+  ...authSchema,
+  profile,
+  weighIn,
+  planWeek,
+  ingredient,
+  product,
+  priceHistory,
+  ingredientProduct,
+  shopMark,
+  priceRun,
+  shopCategory,
+  recipe,
+  recipeLine,
+  eater,
+  planItem,
+  planItemEater,
+  foodLog,
+  manualWorkout,
+  restaurant,
+  restaurantDish,
+};
