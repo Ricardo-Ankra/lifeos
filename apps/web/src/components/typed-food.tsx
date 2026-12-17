@@ -20,6 +20,7 @@ import type { IngredientState } from '@/db/schema';
 import type { EntryState } from './entry-state';
 import { labelOf, LineList, type DisplayLine, type LineHandlers } from './meals/line-list';
 import { NutritionSummary } from './meals/nutrition-summary';
+import { LabelFood } from './label-food';
 import { PhotoShrinkError, shrinkPhoto } from './photo-shrink';
 import { photoEntryName } from './photo-text';
 import { errorText, fieldLabel, input, noteText, primaryButton, secondaryButton } from './ui';
@@ -68,7 +69,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
   const [textError, setTextError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [fromPhoto, setFromPhoto] = useState(false);
-  const [, setLabel] = useState<LabelDraft | null>(null);
+  const [label, setLabel] = useState<LabelDraft | null>(null);
   const [pending, start] = useTransition();
   const [reading, setReading] = useState(false);
   const online = useOnline();
@@ -159,6 +160,28 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
     search: searchFoodsAction,
   };
 
+  const backToForm = () => {
+    setLines(null);
+    setFromPhoto(false);
+    setLabel(null);
+  };
+
+  if (label !== null) {
+    return (
+      <LabelFood
+        draft={label}
+        unit={unit}
+        onChange={backToForm}
+        onDone={() => {
+          setText('');
+          setFormError(null);
+          setTextError(null);
+          backToForm();
+        }}
+      />
+    );
+  }
+
   if (lines === null) {
     return (
       <form aria-label="What did you eat?" onSubmit={workOutText} className="flex flex-col gap-3">
@@ -232,7 +255,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
         </p>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" onClick={() => { setLines(null); setFromPhoto(false); }} disabled={pending} className={secondaryButton}>
+        <button type="button" onClick={backToForm} disabled={pending} className={secondaryButton}>
           Change
         </button>
         <button type="button" onClick={log} disabled={pending || needsFixing.length > 0 || lines.length === 0} className={primaryButton}>

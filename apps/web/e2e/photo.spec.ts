@@ -95,3 +95,62 @@ test('typing after a photo and Change logs the typed text', async ({ page }) => 
   await page.getByRole('button', { name: 'Delete 2 egg, 50 g bread' }).click();
   await expect(eaten).toHaveText('0 kcal');
 });
+
+async function pickLabel(page: Page, note: string) {
+  const typed = await openAddFood(page);
+  await typed.getByLabel('What did you eat?').fill(note);
+  const jpeg = await photoOf(page);
+  await typed.getByLabel('Photo of your food').setInputFiles({ name: 'label.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  return page.getByRole('region', { name: 'Label' });
+}
+
+test('logs a label at two servings', async ({ page }) => {
+  const label = await pickLabel(page, 'label');
+  const eaten = page.locator('dt:has-text("Eaten") + dd');
+  await expect(label.getByLabel('Name')).toHaveValue('Test muesli');
+  await expect(label.getByText('1 serving = 45 g')).toBeVisible();
+  await label.getByLabel('Servings').fill('2');
+  await expect(label.getByLabel('Total')).toContainText('351 kcal');
+  await label.getByRole('button', { name: 'Log it' }).click();
+
+  await expect(eaten).toHaveText('351 kcal');
+  const entry = page.getByRole('listitem').filter({ hasText: 'Test muesli, 90 g' });
+  await expect(entry).toBeVisible();
+  await expect(entry).not.toContainText('estimate');
+  await page.getByRole('button', { name: /^Edit Test muesli, 90 g/ }).click();
+  await page.getByRole('button', { name: 'Delete Test muesli, 90 g' }).click();
+  await expect(eaten).toHaveText('0 kcal');
+});
+
+test('grams override servings', async ({ page }) => {
+  const label = await pickLabel(page, 'label');
+  await label.getByLabel('or grams').fill('30');
+  await expect(label.getByLabel('Total')).toContainText('117 kcal');
+});
+
+test('a per-serving label with no serving size asks for the figures', async ({ page }) => {
+  const label = await pickLabel(page, 'per serving label');
+  await expect(label.getByText('Check these figures against the label.')).toBeVisible();
+  await expect(label.getByLabel('Energy per 100 g (kcal)')).toHaveValue('');
+  await expect(label.getByLabel('Servings')).toHaveCount(0);
+  await expect(label.getByRole('button', { name: 'Log it' })).toBeDisabled();
+});
+
+test('a logged label food is reused when typed', async ({ page }) => {
+  const label = await pickLabel(page, 'label');
+  const eaten = page.locator('dt:has-text("Eaten") + dd');
+  await label.getByRole('button', { name: 'Log it' }).click();
+  await expect(eaten).toHaveText('176 kcal');
+  const typed = page.getByRole('form', { name: 'What did you eat?' });
+  await typed.getByLabel('What did you eat?').fill('50 g Test muesli');
+  await typed.getByRole('button', { name: 'Work it out' }).click();
+  const line = page.getByRole('list', { name: 'Ingredients' }).locator('> li').first();
+  await expect(line).toContainText('label');
+  await page.getByRole('button', { name: 'Log it' }).click();
+  await expect(eaten).toHaveText('371 kcal');
+  for (const name of ['50 g Test muesli', 'Test muesli, 45 g']) {
+    await page.getByRole('button', { name: new RegExp(`^Edit ${name}`) }).click();
+    await page.getByRole('button', { name: `Delete ${name}` }).click();
+  }
+  await expect(eaten).toHaveText('0 kcal');
+});
