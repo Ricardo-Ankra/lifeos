@@ -20,6 +20,7 @@ export function RecipeLines({ lines, unit }: { lines: LineView[]; unit: EnergyUn
     grams: l.grams,
     kcal: l.nutrition ? l.nutrition.kcal : null,
     source: l.nutrition ? (l.ingredient?.source ?? null) : null,
+    per100g: l.ingredient?.per100g ?? null,
   }));
   return (
     <LineList

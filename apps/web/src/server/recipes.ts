@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, max, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { foodLog, recipe, recipeLine, type IngredientState, type NutritionSource } from '@/db/schema';
-import { addUp, divide, forGrams, normaliseName, type Nutrition } from '@/domain/nutrition';
+import { addUp, divide, forGrams, normaliseName, type Nutrition, type Per100g } from '@/domain/nutrition';
 import { NotFoundError, ValidationError } from './errors';
 import { getIngredients, per100gOf, type IngredientRow } from './ingredients';
 import type { MealServices } from './meal-services';
@@ -19,7 +19,7 @@ export type LineView = {
   name: string;
   state: IngredientState;
   grams: number | null;
-  ingredient: { id: string; name: string; source: NutritionSource } | null;
+  ingredient: { id: string; name: string; source: NutritionSource; per100g: Per100g } | null;
   nutrition: Nutrition | null;
 };
 
@@ -91,7 +91,7 @@ function viewOf(row: RecipeRow, lines: LineRow[], byId: Map<string, IngredientRo
       name: l.name,
       state: l.state,
       grams: l.grams,
-      ingredient: ing ? { id: ing.id, name: ing.name, source: ing.source } : null,
+      ingredient: ing ? { id: ing.id, name: ing.name, source: ing.source, per100g: per100gOf(ing) } : null,
       nutrition: ing && l.grams !== null ? forGrams(per100gOf(ing), l.grams) : null,
     };
   });

@@ -143,6 +143,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
     amountGuessed: l.amountGuessed,
     kcal: l.grams !== null && l.ingredient ? forGrams(l.ingredient.per100g, l.grams).kcal : null,
     source: l.ingredient?.source ?? null,
+    per100g: l.ingredient?.per100g ?? null,
   }));
   const counted = lines.flatMap((l) => (l.grams !== null && l.ingredient ? [forGrams(l.ingredient.per100g, l.grams)] : []));
   const needsFixing = lines.filter((l) => l.grams === null || l.ingredient === null).map(labelOf);
