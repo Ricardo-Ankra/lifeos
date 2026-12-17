@@ -11,9 +11,16 @@ export const MAX_PHOTO_BYTES = 1_572_864;
 export const MAX_NOTE = 2000;
 const MAX_LINES = 40;
 const MAX_NAME = 200;
+const MAX_SERVING_NAME = 40;
 const PHOTO_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
 
-export type LabelDraft = { name: string; per100g: Per100g | null; servingG: number | null; needsCheck: boolean };
+export type LabelDraft = {
+  name: string;
+  per100g: Per100g | null;
+  servingG: number | null;
+  servingName: string | null;
+  needsCheck: boolean;
+};
 export type PhotoResult = { kind: 'meal'; lines: WorkedLine[] } | { kind: 'label'; label: LabelDraft };
 
 /** The photo shows neither food nor a label that could be read. */
@@ -42,6 +49,15 @@ export function labelPer100g(r: LabelReading): { per100g: Per100g | null; needsC
   return { per100g, needsCheck: per100gProblem(per100g) !== null || mismatch };
 }
 
+/** A label reading as a draft the owner can check: figures per 100 g, a tidy name and a serving. */
+export function labelDraft(r: LabelReading): LabelDraft {
+  const { per100g, needsCheck } = labelPer100g(r);
+  const name = r.name.trim().slice(0, MAX_NAME).trim() || 'Packaged food';
+  const hasServing = typeof r.servingG === 'number' && r.servingG > 0;
+  const servingName = hasServing ? r.servingName?.trim().slice(0, MAX_SERVING_NAME).trim() || null : null;
+  return { name, per100g, servingG: r.servingG, servingName, needsCheck };
+}
+
 export async function workOutPhoto(
   db: Db,
   userId: string,
@@ -64,7 +80,5 @@ export async function workOutPhoto(
     const lines = await workOutLines(db, userId, named, services, new Set(refs.map((r) => r.id)));
     return { kind: 'meal', lines };
   }
-  const { per100g, needsCheck } = labelPer100g(reading.label);
-  const name = reading.label.name.trim().slice(0, MAX_NAME).trim() || 'Packaged food';
-  return { kind: 'label', label: { name, per100g, servingG: reading.label.servingG, needsCheck } };
+  return { kind: 'label', label: labelDraft(reading.label) };
 }

@@ -32,7 +32,13 @@ export function per100gOf(row: IngredientRow): Per100g {
 
 export async function listSavedRefs(db: Db, userId: string): Promise<SavedRef[]> {
   const rows = await db
-    .select({ id: ingredient.id, name: ingredient.name, state: ingredient.state })
+    .select({
+      id: ingredient.id,
+      name: ingredient.name,
+      state: ingredient.state,
+      servingG: ingredient.servingG,
+      servingName: ingredient.servingName,
+    })
     .from(ingredient)
     .where(eq(ingredient.userId, userId))
     .orderBy(asc(ingredient.normName));

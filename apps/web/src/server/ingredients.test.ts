@@ -54,10 +54,22 @@ describe('ingredients', () => {
     const mine = await make('Rice');
     const other = await addOtherUser(db);
     const theirs = await make('Beans', 'raw', other);
-    expect(await listSavedRefs(db, userId)).toEqual([{ id: mine.id, name: 'Rice', state: 'raw' }]);
+    expect(await listSavedRefs(db, userId)).toEqual([
+      { id: mine.id, name: 'Rice', state: 'raw', servingG: null, servingName: null },
+    ]);
     const map = await getIngredients(db, userId, [mine.id, theirs.id]);
     expect([...map.keys()]).toEqual([mine.id]);
     expect((await getIngredients(db, userId, [])).size).toBe(0);
+  });
+
+  it('listSavedRefs returns each serving', async () => {
+    await saveLabelFood(db, userId, 'Weet-Bix', { value: 400, unit: 'kcal', proteinG: 10, carbsG: 50, fatG: 5 }, {
+      servingG: 45,
+      servingName: '2 biscuits',
+    });
+    expect(await listSavedRefs(db, userId)).toEqual([
+      expect.objectContaining({ name: 'Weet-Bix', servingG: 45, servingName: '2 biscuits' }),
+    ]);
   });
 
   it('searchFoods lists saved matches first, then USDA', async () => {

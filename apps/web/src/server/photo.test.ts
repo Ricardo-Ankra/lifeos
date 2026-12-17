@@ -18,6 +18,7 @@ const per100: LabelReading = {
   fatG: 5,
   basis: 'per100g',
   servingG: null,
+  servingName: null,
 };
 const perServing: LabelReading = {
   name: 'x',
@@ -27,6 +28,7 @@ const perServing: LabelReading = {
   fatG: 4,
   basis: 'perServing',
   servingG: 50,
+  servingName: null,
 };
 
 describe('labelPer100g', () => {
@@ -39,6 +41,7 @@ describe('labelPer100g', () => {
       fatG: 8,
       basis: 'per100g',
       servingG: 45,
+      servingName: null,
     });
     expect(r.per100g?.kcal).toBeCloseTo(389.58, 1);
     expect(r.per100g).toMatchObject({ proteinG: 10, carbsG: 60, fatG: 8 });
@@ -112,13 +115,27 @@ describe('workOutPhoto', () => {
 
   it('returns a label draft without saving anything', async () => {
     const result = await workOutPhoto(db, userId, jpeg, 'label', fakeServices);
-    expect(result).toMatchObject({ kind: 'label', label: { name: 'Test muesli', servingG: 45, needsCheck: false } });
+    expect(result).toMatchObject({ kind: 'label', label: { name: 'Test muesli', servingG: 45, servingName: '1 bowl', needsCheck: false } });
     expect(await db.select().from(ingredient)).toHaveLength(0);
   });
 
   it('a per-serving label with no serving size has no figures', async () => {
     const result = await workOutPhoto(db, userId, jpeg, 'per serving', fakeServices);
     expect(result).toMatchObject({ kind: 'label', label: { per100g: null, servingG: null, needsCheck: true } });
+  });
+
+  it('passes the serving name through trimmed, cut to 40, and drops it without serving grams', async () => {
+    const run = (label: LabelReading) => workOutPhoto(db, userId, jpeg, '', reading({ kind: 'label', label }));
+    const a = await run({ ...per100, servingG: 45, servingName: '  2 biscuits ' });
+    expect(a.kind === 'label' && a.label.servingName).toBe('2 biscuits');
+    const b = await run({ ...per100, servingG: 45, servingName: 'z'.repeat(50) });
+    expect(b.kind === 'label' && b.label.servingName).toBe('z'.repeat(40));
+    const c = await run({ ...per100, servingG: null, servingName: '1 bar' });
+    expect(c.kind === 'label' && c.label.servingName).toBeNull();
+    const d = await run({ ...per100, servingG: 45, servingName: '   ' });
+    expect(d.kind === 'label' && d.label.servingName).toBeNull();
+    const e = await run({ ...per100, servingG: 0, servingName: '1 bar' });
+    expect(e.kind === 'label' && e.label.servingName).toBeNull();
   });
 
   it('falls back to a generic name and trims a long one', async () => {

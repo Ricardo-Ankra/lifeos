@@ -10,7 +10,18 @@ export const MEAL_AI_MODEL = 'google/gemini-2.5-flash-lite';
 /** Photos are read by the same free-tier model, but the id is kept separate so it can change alone. */
 export const PHOTO_AI_MODEL = 'google/gemini-2.5-flash-lite';
 
-export type SavedRef = { id: string; name: string; state: IngredientState };
+export type SavedRef = {
+  id: string;
+  name: string;
+  state: IngredientState;
+  /** What one serving of this food weighs, when the owner saved one. */
+  servingG?: number | null;
+  /** What the pack calls one serving, such as "2 biscuits". */
+  servingName?: string | null;
+};
+
+/** A photo is either logged as a meal or scanned as a nutrition label to save. */
+export type PhotoPurpose = 'log' | 'label';
 
 export type ParsedLine = {
   text: string;
@@ -53,6 +64,7 @@ export type LabelReading = {
   fatG: number;
   basis: 'per100g' | 'perServing';
   servingG: number | null;
+  servingName: string | null;
 };
 
 export type PhotoReading =
@@ -63,7 +75,7 @@ export type PhotoReading =
 export interface MealAi {
   parse(text: string, saved: SavedRef[], purpose?: ParsePurpose): Promise<ParsedLine[]>;
   resolve(items: ResolveItem[]): Promise<Resolution[]>;
-  readPhoto(photo: Photo, note: string | null, saved: SavedRef[]): Promise<PhotoReading>;
+  readPhoto(photo: Photo, note: string | null, saved: SavedRef[], purpose?: PhotoPurpose): Promise<PhotoReading>;
 }
 
 /** The AI could not be reached or gave an answer that could not be used. */
@@ -108,6 +120,7 @@ const photoSchema = z.object({
       fatG: z.number(),
       basis: z.enum(['per100g', 'perServing']),
       servingG: z.number().nullable(),
+      servingName: z.string().nullable(),
     })
     .nullable(),
 });
@@ -135,6 +148,9 @@ const FIELD_RULES = [
   '- "search" is a short USDA FoodData Central style phrase for generic foods, such as "chicken, breast, raw". Null for packaged foods.',
 ];
 
+const SERVING_RULE =
+  '- When the amount is given in servings or pieces of a saved ingredient that lists a serving, work "grams" out from that serving. Two servings of a 45 g serving is 90 g. With a serving of 45 g (2 biscuits), one biscuit is 22.5 g. An amount written in grams always wins.';
+
 const TYPED_RULES = [
   '- "text" is the fragment exactly as written.',
   '- Assume a food is as bought (raw, dry) unless the text says it is cooked.',
@@ -153,6 +169,7 @@ export const PARSE_SYSTEM_PROMPT = [
   '- Return one entry per ingredient.',
   '- "grams" is the weight for the quantity as written. Convert cups, spoons, pieces and millilitres using the density of that particular food. Use null if you cannot tell.',
   '- "amountGuessed" is always false.',
+  SERVING_RULE,
   ...TYPED_RULES,
   ...FIELD_RULES,
 ].join('\n');
@@ -165,6 +182,7 @@ const EATEN_RULES = [
   '- Parts share realistic proportions. Milk in a mug of coffee or tea is about 40 g beside about 200 g of the drink. Butter on a slice of toast is about 7 g. Salad dressing is about 15 g.',
   '- A food eaten by the piece, with no number written, is one piece at its usual size. A small snack such as a rissole, samosa or meatball is about 50 g.',
   '- A drink is the drink as it is drunk, never powder or leaves.',
+  SERVING_RULE,
 ];
 
 export const EATEN_SYSTEM_PROMPT = [
@@ -191,11 +209,22 @@ export const PHOTO_SYSTEM_PROMPT = [
   '- Read the per 100 g column when there is one. Otherwise read the per serving column and set "basis" to "perServing".',
   '- Give "energy" with its printed unit, "kj" or "kcal". Prefer kJ when both are printed.',
   '- "servingG" is the printed serving size in g or ml, or null.',
+  '- "servingName" is what one serving is called on the pack, in a few words, such as "2 biscuits" or "1 bar", or null.',
   '- Set "kind" to "none" when neither food nor a label is visible. Fill nothing else.',
 ].join('\n');
 
 function formatSaved(saved: SavedRef[]): string {
-  return saved.length ? saved.map((s) => `- id ${s.id}: ${s.name} (${s.state})`).join('\n') : '(none)';
+  if (saved.length === 0) return '(none)';
+  return saved
+    .map((s) => {
+      let line = `- id ${s.id}: ${s.name} (${s.state})`;
+      if (typeof s.servingG === 'number' && s.servingG > 0) {
+        line += `, serving ${Math.round(s.servingG * 10) / 10} g`;
+        if (s.servingName) line += ` (${s.servingName})`;
+      }
+      return line;
+    })
+    .join('\n');
 }
 
 export function parsePrompt(text: string, saved: SavedRef[]): string {
@@ -203,9 +232,13 @@ export function parsePrompt(text: string, saved: SavedRef[]): string {
   return `Saved ingredients:\n${savedList}\n\nIngredient list:\n${text}`;
 }
 
-export function photoNotePrompt(note: string | null, saved: SavedRef[]): string {
+export function photoNotePrompt(note: string | null, saved: SavedRef[], purpose: PhotoPurpose = 'log'): string {
   const savedList = formatSaved(saved);
-  return `Saved ingredients:\n${savedList}\n\nNote from the eater:\n${note?.trim() || '(none)'}`;
+  const scan =
+    purpose === 'label'
+      ? 'The person is scanning a nutrition label to save it. Set "kind" to "none" when no nutrition information table is visible.\n\n'
+      : '';
+  return `${scan}Saved ingredients:\n${savedList}\n\nNote from the eater:\n${note?.trim() || '(none)'}`;
 }
 
 export const RESOLVE_SYSTEM_PROMPT = [
@@ -221,6 +254,14 @@ export const RESOLVE_SYSTEM_PROMPT = [
 
 export function resolvePrompt(items: ResolveItem[]): string {
   return `Items:\n${JSON.stringify(items)}`;
+}
+
+/** True when the AI refused because too many requests came in a minute (HTTP 429). */
+export function isAiBusy(err: unknown): boolean {
+  if (!(err instanceof MealAiUnavailableError)) return false;
+  const status = (e: unknown) => (e as { statusCode?: unknown } | null | undefined)?.statusCode;
+  const cause = err.cause as { cause?: unknown } | null | undefined;
+  return status(cause) === 429 || status(cause?.cause) === 429;
 }
 
 function fail(call: 'parse' | 'resolve' | 'readPhoto', err: unknown): MealAiUnavailableError {
@@ -262,7 +303,7 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
         throw fail('resolve', err);
       }
     },
-    async readPhoto(photo, note, saved) {
+    async readPhoto(photo, note, saved, purpose = 'log') {
       try {
         const { output } = await generateText({
           model: opts.model ?? PHOTO_AI_MODEL,
@@ -272,7 +313,7 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
               role: 'user',
               content: [
                 { type: 'file', data: photo.bytes, mediaType: photo.mediaType },
-                { type: 'text', text: photoNotePrompt(note, saved) },
+                { type: 'text', text: photoNotePrompt(note, saved, purpose) },
               ],
             },
           ],
