@@ -46,7 +46,7 @@ export function FoodPanel({
 }) {
   return (
     <div className="flex flex-col gap-5">
-      <TypedFood unit={unit} />
+      <TypedFood unit={unit} day={defaultDay} />
 
       <section aria-label="Saved meals" className="flex flex-col gap-3">
         <h3 className={sectionTitle}>Log a saved meal</h3>

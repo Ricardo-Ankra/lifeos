@@ -1,3 +1,4 @@
+import { APICallError } from 'ai';
 import { describe, expect, it, vi } from 'vitest';
 import { MockLanguageModelV4 } from 'ai/test';
 import {
@@ -228,7 +229,15 @@ describe('gateway readPhoto', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const model = new MockLanguageModelV4({
       doGenerate: async () => {
-        throw Object.assign(new Error('busy'), { isRetryable: true, statusCode: 503 });
+        // A plain Error is never retried, so only an APICallError marked retryable
+        // shows whether maxRetries is really 0.
+        throw new APICallError({
+          message: 'Service unavailable',
+          url: 'https://ai-gateway.vercel.sh',
+          requestBodyValues: {},
+          statusCode: 503,
+          isRetryable: true,
+        });
       },
     });
     await createGatewayMealAi({ model }).readPhoto(photo, null, []).catch(() => {});

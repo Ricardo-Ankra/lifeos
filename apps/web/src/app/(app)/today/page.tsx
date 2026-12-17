@@ -1,43 +1,124 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
 import { FoodRow, WorkoutRow } from '@/components/entry-forms';
-import { DayNoteLine, dayFlagNotes, deficitParts, ForecastStrip, WeekPill } from '@/components/forecast-strip';
-import { SettingsIcon } from '@/components/icons';
+import { DayNoteLine, dayFlagNotes, deficitParts, ForecastStrip, signedDeficit, WeekPill } from '@/components/forecast-strip';
+import { BackIcon, ChevronIcon, SettingsIcon } from '@/components/icons';
 import { PlannedMeals } from '@/components/planned-meals';
 import { ProfileGate } from '@/components/profile-gate';
 import { QuickAdd } from '@/components/quick-add';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
-import { formatLogDay, logDayFor, weekStartOf } from '@/domain/dates';
+import { addDays, formatLogDay, formatShortDay, logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
-import { todayDeficit, type Slot } from '@/domain/forecast';
+import { todayDeficit, type DayResult, type Slot } from '@/domain/forecast';
 import { joinSlots, todayPlanNotes } from '@/domain/plan';
 import { listEaters } from '@/server/eaters';
-import { loadWeekPlan } from '@/server/plan';
+import { ValidationError } from '@/server/errors';
+import { loadWeekPlan, type DayPlan } from '@/server/plan';
+import { dayString } from '@/server/schemas';
 import { listFood } from '@/server/food-log';
 import { listRecipes } from '@/server/recipes';
 import { loadWeekForecast } from '@/server/week';
 import { listWorkouts } from '@/server/workouts';
 
-function Header({ day }: { day: string }) {
+const round = 'grid size-11 place-items-center rounded-full bg-panel text-ink hover:bg-sunken';
+
+/** Where a day opens: today has the plain address, so it stays the one saved for offline use. */
+const dayHref = (day: Day, today: Day) => (day === today ? '/today' : `/today?day=${day}`);
+
+/** Today, or a day gone by, with arrows to step through the days. Days ahead stay on the Week tab. */
+function Header({ day, today }: { day: Day; today: Day }) {
+  const past = day !== today;
+  const label = formatLogDay(day);
   return (
-    <header className="flex items-center justify-between">
-      <div>
-        <h1 className={pageTitle}>Today</h1>
-        <p className="text-sm font-semibold text-muted">{formatLogDay(day)}</p>
+    <header className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className={pageTitle}>{past ? label.split(' ')[0] : 'Today'}</h1>
+        <p className="text-sm font-semibold text-muted">{past ? formatShortDay(day) : label}</p>
       </div>
-      <Link
-        href="/settings"
-        aria-label="Settings"
-        className="grid size-11 place-items-center rounded-full bg-panel text-ink hover:bg-sunken"
-      >
-        <SettingsIcon size={22} />
-      </Link>
+      <nav aria-label="Days" className="flex shrink-0 items-center gap-2">
+        <Link href={dayHref(addDays(day, -1), today)} aria-label="Previous day" className={round}>
+          <BackIcon size={22} />
+        </Link>
+        {/* No way forward from today; the Today tab below brings any day back. */}
+        {past && (
+          <Link href={dayHref(addDays(day, 1), today)} aria-label="Next day" className={round}>
+            <ChevronIcon size={22} />
+          </Link>
+        )}
+        <Link href="/settings" aria-label="Settings" className={round}>
+          <SettingsIcon size={22} />
+        </Link>
+      </nav>
     </header>
   );
+}
+
+/**
+ * A day gone by, as it counts in the week: its deficit (or surplus) with what was eaten and
+ * burnt beneath it. A day with nothing logged counts at the target, and says so.
+ */
+function PastDay({ result, target, unit }: { result: DayResult; target: number; unit: EnergyUnit }) {
+  const noFood = result.flags.includes('neutral');
+  const signed = signedDeficit(result.deficit, unit);
+  const surplus = signed.startsWith('+');
+  const unitName = unit === 'kj' ? 'kJ' : 'kcal';
+  return (
+    <section aria-label="Day total" className="pt-2">
+      <dl className="flex flex-col gap-3">
+        <div className="flex flex-col-reverse gap-1">
+          <dt className="text-base font-semibold text-muted">{surplus ? 'Surplus for the day' : 'Deficit for the day'}</dt>
+          <dd className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-[clamp(3rem,14vw,4rem)] leading-none font-extrabold tracking-[-0.04em]">
+              {signed.replace(/^[-+]/, '')}
+            </span>
+            <span className="text-2xl font-semibold text-muted">{unitName}</span>
+          </dd>
+        </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.9375rem]">
+          <div className="flex items-baseline gap-1.5">
+            <dt className="font-semibold text-muted">Target deficit</dt>
+            <dd className="font-bold">
+              <EnergyText kcal={target} unit={unit} roundTo={10} />
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="font-semibold text-muted">Eaten</dt>
+            <dd className="font-bold">
+              <EnergyText kcal={noFood ? 0 : result.intake} unit={unit} />
+            </dd>
+          </div>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="font-semibold text-muted">Burnt</dt>
+            <dd className="font-bold">
+              <EnergyText kcal={result.fullBurn} unit={unit} roundTo={10} />
+            </dd>
+          </div>
+        </div>
+      </dl>
+      {(noFood || result.flags.includes('unconfirmed')) && (
+        <p className={`${noteText} pt-2`}>
+          {noFood
+            ? 'No food logged, so this day counts at your target.'
+            : 'Includes planned meals you haven’t confirmed.'}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** The week's plan, or none for a week outside the planning window. */
+async function planFor(...args: Parameters<typeof loadWeekPlan>): Promise<DayPlan[]> {
+  try {
+    return await loadWeekPlan(...args);
+  } catch (err) {
+    if (err instanceof ValidationError) return [];
+    throw err;
+  }
 }
 
 /**
@@ -126,18 +207,27 @@ function Balance({
   );
 }
 
-export default async function TodayPage() {
+export default async function TodayPage({ searchParams }: { searchParams: Promise<{ day?: string | string[] }> }) {
   const { userId } = await requireOwner();
   const db = getDb();
   const now = new Date();
   const today = logDayFor(now);
-  const week = await loadWeekForecast(db, userId, weekStartOf(today), now);
+  const asked = (await searchParams).day;
+  let day: Day = today;
+  if (asked !== undefined) {
+    // Only a real day gone by; today and days ahead belong at the plain address.
+    if (typeof asked !== 'string' || !dayString.safeParse(asked).success || asked >= today) redirect('/today');
+    day = asked;
+  }
+  const past = day !== today;
+  const weekStart = weekStartOf(day);
+  const week = await loadWeekForecast(db, userId, weekStart, now);
 
   if (week.status !== 'ok') {
     return (
       <>
         <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
-          <Header day={today} />
+          <Header day={day} today={today} />
           <ProfileGate />
         </main>
         <DayWatch renderedDay={today} />
@@ -148,24 +238,21 @@ export default async function TodayPage() {
 
   const { forecast, energyUnit: unit } = week;
   const todayIndex = forecast.days.findIndex((d) => d.status === 'today');
+  const dayIndex = forecast.days.findIndex((d) => d.day === day);
   const [food, workouts, recipes, plan, eaters] = await Promise.all([
-    listFood(db, userId, today),
-    listWorkouts(db, userId, today),
+    listFood(db, userId, day),
+    listWorkouts(db, userId, day),
     listRecipes(db, userId, 'logged'),
-    loadWeekPlan(db, userId, weekStartOf(today), now),
+    planFor(db, userId, weekStart, now),
     listEaters(db, userId),
   ]);
-  const plannedToday = (plan.find((d) => d.day === today)?.items ?? []).filter((i) => i.ownerEats);
+  const plannedToday = (plan.find((d) => d.day === day)?.items ?? []).filter((i) => i.ownerEats);
   const { countedSlots, laterKcal } = todayPlanNotes(
     plannedToday.map((i) => ({ slot: i.slot, kcal: i.owner?.kcal ?? 0, status: i.status })),
     now,
   );
-  // The forecast already counts planned meals whose time has passed, so Eaten follows it.
-  const eaten = forecast.days[todayIndex].intake;
-  const burntSoFar = forecast.days[todayIndex].burn;
-  const burn = forecast.days[todayIndex].fullBurn;
-  const deficit = todayDeficit(forecast, todayIndex);
-  const notes = dayFlagNotes(forecast);
+  const notes = past ? [] : dayFlagNotes(forecast);
+  const deficit = past ? null : todayDeficit(forecast, todayIndex);
 
   // One list in the order things happened, like a statement.
   const entries = [
@@ -176,27 +263,39 @@ export default async function TodayPage() {
   return (
     <>
       <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
-        <Header day={today} />
+        <Header day={day} today={today} />
 
-        <div className="flex flex-col gap-5">
-          <Balance
-            toGo={deficit.toGo}
-            target={deficit.target}
-            eaten={eaten}
-            burntSoFar={burntSoFar}
-            burn={burn}
-            unit={unit}
-            countedSlots={countedSlots}
-            laterKcal={laterKcal}
-          />
-          <WeekPill forecast={forecast} unit={unit} todayIndex={todayIndex} />
-        </div>
+        {deficit === null ? (
+          <PastDay result={forecast.days[dayIndex]} target={forecast.targetDeficit / 7} unit={unit} />
+        ) : (
+          <div className="flex flex-col gap-5">
+            <Balance
+              toGo={deficit.toGo}
+              target={deficit.target}
+              // The forecast already counts planned meals whose time has passed, so Eaten follows it.
+              eaten={forecast.days[todayIndex].intake}
+              burntSoFar={forecast.days[todayIndex].burn}
+              burn={forecast.days[todayIndex].fullBurn}
+              unit={unit}
+              countedSlots={countedSlots}
+              laterKcal={laterKcal}
+            />
+            <WeekPill forecast={forecast} unit={unit} todayIndex={todayIndex} />
+          </div>
+        )}
 
-        <QuickAdd unit={unit} defaultDay={today} recipes={recipes} />
+        {/* Keyed by day, so an open form never carries one day's choice into another. */}
+        <QuickAdd key={day} unit={unit} defaultDay={day} recipes={recipes} eatOut={!past} />
 
         <PlannedMeals items={plannedToday} eaters={eaters} unit={unit} today={today} />
 
-        <ForecastStrip forecast={forecast} unit={unit} todayIndex={todayIndex} />
+        <ForecastStrip
+          forecast={forecast}
+          unit={unit}
+          todayIndex={todayIndex}
+          selectedDay={day}
+          title={weekStart === weekStartOf(today) ? 'This week' : `Week of ${formatShortDay(weekStart)}`}
+        />
 
         {notes.length > 0 && (
           <div className="-mt-2 flex flex-col gap-1 px-1">
@@ -208,10 +307,12 @@ export default async function TodayPage() {
 
         <section aria-labelledby="entries-title" className={`${panel} px-5 pt-4 pb-2`}>
           <h2 id="entries-title" className={`${sectionTitle} pb-1`}>
-            Today’s entries
+            {past ? `${formatLogDay(day).split(' ')[0]}’s entries` : 'Today’s entries'}
           </h2>
           {entries.length === 0 ? (
-            <p className={`${noteText} pt-1 pb-3`}>Nothing logged yet. Add food or a workout and it shows here.</p>
+            <p className={`${noteText} pt-1 pb-3`}>
+              {past ? 'Nothing logged on this day.' : 'Nothing logged yet.'} Add food or a workout and it shows here.
+            </p>
           ) : (
             <ul>
               {entries.map((e) =>

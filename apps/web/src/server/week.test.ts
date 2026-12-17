@@ -12,10 +12,11 @@ import { saveProfile } from './profile';
 import { setup } from './test-helpers';
 import { upsertWeighIn } from './weigh-ins';
 import { addWorkout } from './workouts';
-import { carryShortfall, loadWeekForecast, ValidationError } from './week';
+import { carryInto, carryShortfall, loadWeekForecast, setCarryOn, ValidationError } from './week';
 
 const now = new Date('2026-12-16T13:00:00Z'); // Wednesday 15:00 local
 const WEEK = '2026-12-14';
+const NEXT = '2026-12-21';
 const after = new Date('2026-12-22T10:00:00Z'); // once those days have passed, so weigh-ins can be dated in the week
 
 describe('week forecast', () => {
@@ -149,6 +150,69 @@ describe('week forecast', () => {
 
   it('refuses to carry with an incomplete profile', async () => {
     await expect(carryShortfall(db, userId, WEEK, now)).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('undoes a carry from the week it came from, and carrying again puts it back', async () => {
+    await fillProfile();
+    await upsertWeighIn(db, userId, WEEK, 90, now);
+    const { carried } = await carryShortfall(db, userId, WEEK, now);
+    expect(await carryInto(db, userId, NEXT)).toEqual({ kcal: carried, on: true });
+
+    expect(await setCarryOn(db, userId, NEXT, false, now)).toBe(carried);
+    expect(await carryInto(db, userId, NEXT)).toEqual({ kcal: carried, on: false });
+    const off = await loadWeekForecast(db, userId, NEXT, now);
+    if (off.status !== 'ok') throw new Error('expected ok');
+    expect(off.carryInKcal).toBe(0);
+    expect(off.undoneCarryKcal).toBe(carried);
+    expect(off.forecast.targetDeficit).toBe(7700);
+
+    // The carry button carries afresh and turns it back on.
+    await carryShortfall(db, userId, WEEK, now);
+    expect(await carryInto(db, userId, NEXT)).toEqual({ kcal: carried, on: true });
+  });
+
+  it('undoes a carry in the week it went into, and puts it back', async () => {
+    await fillProfile();
+    await upsertWeighIn(db, userId, WEEK, 90, now);
+    await db.insert(planWeek).values({ userId, weekStart: WEEK, carryInKcal: 1500, carryNote: 'Dropped note.' });
+
+    expect(await setCarryOn(db, userId, WEEK, false, now)).toBe(1500);
+    const off = await loadWeekForecast(db, userId, WEEK, now);
+    if (off.status !== 'ok') throw new Error('expected ok');
+    expect(off).toMatchObject({ carryInKcal: 0, undoneCarryKcal: 1500, carryNote: null });
+    expect(off.forecast.targetDeficit).toBe(7700);
+
+    expect(await setCarryOn(db, userId, WEEK, true, now)).toBe(1500);
+    const on = await loadWeekForecast(db, userId, WEEK, now);
+    if (on.status !== 'ok') throw new Error('expected ok');
+    expect(on).toMatchObject({ carryInKcal: 1500, undoneCarryKcal: 0, carryNote: 'Dropped note.' });
+    expect(on.forecast.targetDeficit).toBe(7700 + 1500);
+  });
+
+  it('an undone carry in this week is not dropped again when this week carries on', async () => {
+    await fillProfile();
+    await upsertWeighIn(db, userId, WEEK, 90, now);
+    await db.insert(planWeek).values({ userId, weekStart: WEEK, carryInKcal: 1500 });
+    await setCarryOn(db, userId, WEEK, false, now);
+    const r = await carryShortfall(db, userId, WEEK, now);
+    expect(r.dropped).toBe(0);
+  });
+
+  it('leaves the carry of a closed week alone', async () => {
+    await fillProfile();
+    await db.insert(planWeek).values({ userId, weekStart: '2026-12-07', carryInKcal: 500 });
+    const err = await setCarryOn(db, userId, '2026-12-07', false, now).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(Object.values(err.fields)).toEqual(['That week has closed, so its carry cannot change.']);
+    expect(await carryInto(db, userId, '2026-12-07')).toEqual({ kcal: 500, on: true });
+  });
+
+  it('says so when there is no carry to undo', async () => {
+    await fillProfile();
+    const err = await setCarryOn(db, userId, NEXT, false, now).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect(Object.values(err.fields)).toEqual(['Nothing was carried into that week.']);
+    expect(await carryInto(db, userId, NEXT)).toEqual({ kcal: 0, on: false });
   });
 });
 
