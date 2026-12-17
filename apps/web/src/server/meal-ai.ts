@@ -149,7 +149,7 @@ const FIELD_RULES = [
 ];
 
 const SERVING_RULE =
-  '- When the amount is given in servings or pieces of a saved ingredient that lists a serving, work "grams" out from that serving. Two servings of a 45 g serving is 90 g. With a serving of 45 g (2 biscuits), one biscuit is 22.5 g. An amount written in grams always wins.';
+  '- When the amount is given in servings or pieces of a saved ingredient that lists a serving, work "grams" out from that serving. Two servings of a 45 g serving is 90 g. With a serving of 45 g (2 biscuits), one biscuit is 22.5 g. An amount written in grams always wins. When no amount is written for a saved ingredient that lists a serving, use one serving, and set "amountGuessed" to true wherever an unwritten amount is guessed.';
 
 const TYPED_RULES = [
   '- "text" is the fragment exactly as written.',

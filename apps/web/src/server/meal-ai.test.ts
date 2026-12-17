@@ -284,6 +284,13 @@ describe('fake readPhoto', () => {
     expect(await createFakeMealAi().readPhoto(photo, 'nothing here', [], 'label')).toEqual({ kind: 'none' });
   });
 
+  it('purpose label with "label, per serving" gives the per serving label', async () => {
+    expect(await createFakeMealAi().readPhoto(photo, 'label, per serving', [], 'label')).toEqual({
+      kind: 'label',
+      label: { ...label, basis: 'perServing', servingG: null, servingName: null },
+    });
+  });
+
   it('a note with "nothing" gives none', async () => {
     expect(await createFakeMealAi().readPhoto(photo, 'nothing here', [])).toEqual({ kind: 'none' });
   });
@@ -369,8 +376,8 @@ describe('serving prompts', () => {
 
   it('the typed, recipe and photo prompts say to use a saved serving', () => {
     for (const p of [EATEN_SYSTEM_PROMPT, PARSE_SYSTEM_PROMPT, PHOTO_SYSTEM_PROMPT]) {
-      expect(p).toMatch(/serving/);
-      expect(p).toMatch(/22\.5 g/);
+      expect(p).toContain('one biscuit is 22.5 g');
+      expect(p).toContain('use one serving, and set "amountGuessed" to true');
     }
   });
 
