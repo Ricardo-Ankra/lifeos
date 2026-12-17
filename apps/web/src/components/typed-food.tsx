@@ -93,8 +93,9 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
     // Reset at once, so picking the same photo again still fires onChange.
     e.target.value = '';
     if (!file) return;
+    // Set outside the transition: updates made inside an async action are held until it settles.
+    setReading(true);
     start(async () => {
-      setReading(true);
       try {
         const result = await attempt<PhotoActionResult>(async () => {
           let photo: Blob;
@@ -231,7 +232,7 @@ export function TypedFood({ unit }: { unit: EnergyUnit }) {
         </p>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" onClick={() => setLines(null)} disabled={pending} className={secondaryButton}>
+        <button type="button" onClick={() => { setLines(null); setFromPhoto(false); }} disabled={pending} className={secondaryButton}>
           Change
         </button>
         <button type="button" onClick={log} disabled={pending || needsFixing.length > 0 || lines.length === 0} className={primaryButton}>

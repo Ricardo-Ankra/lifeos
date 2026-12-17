@@ -45,6 +45,8 @@ test('the same photo can be picked twice', async ({ page }) => {
   const jpeg = await photoOf(page);
   const file = { name: 'plate.jpg', mimeType: 'image/jpeg', buffer: jpeg };
   await typed.getByLabel('Photo of your food').setInputFiles(file);
+  // The input is cleared after each pick, which is what lets the same photo fire change again.
+  await expect(typed.getByLabel('Photo of your food')).toHaveValue('');
   const list = page.getByRole('list', { name: 'Ingredients' });
   await expect(list).toBeVisible();
   await page.getByRole('button', { name: 'Change' }).click();
@@ -56,7 +58,40 @@ test('the same photo can be picked twice', async ({ page }) => {
 test('snap a photo is disabled offline', async ({ page, context }) => {
   await openAddFood(page);
   await context.setOffline(true);
-  await expect(page.getByRole('button', { name: 'Snap a photo' })).toBeDisabled();
-  await expect(page.getByText('Needs a connection')).toBeVisible();
-  await context.setOffline(false);
+  try {
+    await expect(page.getByRole('button', { name: 'Snap a photo' })).toBeDisabled();
+    await expect(page.getByText('Needs a connection')).toBeVisible();
+  } finally {
+    await context.setOffline(false);
+  }
+});
+
+test('the button reads Reading the photo while the photo is worked out', async ({ page }) => {
+  const typed = await openAddFood(page);
+  const jpeg = await photoOf(page);
+  await page.route('**/today', async (route) => {
+    if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await typed.getByLabel('Photo of your food').setInputFiles({ name: 'plate.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await expect(page.getByRole('button', { name: 'Reading the photo' })).toBeDisabled();
+  await expect(page.getByRole('list', { name: 'Ingredients' })).toBeVisible();
+});
+
+test('typing after a photo and Change logs the typed text', async ({ page }) => {
+  const typed = await openAddFood(page);
+  const eaten = page.locator('dt:has-text("Eaten") + dd');
+  const jpeg = await photoOf(page);
+  await typed.getByLabel('Photo of your food').setInputFiles({ name: 'plate.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+  await expect(page.getByRole('list', { name: 'Ingredients' })).toBeVisible();
+  await page.getByRole('button', { name: 'Change' }).click();
+  await typed.getByLabel('What did you eat?').fill('2 egg, 50 g bread');
+  await typed.getByRole('button', { name: 'Work it out' }).click();
+  await expect(page.getByRole('list', { name: 'Ingredients' }).locator('> li')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Log it' }).click();
+  await expect(eaten).toHaveText('269 kcal');
+  await expect(page.getByRole('listitem').filter({ hasText: '2 egg, 50 g bread' })).toBeVisible();
+  await page.getByRole('button', { name: /^Edit 2 egg, 50 g bread/ }).click();
+  await page.getByRole('button', { name: 'Delete 2 egg, 50 g bread' }).click();
+  await expect(eaten).toHaveText('0 kcal');
 });
