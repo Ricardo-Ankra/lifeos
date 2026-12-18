@@ -32,7 +32,7 @@ test('Today, Week and Progress show their last-loaded content offline, other scr
 
   await page.goto('/today');
   await expect(page.locator('dt:has-text("Eaten")')).toBeVisible();
-  await expect(page.locator('dt:has-text("Target deficit")')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Balance' }).getByText(/kcal deficit today$/)).toBeVisible();
 
   await page.goto('/progress');
   await expect(page.getByRole('heading', { name: 'Progress' })).toBeVisible();

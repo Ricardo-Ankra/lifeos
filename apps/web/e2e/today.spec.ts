@@ -1,7 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { setProfile } from './profile';
 
 test.use({ storageState: 'e2e/.auth/owner.json' });
+
+/** A line's text with its whitespace tidied, as `toHaveText` compares it. */
+const textOf = async (l: Locator) => ((await l.textContent()) ?? '').replace(/\s+/g, ' ').trim();
+
+/** The first figure in a line, such as 550 in "550 kcal deficit today". */
+const figureOf = (text: string) => Number(text.match(/[\d,]+/)?.[0].replace(/,/g, ''));
 
 test('logs food and a workout, edits and deletes the food, and the balance follows', async ({ page }) => {
   await setProfile(page);
@@ -10,8 +16,16 @@ test('logs food and a workout, edits and deletes the food, and the balance follo
 
   const eaten = page.locator('dt:has-text("Eaten") + dd');
   const burnt = page.locator('dt:has-text("Burnt") + dd');
-  const toGo = page.getByRole('region', { name: 'Balance' }).locator('dd').first();
+  const balance = page.getByRole('region', { name: 'Balance' });
+  const headline = balance.getByText(/^[\d,]+ kcal deficit today$/);
+  const room = balance.getByText(/^[\d,]+ kcal left to eat and stay on target$/);
   await expect(eaten).toHaveText('0 kcal');
+  // With nothing eaten the day counts at its goal intake, so it is on target with the whole goal left.
+  await expect(headline).toBeVisible();
+  await expect(balance.getByText(/^Target [\d,]+ · on target$/)).toBeVisible();
+  await expect(room).toBeVisible();
+  const headlineEmpty = await textOf(headline);
+  const roomEmpty = await textOf(room);
 
   // Add food opens in place; the manual kcal form is folded under "Enter kcal yourself".
   await page.getByRole('button', { name: 'Add food', expanded: false }).click();
@@ -23,9 +37,13 @@ test('logs food and a workout, edits and deletes the food, and the balance follo
   await expect(eaten).toHaveText('350 kcal');
   await expect(page.getByRole('listitem').filter({ hasText: 'Oats' })).toBeVisible();
   await expect(addFood.getByLabel('Name')).toHaveValue('');
+  // Food comes out of the room left to eat; the deficit already counts the goal intake.
+  await expect(room).not.toHaveText(roomEmpty);
+  await expect(headline).toHaveText(headlineEmpty);
 
   const burntBefore = await burnt.innerText();
-  const toGoBefore = await toGo.innerText();
+  const headlineBefore = await textOf(headline);
+  const roomBefore = await textOf(room);
   await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
   const addWorkout = page.getByRole('form', { name: 'Add workout' });
   await addWorkout.getByLabel('Name').fill('Run');
@@ -35,8 +53,9 @@ test('logs food and a workout, edits and deletes the food, and the balance follo
   await expect(page.getByRole('listitem').filter({ hasText: 'Run' })).toBeVisible();
   await expect(burnt).toHaveText(/^[\d,]+ kcal so far, and expecting [\d,]+ kcal for today$/);
   await expect(burnt).not.toHaveText(burntBefore);
-  // A workout counts towards today's deficit, so the big figure moves too.
-  await expect(toGo).not.toHaveText(toGoBefore);
+  // A workout raises today's deficit and never changes the room left to eat.
+  await expect.poll(async () => figureOf(await textOf(headline))).toBeGreaterThan(figureOf(headlineBefore));
+  await expect(room).toHaveText(roomBefore);
 
   await page.getByRole('button', { name: 'Edit Oats' }).click();
   const edit = page.getByRole('form', { name: 'Edit Oats' });
@@ -295,7 +314,9 @@ test('opens a past day, and adds, edits and deletes its entries there', async ({
   const total = page.getByRole('region', { name: 'Day total' });
   const eaten = total.locator('dt:has-text("Eaten") + dd');
   await expect(eaten).toHaveText('0 kcal');
-  await expect(total.getByText('No food logged, so this day counts at your target.')).toBeVisible();
+  await expect(total.getByText(/^[\d,]+ kcal deficit$/)).toBeVisible();
+  // The e2e profile's goal intake is below its minimum, so an empty day counts at the minimum.
+  await expect(total.getByText(/^No food logged, so it counts at your minimum \([\d,]+\)\.$/)).toBeVisible();
 
   // Add food logs on the day shown.
   await page.getByRole('button', { name: 'Add food', expanded: false }).click();
@@ -305,6 +326,7 @@ test('opens a past day, and adds, edits and deletes its entries there', async ({
   await addFood.getByLabel('Energy (kcal)').fill('300');
   await addFood.getByRole('button', { name: 'Add food' }).click();
   await expect(eaten).toHaveText('300 kcal');
+  await expect(total.getByText(/^Only 300 kcal logged, so it counts at your minimum \([\d,]+\)\.$/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Edit Old toast' }).click();
   const edit = page.getByRole('form', { name: 'Edit Old toast' });
