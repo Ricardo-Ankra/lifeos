@@ -6,7 +6,7 @@ import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
 import { FoodRow, WorkoutRow } from '@/components/entry-forms';
-import { DayNoteLine, dayFlagNotes, deficitParts, ForecastStrip, signedDeficit, WeekPill } from '@/components/forecast-strip';
+import { DayNoteLine, dayFlagNotes, dayHeadline, deficitAmount, ForecastStrip, WeekPill } from '@/components/forecast-strip';
 import { BackIcon, ChevronIcon, SettingsIcon } from '@/components/icons';
 import { PlannedMeals } from '@/components/planned-meals';
 import { ProfileGate } from '@/components/profile-gate';
@@ -14,7 +14,7 @@ import { QuickAdd } from '@/components/quick-add';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { addDays, formatLogDay, formatShortDay, logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
-import { dayOutlook, type DayResult, type Slot } from '@/domain/forecast';
+import { dayOutlook, type DayOutlook, type DayResult, type Slot } from '@/domain/forecast';
 import { joinSlots, todayPlanNotes } from '@/domain/plan';
 import { listEaters } from '@/server/eaters';
 import { ValidationError } from '@/server/errors';
@@ -64,8 +64,7 @@ function Header({ day, today }: { day: Day; today: Day }) {
  */
 function PastDay({ result, target, unit }: { result: DayResult; target: number; unit: EnergyUnit }) {
   const noFood = result.flags.includes('below-minimum');
-  const signed = signedDeficit(result.deficit, unit);
-  const surplus = signed.startsWith('+');
+  const { figure, over: surplus } = deficitAmount(result.deficit, unit);
   const unitName = unit === 'kj' ? 'kJ' : 'kcal';
   return (
     <section aria-label="Day total" className="pt-2">
@@ -74,7 +73,7 @@ function PastDay({ result, target, unit }: { result: DayResult; target: number; 
           <dt className="text-base font-semibold text-muted">{surplus ? 'Surplus for the day' : 'Deficit for the day'}</dt>
           <dd className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-[clamp(3rem,14vw,4rem)] leading-none font-extrabold tracking-[-0.04em]">
-              {signed.replace(/^[-+]/, '')}
+              {figure}
             </span>
             <span className="text-2xl font-semibold text-muted">{unitName}</span>
           </dd>
@@ -128,7 +127,7 @@ async function planFor(...args: Parameters<typeof loadWeekPlan>): Promise<DayPla
  * deficit, so the small figures add up to the big one.
  */
 function Balance({
-  toGo,
+  outlook,
   target,
   eaten,
   burntSoFar,
@@ -137,7 +136,7 @@ function Balance({
   countedSlots,
   laterKcal,
 }: {
-  toGo: number;
+  outlook: DayOutlook;
   target: number;
   eaten: number;
   burntSoFar: number;
@@ -146,25 +145,22 @@ function Balance({
   countedSlots: Slot[];
   laterKcal: number;
 }) {
-  const parts = deficitParts(toGo, unit);
+  // Interim until the Today hero is rebuilt: the headline stands where the figure was.
+  const h = dayHeadline(outlook, unit);
+  const good = h.tone === 'ahead' || h.tone === 'on';
   return (
     <section aria-label="Balance" className="pt-2">
       <dl className="flex flex-col gap-3">
         <div className="flex flex-col-reverse gap-1">
-          <dt className={`text-base font-semibold ${parts.beyond ? 'text-mint-ink' : 'text-muted'}`}>{parts.label}</dt>
+          <dt className={`text-base font-semibold ${good ? 'text-mint-ink' : 'text-coral-ink'}`}>{h.detail}</dt>
           <dd className="flex flex-wrap items-baseline gap-x-2">
-            {/* Past the target shows the same "about" figure; the caption beneath says which way it went. */}
-            <span className={`text-2xl font-semibold ${parts.beyond ? 'text-mint-ink' : 'text-muted'}`}>about</span>
-            {/* Keyed by the figure, so a new figure settles into place after logging. */}
+            {/* Keyed by the headline, so a new figure settles into place after logging. */}
             <span
-              key={parts.figure}
-              className={`animate-settle text-[clamp(3.5rem,17vw,4.5rem)] leading-none font-extrabold tracking-[-0.04em] ${
-                parts.beyond ? 'text-mint-ink' : ''
-              }`}
+              key={h.headline}
+              className="animate-settle text-[clamp(2rem,9vw,2.5rem)] leading-none font-extrabold tracking-[-0.04em]"
             >
-              {parts.figure}
+              {h.headline}
             </span>
-            <span className="text-2xl font-semibold text-muted">{parts.unitName}</span>
           </dd>
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-[0.9375rem]">
@@ -270,7 +266,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         ) : (
           <div className="flex flex-col gap-5">
             <Balance
-              toGo={outlook.target - outlook.deficit}
+              outlook={outlook}
               target={outlook.target}
               // The forecast already counts planned meals whose time has passed, so Eaten follows it.
               eaten={forecast.days[todayIndex].intake}
