@@ -32,11 +32,22 @@ export type WeekInput = {
   days: DayInput[];
 };
 
-export type DayFlag = 'unconfirmed' | 'neutral';
+/**
+ * `unconfirmed`: a past day still has planned meals nobody confirmed, counted as eaten.
+ * `below-minimum`: a past day has less than the minimum logged (nothing at all included),
+ * so it counts at the goal intake or the minimum, whichever is higher.
+ */
+export type DayFlag = 'unconfirmed' | 'below-minimum';
 export type DayResult = {
   day: Day;
   status: 'past' | 'today' | 'future';
+  /**
+   * Today: food plus planned meals whose slot time has passed (Eaten on Today).
+   * Past and future days: the intake the day counts at in the week.
+   */
   intake: number;
+  /** Food logged plus every live planned meal, whatever its slot time. */
+  committed: number;
   /** Burn so far: today counts its baseline only for the part of the day gone. */
   burn: number;
   /** The whole day's burn: baseline plus net exercise. */
@@ -47,7 +58,13 @@ export type DayResult = {
 
 export type WeekForecast = {
   targetDeficit: number;
+  /** Capped at the minimum. Settings' macros and the To finish logic use it. */
   dailyTarget: { intake: number; floorBinds: boolean };
+  baselineKcal: number;
+  /** The minimum daily intake (the floor). */
+  minimumKcal: number;
+  /** What a day can eat and still meet its share of the target. Not capped: may be below the minimum. */
+  goalIntake: number;
   soFar: number;
   pace: number;
   gap: number;
@@ -73,6 +90,9 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
 
   const targetDeficit = goalDeficitKcal + carryInKcal;
   const dailyTarget = dailyTargetIntake(baselineKcal, targetDeficit, floorKcal);
+  const goalIntake = baselineKcal - targetDeficit / 7;
+  // The least a whole day can count at: nobody plans to eat below their minimum.
+  const countedAtLeast = Math.max(goalIntake, floorKcal);
   const today = logDayFor(now);
   const calendarDayOver = localDay(now) !== today; // the 00:00 to 04:00 window
   const nowMinutes = localMinutes(now);
@@ -100,7 +120,7 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
     const status: DayResult['status'] = d.day < today ? 'past' : d.day === today ? 'today' : 'future';
     const flags: DayFlag[] = [];
     const fullBurn = baselineKcal + netExercise(d);
-    const hasAnything = d.food.length > 0 || livePlanned(d).length > 0;
+    const committed = foodKcal(d) + plannedKcal(d);
     let intake: number;
     let burn: number;
     let fullDayIntake: number;
@@ -108,11 +128,13 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
     if (status === 'past') {
       elapsedDays += 1;
       if (livePlanned(d).length > 0) flags.push('unconfirmed');
-      if (!hasAnything) {
-        intake = dailyTarget.intake;
-        flags.push('neutral');
+      // A total under the minimum almost always means a forgotten meal, so it counts at the
+      // minimum (or the goal intake if higher). An empty day follows the same rule.
+      if (committed >= floorKcal) {
+        intake = committed;
       } else {
-        intake = foodKcal(d) + plannedKcal(d);
+        intake = countedAtLeast;
+        flags.push('below-minimum');
       }
       burn = fullBurn;
       fullDayIntake = intake;
@@ -121,9 +143,10 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
       elapsedDays += fraction;
       intake = foodKcal(d) + todayPlannedKcal(d);
       burn = baselineKcal * fraction + netExercise(d);
-      fullDayIntake = hasAnything ? foodKcal(d) + plannedKcal(d) : dailyTarget.intake;
+      // An unfinished day counts at least the goal intake, so logging food never improves the projection.
+      fullDayIntake = Math.max(committed, countedAtLeast);
     } else {
-      intake = hasAnything ? foodKcal(d) + plannedKcal(d) : dailyTarget.intake;
+      intake = Math.max(committed, countedAtLeast);
       burn = fullBurn;
       fullDayIntake = intake;
     }
@@ -131,7 +154,7 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
     const deficit = burn - intake;
     if (status !== 'future') soFar += deficit;
     projected += fullBurn - fullDayIntake;
-    return { day: d.day, status, intake, burn, fullBurn, deficit, flags };
+    return { day: d.day, status, intake, committed, burn, fullBurn, deficit, flags };
   });
 
   const pace = (targetDeficit * elapsedDays) / 7;
@@ -154,6 +177,9 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
   return {
     targetDeficit,
     dailyTarget,
+    baselineKcal,
+    minimumKcal: floorKcal,
+    goalIntake,
     soFar,
     pace,
     gap,
@@ -169,19 +195,39 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
   };
 }
 
+export type DayOutlook = {
+  /** T: the day's share of the weekly target deficit. */
+  target: number;
+  /** D: the whole day's projected deficit, counting at least the goal intake as eaten. */
+  deficit: number;
+  /** R: what is left to eat and stay on target. Negative once over. */
+  room: number;
+  /** I: the goal intake. */
+  goalIntake: number;
+  /** How far the minimum sits above the goal intake, or null when it does not. */
+  guardGap: number | null;
+  /** E: net exercise logged for the day. */
+  exercise: number;
+};
+
 /**
- * How a day stands against its share of the weekly deficit goal. The whole day's baseline
- * counts from the start, so the figure does not drift as the hours pass; exercise and food
- * move it. The floor does not lower the target: what food cannot reach, exercise can.
+ * How a day in progress stands against its share of the weekly deficit goal. The whole
+ * day's baseline counts from the start, so the figures do not drift as the hours pass. Food
+ * lowers the room and, once past the goal intake, the deficit; a workout adds to the deficit
+ * and leaves the room alone. The minimum does not lower the target: what food cannot reach,
+ * exercise can.
  */
-export function todayDeficit(
-  f: WeekForecast,
-  dayIndex: number,
-): { target: number; projected: number; toGo: number } {
+export function dayOutlook(f: WeekForecast, dayIndex: number): DayOutlook {
   const d = f.days[dayIndex];
-  const target = f.targetDeficit / 7;
-  const projected = d.fullBurn - d.intake;
-  return { target, projected, toGo: target - projected };
+  const { goalIntake, minimumKcal } = f;
+  return {
+    target: f.targetDeficit / 7,
+    deficit: d.fullBurn - Math.max(d.committed, goalIntake),
+    room: goalIntake - d.committed,
+    goalIntake,
+    guardGap: goalIntake < minimumKcal ? minimumKcal - goalIntake : null,
+    exercise: d.fullBurn - f.baselineKcal,
+  };
 }
 
 export function splitShortfall(

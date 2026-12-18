@@ -273,11 +273,13 @@ describe('week forecast with a plan', () => {
   }
 
   it('planned meals count on future days', async () => {
-    const { plan, week } = await ready();
+    const { plan, week, lineId } = await ready();
+    // A day ahead counts at least the minimum (1,855 here), so the meal must be over it to move the week.
+    await setLineGrams(db, userId, lineId, 400);
     const before = await week();
     await plan('2026-12-18', 'dinner');
     const after = await week();
-    expect(after.days[4].intake).toBe(600);
+    expect(after.days[4].intake).toBe(2400);
     expect(after.projected).not.toBe(before.projected);
   });
 
@@ -294,7 +296,8 @@ describe('week forecast with a plan', () => {
     await plan('2026-12-14', 'dinner');
     await confirmPlanItem(db, userId, first, now);
     const day = (await week()).days[0];
-    expect(day.intake).toBe(1200);
+    // Committed, not intake: a past day under the minimum counts at the minimum.
+    expect(day.committed).toBe(1200);
     expect(day.flags).toContain('unconfirmed');
   });
 
@@ -306,7 +309,7 @@ describe('week forecast with a plan', () => {
     await plan('2026-12-14', 'dinner', [sam.id]);
     const day = (await week()).days[0];
     expect(day.flags).not.toContain('unconfirmed');
-    expect(day.flags).toContain('neutral');
+    expect(day.flags).toContain('below-minimum');
   });
 
   it('recipe edit moves planned, not confirmed', async () => {
@@ -315,6 +318,7 @@ describe('week forecast with a plan', () => {
     await plan('2026-12-14', 'dinner');
     await confirmPlanItem(db, userId, first, now);
     await setLineGrams(db, userId, lineId, 200);
-    expect((await week()).days[0].intake).toBe(600 + 1200);
+    // Committed, not intake: a past day under the minimum counts at the minimum.
+    expect((await week()).days[0].committed).toBe(600 + 1200);
   });
 });

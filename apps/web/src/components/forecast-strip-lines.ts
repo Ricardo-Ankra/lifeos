@@ -89,7 +89,7 @@ export function projectedLine(f: WeekForecast, unit: EnergyUnit): StripLine | nu
  * target, so a week made only of those has no real final figure to show.
  */
 export function pastWeekText(f: WeekForecast, unit: EnergyUnit): string {
-  const neutral = f.days.filter((d) => d.flags.includes('neutral')).length;
+  const neutral = f.days.filter((d) => d.flags.includes('below-minimum')).length;
   if (neutral === f.days.length) return 'No food logged';
   const final = `Final ${signedDeficit(f.soFar, unit)} of ${signedDeficit(f.targetDeficit, unit)}`;
   if (neutral === 0) return final;
@@ -103,7 +103,7 @@ export type DayNote = { text: string; href: string | null };
  * unconfirmed meals links to the first such day on the Week tab.
  */
 export function dayFlagNotes(f: WeekForecast): DayNote[] {
-  const noFood = f.days.filter((d) => d.flags.includes('neutral')).length;
+  const noFood = f.days.filter((d) => d.flags.includes('below-minimum')).length;
   const unconfirmedDays = f.days.filter((d) => d.flags.includes('unconfirmed'));
   const notes: DayNote[] = [];
   if (noFood > 0) {

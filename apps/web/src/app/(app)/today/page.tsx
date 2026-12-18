@@ -14,7 +14,7 @@ import { QuickAdd } from '@/components/quick-add';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { addDays, formatLogDay, formatShortDay, logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
-import { todayDeficit, type DayResult, type Slot } from '@/domain/forecast';
+import { dayOutlook, type DayResult, type Slot } from '@/domain/forecast';
 import { joinSlots, todayPlanNotes } from '@/domain/plan';
 import { listEaters } from '@/server/eaters';
 import { ValidationError } from '@/server/errors';
@@ -63,7 +63,7 @@ function Header({ day, today }: { day: Day; today: Day }) {
  * burnt beneath it. A day with nothing logged counts at the target, and says so.
  */
 function PastDay({ result, target, unit }: { result: DayResult; target: number; unit: EnergyUnit }) {
-  const noFood = result.flags.includes('neutral');
+  const noFood = result.flags.includes('below-minimum');
   const signed = signedDeficit(result.deficit, unit);
   const surplus = signed.startsWith('+');
   const unitName = unit === 'kj' ? 'kJ' : 'kcal';
@@ -252,7 +252,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     now,
   );
   const notes = past ? [] : dayFlagNotes(forecast);
-  const deficit = past ? null : todayDeficit(forecast, todayIndex);
+  const outlook = past ? null : dayOutlook(forecast, todayIndex);
 
   // One list in the order things happened, like a statement.
   const entries = [
@@ -265,13 +265,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
         <Header day={day} today={today} />
 
-        {deficit === null ? (
+        {outlook === null ? (
           <PastDay result={forecast.days[dayIndex]} target={forecast.targetDeficit / 7} unit={unit} />
         ) : (
           <div className="flex flex-col gap-5">
             <Balance
-              toGo={deficit.toGo}
-              target={deficit.target}
+              toGo={outlook.target - outlook.deficit}
+              target={outlook.target}
               // The forecast already counts planned meals whose time has passed, so Eaten follows it.
               eaten={forecast.days[todayIndex].intake}
               burntSoFar={forecast.days[todayIndex].burn}

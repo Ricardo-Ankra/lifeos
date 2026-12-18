@@ -134,10 +134,11 @@ describe('projectedLine', () => {
     expect(projectedLine(f, 'kcal')?.text).toBe(`${signedDeficit(f.projected, 'kcal')} of -7,700`);
   });
 
-  it('moves when a meal is planned on a day ahead', () => {
-    const f = specWeek({ now: THURSDAY_END, planned: { 4: [{ kcal: 500, slot: 'dinner', skipped: false }] } });
-    expect(f.projected).toBe(8650);
-    expect(projectedLine(f, 'kcal')?.text).toBe('-8,650 of -7,700');
+  it('moves when a meal over the daily target is planned on a day ahead', () => {
+    // A day ahead counts at least the daily target, so only a plan over it moves the week.
+    const f = specWeek({ now: THURSDAY_END, planned: { 4: [{ kcal: 2500, slot: 'dinner', skipped: false }] } });
+    expect(f.projected).toBe(6650);
+    expect(projectedLine(f, 'kcal')?.text).toBe('-6,650 of -7,700');
   });
 
   it('is in the owner\'s unit', () => {
@@ -183,7 +184,7 @@ describe('dayFlagNotes', () => {
       ...f,
       days: f.days.map((d, i) => ({
         ...d,
-        flags: i === 0 ? (['neutral', 'unconfirmed'] as const).slice() : i === 1 ? (['neutral'] as const).slice() : [],
+        flags: i === 0 ? (['below-minimum', 'unconfirmed'] as const).slice() : i === 1 ? (['below-minimum'] as const).slice() : [],
       })),
     };
     expect(dayFlagNotes(flagged)).toEqual([
@@ -210,7 +211,7 @@ describe('dayFlagNotes', () => {
 
   it('uses the singular for one day', () => {
     const f = specWeek({ now: THURSDAY_END });
-    const one = { ...f, days: f.days.map((d, i) => ({ ...d, flags: i === 5 ? ['neutral' as const] : [] })) };
+    const one = { ...f, days: f.days.map((d, i) => ({ ...d, flags: i === 5 ? ['below-minimum' as const] : [] })) };
     expect(dayFlagNotes(one)).toEqual([
       { text: '1 day has no food logged and is counted at your target.', href: null },
     ]);
@@ -239,7 +240,7 @@ describe('pastWeekText', () => {
   const pastWeek = () => specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
   const withNeutral = (f: WeekForecast, n: number): WeekForecast => ({
     ...f,
-    days: f.days.map((d, i) => ({ ...d, flags: i < n ? ['neutral' as const] : [] })),
+    days: f.days.map((d, i) => ({ ...d, flags: i < n ? ['below-minimum' as const] : [] })),
   });
 
   it('shows the final figure alone when every day had food', () => {
