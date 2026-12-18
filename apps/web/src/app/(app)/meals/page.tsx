@@ -26,10 +26,15 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
       <main className={`flex flex-1 flex-col gap-5 ${pagePad}`}>
         <header className="flex items-center justify-between gap-3">
           <h1 className={pageTitle}>Meals</h1>
-          <Link href="/meals/new" className={`${primaryButton} gap-1.5`}>
-            <PlusIcon size={18} />
-            New meal
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/meals/foods" className={secondaryButton}>
+              My foods
+            </Link>
+            <Link href="/meals/new" className={`${primaryButton} gap-1.5`}>
+              <PlusIcon size={18} />
+              New meal
+            </Link>
+          </div>
         </header>
 
         {recipes.length > FILTER_AFTER && (

@@ -12,6 +12,7 @@ const TEST_LABEL: LabelReading = {
   fatG: 8,
   basis: 'per100g',
   servingG: 45,
+  servingName: '1 bowl',
 };
 
 /** Deterministic stand-in for the Gateway AI, used in development and tests. */
@@ -67,12 +68,13 @@ export function createFakeMealAi(): MealAi {
           : { key: item.key, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 } };
       });
     },
-    async readPhoto(_photo, note, saved) {
+    async readPhoto(_photo, note, saved, purpose = 'log') {
       const text = note?.trim() ?? '';
       const lower = text.toLowerCase();
       if (lower.includes('per serving')) {
-        return { kind: 'label', label: { ...TEST_LABEL, basis: 'perServing', servingG: null } };
+        return { kind: 'label', label: { ...TEST_LABEL, basis: 'perServing', servingG: null, servingName: null } };
       }
+      if (purpose === 'label' && !lower.includes('nothing')) return { kind: 'label', label: TEST_LABEL };
       if (lower.includes('label')) return { kind: 'label', label: TEST_LABEL };
       if (lower.includes('nothing')) return { kind: 'none' };
       return { kind: 'meal', lines: await ai.parse(text || '2 egg, 50 g bread', saved, 'eaten') };

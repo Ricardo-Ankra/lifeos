@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition, type ReactNode } from 'react';
+import { saveScannedFoodAction } from '@/app/(app)/meals/foods/actions';
 import { logLabelAction } from '@/app/(app)/today/actions';
 import { formatEnergy, kjToKcal, type EnergyUnit } from '@/domain/energy';
 import { forGrams, labelProblem, type Per100g } from '@/domain/nutrition';
@@ -23,21 +24,14 @@ const num = (raw: string) => (raw.trim() === '' ? Number.NaN : Number(raw));
 /** A serving size from the server counts only when it is a real, positive number. */
 const validServing = (g: number | null): g is number => typeof g === 'number' && Number.isFinite(g) && g > 0;
 
-/** The label screen: the figures read from a label, then how much was eaten, by servings or grams. */
-export function LabelFood({
-  draft,
-  unit,
-  day,
-  onDone,
-  onChange,
-}: {
-  draft: LabelDraft;
-  unit: EnergyUnit;
-  /** The day it is logged on. */
-  day: string;
-  onDone: () => void;
-  onChange: () => void;
-}) {
+export type LogMode = { kind: 'log'; day: string; onDone(): void; onChange(): void };
+export type SaveMode = { kind: 'save'; onSaved(id: string): void; onCancel(): void };
+
+/**
+ * The label screen: the figures read from a label. In log mode, then how much was eaten, by servings or grams.
+ * In save mode, then the serving size and name, and the food is saved to My foods.
+ */
+export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: EnergyUnit; mode: LogMode | SaveMode }) {
   const start = labelStart(draft.per100g, unit);
   const servingG = validServing(draft.servingG) ? draft.servingG : null;
   const [name, setName] = useState(draft.name);
@@ -48,6 +42,8 @@ export function LabelFood({
   const [edited, setEdited] = useState(false);
   const [servings, setServings] = useState('1');
   const [gramsText, setGramsText] = useState('');
+  const [savedServingG, setSavedServingG] = useState(servingG === null ? '' : String(servingG));
+  const [servingName, setServingName] = useState(draft.servingName ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, startTransition] = useTransition();
   const kj = unit === 'kj';
@@ -87,9 +83,10 @@ export function LabelFood({
       </span>
     );
 
-  const log = () => {
+  const log = (m: LogMode) => {
     startTransition(async () => {
-      const result: EntryState = await attempt(() => logLabelAction({ name, label, grams, day }), {
+      const serving = { servingG, servingName: draft.servingName };
+      const result: EntryState = await attempt(() => logLabelAction({ name, label, grams, day: m.day, serving }), {
         errors: { form: TRY_AGAIN },
         values: null,
         saved: 0,
@@ -99,7 +96,20 @@ export function LabelFood({
         return;
       }
       setErrors({});
-      onDone();
+      m.onDone();
+    });
+  };
+
+  const save = (m: SaveMode) => {
+    startTransition(async () => {
+      const serving = { servingG: savedServingG.trim() === '' ? null : Number(savedServingG), servingName };
+      const result = await attempt(() => saveScannedFoodAction({ name, label, serving }), { errors: { form: TRY_AGAIN } });
+      if ('errors' in result) {
+        setErrors(result.errors);
+        return;
+      }
+      setErrors({});
+      m.onSaved(result.id);
     });
   };
 
@@ -165,6 +175,7 @@ export function LabelFood({
         </MoreDetail>
       </div>
 
+      {mode.kind === 'log' ? (
       <div className="flex flex-col gap-3">
         {servingG !== null && (
           <div className="flex items-end gap-3">
@@ -216,20 +227,62 @@ export function LabelFood({
             : 'Enter the figures and an amount to see the total.'}
         </p>
       </div>
+      ) : (
+      <div className="flex flex-col gap-3">
+        <label className={fieldLabel}>
+          Serving size (g)
+          <input
+            name="servingG"
+            type="number"
+            inputMode="decimal"
+            step="any"
+            value={savedServingG}
+            onChange={(e) => setSavedServingG(e.target.value)}
+            aria-invalid={errors.servingG ? true : undefined}
+            className={input}
+          />
+          {error('servingG')}
+        </label>
+        <label className={fieldLabel}>
+          Serving name
+          <input
+            name="servingName"
+            maxLength={40}
+            value={servingName}
+            onChange={(e) => setServingName(e.target.value)}
+            autoComplete="off"
+            aria-invalid={errors.servingName ? true : undefined}
+            className={input}
+          />
+          {error('servingName')}
+        </label>
+      </div>
+      )}
 
       {errors.form && (
         <p role="alert" className={errorText}>
           {errors.form}
         </p>
       )}
-      <div className="grid grid-cols-2 gap-3">
-        <button type="button" onClick={onChange} disabled={pending} className={secondaryButton}>
-          Change
-        </button>
-        <button type="button" onClick={log} disabled={pending || !canLog} className={primaryButton}>
-          Log it
-        </button>
-      </div>
+      {mode.kind === 'log' ? (
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" onClick={mode.onChange} disabled={pending} className={secondaryButton}>
+            Change
+          </button>
+          <button type="button" onClick={() => log(mode)} disabled={pending || !canLog} className={primaryButton}>
+            Log it
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" onClick={mode.onCancel} disabled={pending} className={secondaryButton}>
+            Cancel
+          </button>
+          <button type="button" onClick={() => save(mode)} disabled={pending || !figuresOk || name.trim() === ''} className={primaryButton}>
+            Save
+          </button>
+        </div>
+      )}
     </section>
   );
 }

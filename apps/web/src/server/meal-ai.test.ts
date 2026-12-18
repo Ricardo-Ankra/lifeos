@@ -5,12 +5,14 @@ import {
   EATEN_SYSTEM_PROMPT,
   MEAL_AI_MODEL,
   MealAiUnavailableError,
+  isAiBusy,
   PARSE_SYSTEM_PROMPT,
   PHOTO_AI_MODEL,
   PHOTO_SYSTEM_PROMPT,
   PHOTO_TIMEOUT_MS,
   createGatewayMealAi,
   parsePrompt,
+  photoNotePrompt,
   type SavedRef,
 } from './meal-ai';
 import { createFakeMealAi } from './meal-ai-fake';
@@ -154,6 +156,7 @@ describe('gateway readPhoto', () => {
     fatG: 8,
     basis: 'per100g',
     servingG: 45,
+    servingName: '2 biscuits',
   };
 
   it('uses its own photo model id', () => {
@@ -262,6 +265,7 @@ describe('fake readPhoto', () => {
     fatG: 8,
     basis: 'per100g' as const,
     servingG: 45,
+    servingName: '1 bowl',
   };
 
   it('a note with "label" gives a per 100 g label', async () => {
@@ -271,7 +275,19 @@ describe('fake readPhoto', () => {
   it('a note with "per serving" gives a per serving label, even with "label" in it', async () => {
     expect(await createFakeMealAi().readPhoto(photo, 'label, per serving', [])).toEqual({
       kind: 'label',
-      label: { ...label, basis: 'perServing', servingG: null },
+      label: { ...label, basis: 'perServing', servingG: null, servingName: null },
+    });
+  });
+
+  it('purpose label gives the test label with a null note, and none for "nothing"', async () => {
+    expect(await createFakeMealAi().readPhoto(photo, null, [], 'label')).toEqual({ kind: 'label', label });
+    expect(await createFakeMealAi().readPhoto(photo, 'nothing here', [], 'label')).toEqual({ kind: 'none' });
+  });
+
+  it('purpose label with "label, per serving" gives the per serving label', async () => {
+    expect(await createFakeMealAi().readPhoto(photo, 'label, per serving', [], 'label')).toEqual({
+      kind: 'label',
+      label: { ...label, basis: 'perServing', servingG: null, servingName: null },
     });
   });
 
@@ -343,5 +359,71 @@ describe('fake meal AI', () => {
       { key: 0, fdcId: 7, estimate: null },
       { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 } },
     ]);
+  });
+});
+
+describe('serving prompts', () => {
+  it('the saved list carries each serving', () => {
+    const prompt = parsePrompt('2 weet-bix', [
+      { id: 'a', name: 'Weet-Bix', state: 'na', servingG: 45, servingName: '2 biscuits' },
+      { id: 'b', name: 'Jungle Oats', state: 'na', servingG: 40, servingName: null },
+      { id: 'c', name: 'Rice', state: 'cooked' },
+    ]);
+    expect(prompt).toContain('- id a: Weet-Bix (na), serving 45 g (2 biscuits)');
+    expect(prompt).toContain('- id b: Jungle Oats (na), serving 40 g');
+    expect(prompt).toContain('- id c: Rice (cooked)\n');
+  });
+
+  it('the typed, recipe and photo prompts all carry the serving arithmetic', () => {
+    for (const p of [EATEN_SYSTEM_PROMPT, PARSE_SYSTEM_PROMPT, PHOTO_SYSTEM_PROMPT]) {
+      expect(p).toContain('one biscuit is 22.5 g');
+      expect(p).toContain('Two servings of a 45 g serving is 90 g');
+      expect(p).toContain('An amount written in grams always wins');
+    }
+  });
+
+  it('only the typed prompt says to use one serving when no amount is written', () => {
+    expect(EATEN_SYSTEM_PROMPT).toContain('use one serving, and set "amountGuessed" to true');
+    expect(PHOTO_SYSTEM_PROMPT).not.toContain('use one serving');
+    expect(PHOTO_SYSTEM_PROMPT).not.toContain('When no amount is written for a saved ingredient');
+    expect(PARSE_SYSTEM_PROMPT).not.toContain('use one serving');
+    expect(PARSE_SYSTEM_PROMPT).not.toContain('When no amount is written for a saved ingredient');
+  });
+
+  it('the photo prompt counts visible pieces against the serving', () => {
+    expect(PHOTO_SYSTEM_PROMPT).toContain(
+      'Count visible pieces or servings of a saved food against its serving; otherwise judge the portion from the photo.',
+    );
+    expect(EATEN_SYSTEM_PROMPT).not.toContain('Count visible pieces');
+    expect(PARSE_SYSTEM_PROMPT).not.toContain('Count visible pieces');
+  });
+
+  it('the recipe prompt keeps amountGuessed false and does not contradict itself', () => {
+    expect(PARSE_SYSTEM_PROMPT).toContain('"amountGuessed" is always false');
+    expect(PARSE_SYSTEM_PROMPT).not.toContain('set "amountGuessed" to true');
+  });
+
+  it('a label scan tells the AI it is a label scan', () => {
+    expect(photoNotePrompt(null, [], 'label')).toMatch(/scanning a nutrition label/);
+    expect(photoNotePrompt(null, [], 'log')).not.toMatch(/scanning a nutrition label/);
+  });
+
+  it('the photo prompt asks for a servingName', () => {
+    expect(PHOTO_SYSTEM_PROMPT).toContain('"servingName"');
+  });
+});
+
+describe('isAiBusy', () => {
+  const apiError = (statusCode: number) =>
+    new APICallError({ message: 'x', url: 'https://ai-gateway.vercel.sh', requestBodyValues: {}, statusCode });
+
+  it('is true for a 429 cause, direct or nested, and false otherwise', () => {
+    expect(isAiBusy(new MealAiUnavailableError(undefined, { cause: apiError(429) }))).toBe(true);
+    const nested = new Error('retries failed', { cause: apiError(429) });
+    expect(isAiBusy(new MealAiUnavailableError(undefined, { cause: nested }))).toBe(true);
+    expect(isAiBusy(new MealAiUnavailableError(undefined, { cause: apiError(503) }))).toBe(false);
+    expect(isAiBusy(new MealAiUnavailableError())).toBe(false);
+    expect(isAiBusy(apiError(429))).toBe(false);
+    expect(isAiBusy(null)).toBe(false);
   });
 });

@@ -32,7 +32,13 @@ export function per100gOf(row: IngredientRow): Per100g {
 
 export async function listSavedRefs(db: Db, userId: string): Promise<SavedRef[]> {
   const rows = await db
-    .select({ id: ingredient.id, name: ingredient.name, state: ingredient.state })
+    .select({
+      id: ingredient.id,
+      name: ingredient.name,
+      state: ingredient.state,
+      servingG: ingredient.servingG,
+      servingName: ingredient.servingName,
+    })
     .from(ingredient)
     .where(eq(ingredient.userId, userId))
     .orderBy(asc(ingredient.normName));
@@ -154,11 +160,22 @@ async function currentOf(db: Db, userId: string, target: LineTarget): Promise<In
   return (await getIngredients(db, userId, [id])).get(id);
 }
 
-type Fix = { per100g: Per100g; source: NutritionSource; kind: IngredientKind; usdaFdcId: number | null };
+type Fix = {
+  per100g: Per100g;
+  source: NutritionSource;
+  kind: IngredientKind;
+  usdaFdcId: number | null;
+  /** A checked serving to store. Absent or without grams leaves the stored serving alone. */
+  serving?: ServingInput;
+};
 
 /** Writes a fix onto the ingredient named after the line, creating it if need be. */
 async function upsertNamed(db: Db, userId: string, name: string, state: IngredientState, fix: Fix): Promise<string> {
-  const values = { ...fix.per100g, source: fix.source, kind: fix.kind, usdaFdcId: fix.usdaFdcId };
+  const serving =
+    fix.serving && fix.serving.servingG !== null
+      ? { servingG: fix.serving.servingG, servingName: fix.serving.servingName }
+      : {};
+  const values = { ...fix.per100g, source: fix.source, kind: fix.kind, usdaFdcId: fix.usdaFdcId, ...serving };
   const [row] = await db
     .insert(ingredient)
     .values({ userId, name: name.trim(), normName: normaliseName(name), state, ...values })
@@ -210,6 +227,24 @@ export async function applyMatch(
 
 export type LabelInput = LabelFigures;
 
+export type ServingInput = { servingG: number | null; servingName: string | null };
+
+export const MAX_SERVING_G = 5000;
+const MAX_SERVING_NAME = 40;
+
+/** Checks a serving: grams above 0 up to 5,000, a name up to 40 characters. A name without grams is dropped. */
+export function checkServing(s: ServingInput): ServingInput {
+  if (s.servingG === null) return { servingG: null, servingName: null };
+  if (!(Number.isFinite(s.servingG) && s.servingG > 0 && s.servingG <= MAX_SERVING_G)) {
+    throw new ValidationError({ servingG: 'Enter a serving size above 0, up to 5,000 g.' });
+  }
+  const name = (s.servingName ?? '').trim();
+  if (name.length > MAX_SERVING_NAME) {
+    throw new ValidationError({ servingName: 'Keep the serving name to 40 characters.' });
+  }
+  return { servingG: s.servingG, servingName: name === '' ? null : name };
+}
+
 export function checkLabel(input: LabelInput): Per100g {
   const kcal = input.unit === 'kj' ? kjToKcal(input.value) : input.value;
   const p: Per100g = { kcal, proteinG: input.proteinG, carbsG: input.carbsG, fatG: input.fatG };
@@ -259,10 +294,22 @@ export async function applyLabel(
  * Saves a food read off a pack as a packaged ingredient, so it can be logged again. A USDA food of
  * the same name stays intact: the label food then goes in as "<name> (pack)".
  */
-export async function saveLabelFood(db: Db, userId: string, name: string, input: LabelInput): Promise<string> {
+export async function saveLabelFood(
+  db: Db,
+  userId: string,
+  name: string,
+  input: LabelInput,
+  serving?: ServingInput,
+): Promise<string> {
   const trimmed = name.trim();
   if (trimmed.length < 1 || trimmed.length > 200) throw new ValidationError({ name: 'Enter a name.' });
-  const fix: Fix = { per100g: checkLabel(input), source: 'label', kind: 'packaged', usdaFdcId: null };
+  const fix: Fix = {
+    per100g: checkLabel(input),
+    source: 'label',
+    kind: 'packaged',
+    usdaFdcId: null,
+    serving: serving ? checkServing(serving) : undefined,
+  };
   const existing = await findByName(db, userId, trimmed, 'na');
   if (existing && existing.source === 'usda') return upsertNamed(db, userId, `${trimmed.slice(0, 200 - ' (pack)'.length).trim()} (pack)`, 'na', fix);
   return upsertNamed(db, userId, trimmed, 'na', fix);

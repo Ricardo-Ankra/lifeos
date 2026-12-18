@@ -7,13 +7,14 @@ import type { NutritionSource } from '@/db/schema';
 import type { Per100g } from '@/domain/nutrition';
 import { logUnexpected, NotFoundError, ValidationError } from '@/server/errors';
 import { addFoodEntry, deleteFoodEntry, logLabel, logRecipe, logTyped, updateFoodEntry, type TypedLineInput } from '@/server/food-log';
-import { applyLabel, applyMatch, getIngredients, per100gOf, type LabelInput, type LineTarget, type MatchChoice } from '@/server/ingredients';
-import { MealAiUnavailableError, type PhotoMediaType } from '@/server/meal-ai';
+import { applyLabel, applyMatch, getIngredients, per100gOf, type LabelInput, type LineTarget, type MatchChoice, type ServingInput } from '@/server/ingredients';
+import { MealAiUnavailableError } from '@/server/meal-ai';
 import { getMealServices } from '@/server/meal-services';
 import { NothingInPhotoError, workOutPhoto, type PhotoResult } from '@/server/photo';
 import { getProfile } from '@/server/profile';
 import { addWorkout, deleteWorkout, updateWorkout } from '@/server/workouts';
 import { workOut, type WorkedLine } from '@/server/work-out';
+import { photoFromForm } from '../photo-form';
 import { failed, optional, readValues, required, revalidateScreens, succeeded } from '../form-fields';
 
 const FOOD_FIELDS = ['name', 'value', 'proteinG', 'carbsG', 'fatG', 'day'] as const;
@@ -193,20 +194,15 @@ export async function logTypedAction(input: { text: string; lines: TypedLineInpu
 
 export type PhotoActionResult = PhotoResult | { error: string };
 
-function isPhotoMediaType(type: string): type is PhotoMediaType {
-  return type === 'image/jpeg' || type === 'image/png' || type === 'image/webp';
-}
-
 /** Works a meal or label photo out. Fields: photo (a file), note (text). The photo is never stored or logged. */
 export async function workOutPhotoAction(form: FormData): Promise<PhotoActionResult> {
   const { userId } = await requireOwner();
   try {
-    const photo = form.get('photo');
+    const photo = await photoFromForm(form);
     const note = form.get('note');
     // A type outside the three allowed gets the same message workOutPhoto gives it.
-    if (!(photo instanceof Blob) || !isPhotoMediaType(photo.type)) return { error: PHOTO_BAD_UPLOAD };
-    const bytes = new Uint8Array(await photo.arrayBuffer());
-    return await workOutPhoto(getDb(), userId, { bytes, mediaType: photo.type }, typeof note === 'string' ? note : '', getMealServices());
+    if (!photo) return { error: PHOTO_BAD_UPLOAD };
+    return await workOutPhoto(getDb(), userId, photo, typeof note === 'string' ? note : '', getMealServices());
   } catch (err) {
     if (err instanceof MealAiUnavailableError) return { error: PHOTO_AI_UNAVAILABLE };
     if (err instanceof NothingInPhotoError) return { error: PHOTO_NOTHING_SEEN };
@@ -216,7 +212,7 @@ export async function workOutPhotoAction(form: FormData): Promise<PhotoActionRes
   }
 }
 
-export async function logLabelAction(input: { name: string; label: LabelInput; grams: number; day?: string }): Promise<EntryState> {
+export async function logLabelAction(input: { name: string; label: LabelInput; grams: number; day?: string; serving?: ServingInput }): Promise<EntryState> {
   const { userId } = await requireOwner();
   try {
     await logLabel(getDb(), userId, input, new Date());

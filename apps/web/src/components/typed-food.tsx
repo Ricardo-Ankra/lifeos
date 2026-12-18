@@ -162,13 +162,16 @@ export function TypedFood({ unit, day }: { unit: EnergyUnit; day: string }) {
       <LabelFood
         draft={label}
         unit={unit}
-        day={day}
-        onChange={backToForm}
-        onDone={() => {
-          setText('');
-          setFormError(null);
-          setTextError(null);
-          backToForm();
+        mode={{
+          kind: 'log',
+          day,
+          onChange: backToForm,
+          onDone: () => {
+            setText('');
+            setFormError(null);
+            setTextError(null);
+            backToForm();
+          },
         }}
       />
     );
