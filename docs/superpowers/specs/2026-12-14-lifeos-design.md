@@ -104,6 +104,8 @@ To finish   -1,270 a day for 3 days   (eat about 1,780 kcal a day)
 
 All in kcal internally.
 
+How today, unfinished days and days logged under the minimum count is set out in `docs/superpowers/specs/2026-12-18-lifeos-one-today-design.md`, which takes precedence over the intake and projection rules below.
+
 - **BMR** by Mifflin-St Jeor: men `10·kg + 6.25·cm - 5·age + 5`; women `10·kg + 6.25·cm - 5·age - 161`. It uses the latest weigh-in (or the profile weight) and is recalculated whenever a new weigh-in arrives.
 - **Daily burn** = `BMR × 1.2` (sedentary) + net exercise kcal for that day. The 1.2 factor deliberately leaves training out so it is not counted twice.
 - **Net exercise kcal** = activity kcal - (`BMR × 1.2 / 24` × activity hours). Strava's figure is gross energy for the activity, which already includes the baseline burn for that time, so the baseline share is subtracted.
