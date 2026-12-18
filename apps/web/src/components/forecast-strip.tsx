@@ -5,8 +5,8 @@ import type { WeekForecast } from '@/domain/forecast';
 import {
   forecastStripLines,
   projectedLine,
+  type DayCell,
   type DayNote,
-  signedDeficit,
   STRIP_GAP,
   weekDayCells,
   weekStatus,
@@ -16,12 +16,15 @@ import { noteText, panel, sectionTitle } from './ui';
 export {
   carryOffer,
   dayFlagNotes,
-  deficitParts,
+  dayHeadline,
+  deficitAmount,
+  pastDayNote,
   pastWeekText,
   forecastStripLines,
   projectedLine,
-  signedDeficit,
+  weekDayCells,
   weekStatus,
+  type DayHeadline,
   type StripLine,
 } from './forecast-strip-lines';
 
@@ -58,6 +61,13 @@ export function WeekPill({ forecast, unit, todayIndex }: { forecast: WeekForecas
   );
 }
 
+/** What a screen reader hears for a day cell: "1,660 deficit", "200 over" or "today". */
+function cellLabel(cell: DayCell): string {
+  if (cell.status === 'today') return 'today';
+  if (cell.over) return `${cell.value.replace(/^\+/, '')} over`;
+  return `${cell.value} deficit`;
+}
+
 /** Where a day of the strip opens on Today, or null for a day still to come. */
 export function todayHref(day: string, status: 'past' | 'today' | 'future'): string | null {
   if (status === 'future') return null;
@@ -85,19 +95,19 @@ export function ForecastStrip({
   selectedDay?: string;
 }) {
   const lines = forecastStripLines(forecast, unit, todayIndex);
+  // Each line's lead is bold; what follows the gap is muted.
+  const [targetText] = lines[0].text.split(STRIP_GAP);
+  const [soFarLead, ...soFarRest] = lines[1].text.split(STRIP_GAP);
   const last = lines[2];
   const projected = projectedLine(forecast, unit);
   const [lead, ...rest] = last.text.split(STRIP_GAP);
   const cells = weekDayCells(forecast, unit);
-  const unitName = unit === 'kj' ? 'kJ' : 'kcal';
 
   return (
     <section aria-label="Week forecast" className={`${panel} flex flex-col gap-4 p-4`}>
       <div className="flex items-baseline justify-between gap-3 px-1">
         <h2 className={sectionTitle}>{title}</h2>
-        <p className="text-sm font-semibold text-muted">
-          target {signedDeficit(forecast.targetDeficit, unit)} {unitName}
-        </p>
+        <p className="text-sm font-semibold text-muted">{targetText}</p>
       </div>
 
       {showStatus && <WeekPill forecast={forecast} unit={unit} todayIndex={todayIndex} />}
@@ -110,7 +120,12 @@ export function ForecastStrip({
             <>
               <span className={`text-xs font-semibold ${marked ? 'text-on-ink-muted' : 'text-muted'}`}>{cell.name}</span>
               {cell.value ? (
-                <span className="text-xs font-bold tracking-[-0.03em]">{cell.value}</span>
+                // A surplus is coral, and read out as "over"; the lighter coral keeps contrast on the dark marked cell.
+                <span
+                  className={`text-xs font-bold tracking-[-0.03em] ${cell.over ? (marked ? 'text-coral' : 'text-coral-ink') : ''}`}
+                >
+                  {cell.value}
+                </span>
               ) : (
                 <span aria-hidden="true" className="my-1.5 size-1.5 rounded-full bg-line" />
               )}
@@ -125,7 +140,7 @@ export function ForecastStrip({
                 <Link
                   href={href}
                   prefetch={false}
-                  aria-label={`${formatLongDay(cell.day)}, ${cell.value === 'Today' ? 'today' : cell.value}`}
+                  aria-label={`${formatLongDay(cell.day)}, ${cellLabel(cell)}`}
                   className={`${shape} ${marked ? '' : 'hover:bg-sunken'}`}
                 >
                   {body}
@@ -141,8 +156,8 @@ export function ForecastStrip({
       <dl className="grid grid-cols-[5.5rem_1fr] gap-x-3 gap-y-3 border-t border-line px-1 pt-4 text-[0.9375rem] leading-6">
         <dt className="font-semibold text-muted">So far</dt>
         <dd className="font-bold">
-          {signedDeficit(forecast.soFar, unit)}
-          <span className="font-semibold text-muted"> (pace {signedDeficit(forecast.pace, unit)})</span>
+          {soFarLead}
+          {soFarRest.length > 0 && <span className="font-semibold text-muted"> {soFarRest.join(' ')}</span>}
         </dd>
         <dt className="font-semibold text-muted">{last.label}</dt>
         <dd className="font-bold">

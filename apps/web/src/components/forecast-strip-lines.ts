@@ -1,5 +1,5 @@
-import { formatEnergy, kcalToKj, type EnergyUnit } from '@/domain/energy';
-import { splitShortfall, type WeekForecast } from '@/domain/forecast';
+import { formatEnergy, formatEnergyNumber, roundedEnergy, type EnergyUnit } from '@/domain/energy';
+import { splitShortfall, type DayOutlook, type DayResult, type WeekForecast } from '@/domain/forecast';
 
 export type StripLine = { label: string; text: string };
 
@@ -8,15 +8,32 @@ const GAP = STRIP_GAP;
 
 /** A rounded-to-10 figure with no unit, always positive. */
 function figure(kcal: number, unit: EnergyUnit): string {
-  return formatEnergy(Math.abs(kcal), unit, 10).replace(/ (kcal|kJ)$/, '');
+  return formatEnergyNumber(Math.abs(kcal), unit, 10);
 }
 
-/** A deficit as the strip shows it: "-3,900" for a deficit, "+200" for a surplus, "0" for none. */
-export function signedDeficit(kcal: number, unit: EnergyUnit): string {
-  const n = figure(kcal, unit);
-  if (n === '0') return '0';
-  return kcal > 0 ? `-${n}` : `+${n}`;
+/**
+ * A deficit as a positive figure rounded to 10 in the owner's unit, without the unit. `over`
+ * when the rounded figure is below zero: a surplus, shown with the word "over", never a minus.
+ */
+export function deficitAmount(kcal: number, unit: EnergyUnit): { figure: string; over: boolean } {
+  return { figure: figure(kcal, unit), over: roundedEnergy(kcal, unit, 10) < 0 };
 }
+
+/** "3,900 deficit", or "200 over" for a surplus. */
+function deficitText(kcal: number, unit: EnergyUnit): string {
+  const a = deficitAmount(kcal, unit);
+  return a.over ? `${a.figure} over` : `${a.figure} deficit`;
+}
+
+/** A week's figure against its target: "3,880 of 7,700 deficit", or "200 over, against 7,700 deficit". */
+function againstTarget(kcal: number, targetKcal: number, unit: EnergyUnit): string {
+  const a = deficitAmount(kcal, unit);
+  const target = figure(targetKcal, unit);
+  return a.over ? `${a.figure} over, against ${target} deficit` : `${a.figure} of ${target} deficit`;
+}
+
+const unitNameOf = (unit: EnergyUnit) => (unit === 'kj' ? 'kJ' : 'kcal');
+const grouped = new Intl.NumberFormat('en-US');
 
 function withUnit(kcal: number, unit: EnergyUnit): string {
   return formatEnergy(kcal, unit, 10);
@@ -40,12 +57,10 @@ function daysText(remainingDays: number): string {
 export function forecastStripLines(f: WeekForecast, unit: EnergyUnit, todayIndex: number): StripLine[] {
   const isPast = todayIndex < 0 && f.perDayNeeded === null;
   const header = todayIndex >= 0 ? `Day ${todayIndex + 1} of 7` : isPast ? 'Week done' : 'Week ahead';
-  const target = signedDeficit(f.targetDeficit, unit);
-  const unitName = unit === 'kj' ? 'kJ' : 'kcal';
 
   let third: StripLine;
   if (isPast) {
-    third = { label: 'Final', text: `${signedDeficit(f.soFar, unit)} of ${target}` };
+    third = { label: 'Final', text: againstTarget(f.soFar, f.targetDeficit, unit) };
   } else if (f.perDayNeeded === null || f.recommendedIntake === null) {
     third = { label: 'To finish', text: 'The week closes tonight.' };
   } else if (f.floorBinds) {
@@ -61,15 +76,15 @@ export function forecastStripLines(f: WeekForecast, unit: EnergyUnit, todayIndex
   } else {
     third = {
       label: 'To finish',
-      text: `${signedDeficit(f.perDayNeeded, unit)} a day for ${daysText(f.remainingDays)}${GAP}(eat about ${withUnit(f.recommendedIntake, unit)} a day)`,
+      text: `${deficitText(f.perDayNeeded, unit)} a day for ${daysText(f.remainingDays)}${GAP}(eat about ${withUnit(f.recommendedIntake, unit)} a day)`,
     };
   }
 
   return [
-    { label: 'This week', text: `target ${target} ${unitName}${GAP}${header}` },
+    { label: 'This week', text: `Target deficit ${withUnit(f.targetDeficit, unit)}${GAP}${header}` },
     {
       label: 'So far',
-      text: `${signedDeficit(f.soFar, unit)}  (pace ${signedDeficit(f.pace, unit)})${GAP}${gapText(f.gap, unit)}`,
+      text: `${deficitText(f.soFar, unit)}${GAP}(pace ${figure(f.pace, unit)}) · ${gapText(f.gap, unit)}`,
     },
     third,
   ];
@@ -81,38 +96,62 @@ export function forecastStripLines(f: WeekForecast, unit: EnergyUnit, todayIndex
  */
 export function projectedLine(f: WeekForecast, unit: EnergyUnit): StripLine | null {
   if (f.remainingDays < 0.5) return null;
-  return { label: 'Projected', text: `${signedDeficit(f.projected, unit)} of ${signedDeficit(f.targetDeficit, unit)}` };
+  return { label: 'Projected', text: againstTarget(f.projected, f.targetDeficit, unit) };
+}
+
+/** Whether a day under the minimum counts at the minimum (above the goal intake) or at the target. */
+const countsAtMinimum = (f: WeekForecast) => f.minimumKcal > f.goalIntake;
+
+/**
+ * The result line for a finished week on Progress. Days under the minimum are counted at the
+ * minimum (or the target, if higher), so a week with no food at all has no real final figure.
+ */
+export function pastWeekText(f: WeekForecast, unit: EnergyUnit): string {
+  if (f.days.every((d) => d.committed === 0)) return 'No food logged';
+  const counted = f.days.filter((d) => d.flags.includes('below-minimum')).length;
+  const final = `Final ${againstTarget(f.soFar, f.targetDeficit, unit)}`;
+  if (counted === 0) return final;
+  const at = countsAtMinimum(f) ? 'your minimum' : 'your target';
+  return `${final} (${counted} ${counted === 1 ? 'day' : 'days'} counted at ${at})`;
 }
 
 /**
- * The result line for a finished week on Progress. Days with no food are counted at the
- * target, so a week made only of those has no real final figure to show.
+ * The note under a past day on Today: what it counts at when less than the minimum was
+ * logged, or that it includes planned meals nobody confirmed. Null when there is nothing to say.
  */
-export function pastWeekText(f: WeekForecast, unit: EnergyUnit): string {
-  const neutral = f.days.filter((d) => d.flags.includes('neutral')).length;
-  if (neutral === f.days.length) return 'No food logged';
-  const final = `Final ${signedDeficit(f.soFar, unit)} of ${signedDeficit(f.targetDeficit, unit)}`;
-  if (neutral === 0) return final;
-  return `${final} (${neutral} ${neutral === 1 ? 'day' : 'days'} counted at target)`;
+export function pastDayNote(result: DayResult, f: WeekForecast, unit: EnergyUnit): string | null {
+  if (result.flags.includes('below-minimum')) {
+    // The minimum or target rounds to 10 like every other figure; what was logged stays exact.
+    const at = countsAtMinimum(f)
+      ? `your minimum (${formatEnergyNumber(f.minimumKcal, unit, 10)})`
+      : `your target (${formatEnergyNumber(f.goalIntake, unit, 10)})`;
+    const logged =
+      roundedEnergy(result.committed, unit) > 0 ? `Only ${formatEnergy(result.committed, unit)} logged` : 'No food logged';
+    return `${logged}, so it counts at ${at}.`;
+  }
+  if (result.flags.includes('unconfirmed')) return 'Includes planned meals you haven’t confirmed.';
+  return null;
 }
 
 export type DayNote = { text: string; href: string | null };
 
 /**
- * Notes about days that were counted on assumptions, for Today and Progress. The note about
- * unconfirmed meals links to the first such day on the Week tab.
+ * Notes about days that were counted on assumptions, for Today and Progress. Each links to the
+ * first such day on Today, where food can be added or planned meals confirmed.
  */
 export function dayFlagNotes(f: WeekForecast): DayNote[] {
-  const noFood = f.days.filter((d) => d.flags.includes('neutral')).length;
+  const shortDays = f.days.filter((d) => d.flags.includes('below-minimum'));
   const unconfirmedDays = f.days.filter((d) => d.flags.includes('unconfirmed'));
   const notes: DayNote[] = [];
-  if (noFood > 0) {
+  if (shortDays.length > 0) {
+    const n = shortDays.length;
+    const at = countsAtMinimum(f) ? 'it' : 'your target';
     notes.push({
       text:
-        noFood === 1
-          ? '1 day has no food logged and is counted at your target.'
-          : `${noFood} days have no food logged and are counted at your target.`,
-      href: null,
+        n === 1
+          ? `1 day has less than your minimum logged and is counted at ${at}.`
+          : `${n} days have less than your minimum logged and are counted at ${at}.`,
+      href: `/today?day=${shortDays[0].day}`,
     });
   }
   if (unconfirmedDays.length > 0) {
@@ -121,7 +160,7 @@ export function dayFlagNotes(f: WeekForecast): DayNote[] {
         unconfirmedDays.length === 1
           ? "1 day has meals you haven't confirmed."
           : `${unconfirmedDays.length} days have meals you haven't confirmed.`,
-      href: `/week?start=${f.days[0].day}&day=${unconfirmedDays[0].day}`,
+      href: `/today?day=${unconfirmedDays[0].day}`,
     });
   }
   return notes;
@@ -143,15 +182,67 @@ export function carryOffer(
   return label === '0' ? null : { label, carriedKcal };
 }
 
-export type DeficitParts = { beyond: boolean; label: string; figure: string; unitName: string };
+export type DayHeadline = {
+  tone: 'ahead' | 'on' | 'short' | 'over';
+  headline: string;
+  detail: string;
+  room: string;
+  guard: string | null;
+};
 
-/** The deficit still to go today, split for display. The sign is decided on the rounded figure in the owner's unit. */
-export function deficitParts(toGoKcal: number, unit: EnergyUnit): DeficitParts {
-  const inUnit = unit === 'kj' ? kcalToKj(toGoKcal) : toGoKcal;
-  const beyond = Math.round(inUnit / 10) * 10 < 0;
-  const unitName = unit === 'kj' ? 'kJ' : 'kcal';
-  const figure = formatEnergy(beyond ? -toGoKcal : Math.max(0, toGoKcal), unit, 10).replace(/ (kcal|kJ)$/, '');
-  return { beyond, label: beyond ? 'Past today’s deficit target' : 'Deficit to go today', figure, unitName };
+/**
+ * The day in progress in words (spec 4.1): the projected deficit against the day's target,
+ * the room left to eat, and, when the goal needs eating below the minimum, the gap a workout
+ * would cover. Every comparison is made on the figures as shown: rounded to 10 in the owner's unit.
+ */
+export function dayHeadline(o: DayOutlook, unit: EnergyUnit): DayHeadline {
+  const unitName = unitNameOf(unit);
+  const deficit = roundedEnergy(o.deficit, unit, 10);
+  const target = roundedEnergy(o.target, unit, 10);
+  const diff = deficit - target;
+  const targetText = grouped.format(target);
+  const headline = deficit > 0 ? `${grouped.format(deficit)} ${unitName} deficit today` : 'No deficit today';
+
+  let tone: DayHeadline['tone'];
+  let detail: string;
+  if (deficit < 0) {
+    tone = 'over';
+    detail = `${grouped.format(-deficit)} ${unitName} over your burn · target ${targetText}`;
+  } else if (diff >= 10) {
+    tone = 'ahead';
+    detail = `Target ${targetText} · ${grouped.format(diff)} ahead`;
+  } else if (diff > -10) {
+    tone = 'on';
+    detail = `Target ${targetText} · on target`;
+  } else {
+    // Includes a deficit that rounds to nothing: no deficit, and the whole target still short.
+    tone = 'short';
+    detail = `Target ${targetText} · ${grouped.format(-diff)} short`;
+  }
+
+  const room =
+    roundedEnergy(o.room, unit, 10) > 0
+      ? `${withUnit(o.room, unit)} left to eat and stay on target`
+      : 'Nothing left to eat without going short';
+
+  return { tone, headline, detail, room, guard: guardLine(o, unit) };
+}
+
+/**
+ * "Your minimum is 1,860 kcal, 180 more than your goal allows. A workout burning 180 kcal covers it."
+ * Every figure rounds to 10 in the owner's unit, as the week card's minimum does, and the line is
+ * decided on the rounded figures: none when the gap rounds to nothing, and the workout covers it
+ * once what is left of the gap rounds to nothing.
+ */
+function guardLine(o: DayOutlook, unit: EnergyUnit): string | null {
+  if (o.guardGap === null) return null;
+  const gap = roundedEnergy(o.guardGap, unit, 10);
+  if (gap <= 0) return null;
+  const left = roundedEnergy(o.guardGap - o.exercise, unit, 10);
+  if (left <= 0) return 'Today’s workout covers the gap to your minimum.';
+  const minimum = formatEnergy(o.goalIntake + o.guardGap, unit, 10);
+  const workout = formatEnergy(o.guardGap - o.exercise, unit, 10);
+  return `Your minimum is ${minimum}, ${grouped.format(gap)} more than your goal allows. A workout burning ${workout} covers it.`;
 }
 
 export type WeekStatus = { tone: 'ahead' | 'behind'; text: string; day: string };
@@ -169,16 +260,23 @@ export function weekStatus(f: WeekForecast, unit: EnergyUnit, todayIndex: number
   return { tone: 'ahead', text: gap.endsWith('ahead') ? `${gap} of pace` : gap, day };
 }
 
-export type DayCell = { day: string; name: string; status: 'past' | 'today' | 'future'; value: string };
+export type DayCell = { day: string; name: string; status: 'past' | 'today' | 'future'; value: string; over: boolean };
 
 const shortDayName = new Intl.DateTimeFormat('en-ZA', { weekday: 'short', timeZone: 'UTC' });
 
-/** One cell per day for the week strip: the deficit for days gone, "Today", and blanks ahead. */
+/**
+ * One cell per day for the week strip: the deficit for days gone as a positive figure ("+200"
+ * and `over` for a surplus), "Today", and blanks ahead.
+ */
 export function weekDayCells(f: WeekForecast, unit: EnergyUnit): DayCell[] {
-  return f.days.map((d) => ({
-    day: d.day,
-    name: shortDayName.format(new Date(`${d.day}T00:00:00Z`)).replace('.', ''),
-    status: d.status,
-    value: d.status === 'past' ? signedDeficit(d.deficit, unit) : d.status === 'today' ? 'Today' : '',
-  }));
+  return f.days.map((d) => {
+    const amount = d.status === 'past' ? deficitAmount(d.deficit, unit) : null;
+    return {
+      day: d.day,
+      name: shortDayName.format(new Date(`${d.day}T00:00:00Z`)).replace('.', ''),
+      status: d.status,
+      value: amount ? (amount.over ? `+${amount.figure}` : amount.figure) : d.status === 'today' ? 'Today' : '',
+      over: amount?.over ?? false,
+    };
+  });
 }

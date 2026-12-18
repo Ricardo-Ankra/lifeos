@@ -8,6 +8,8 @@ import { dishNote, restaurantKey } from '@/domain/dish-figures';
 import {
   leftToday,
   mealRoom,
+  minimumGap,
+  minimumText,
   pickDishes,
   replaceable,
   roomText,
@@ -158,6 +160,7 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
   const replacing = replace ? toReplace.map((p) => p.id) : [];
   const room = mealRoom(day, meal, replacing);
   const left = leftToday(day, replacing);
+  const gap = minimumGap(day);
   const { picks, noneFit } = pickDishes(restaurant.dishes, room.kcal);
   const pickIds = new Set(picks.map((d) => d.id));
   // The rest of the saved menu, hidden dishes last.
@@ -165,6 +168,7 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
     .filter((d) => !pickIds.has(d.id))
     .sort((a, b) => Number(a.hidden) - Number(b.hidden));
   const roomLine = roomText(room, meal, unit);
+  const minimumLine = minimumText(day, unit);
   const where = restaurant.id === null ? { name: restaurant.name } : { id: restaurant.id };
   const shownKeys = new Set([...picks.map((d) => `pick:${d.id}`), ...others.map((d) => `rest:${d.id}`)]);
   // After a refused log the page data is read again, which can drop or replace the dish that
@@ -206,6 +210,7 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
       comesWith={dish.comesWith}
       figure={dish.figure}
       leftKcal={left}
+      minimumGapKcal={gap}
       unit={unit}
       onLog={() => log(key, { dishId: dish.id }, null)}
       pending={logging || !online}
@@ -263,7 +268,12 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
           {toReplace.length > 0 && <ReplacesChip meals={toReplace} checked={replace} onChange={setReplace} />}
         </div>
 
-        {roomLine && <p className="text-[0.9375rem] leading-5 font-semibold">{roomLine}</p>}
+        {(roomLine || minimumLine) && (
+          <div className="flex flex-col gap-1">
+            {roomLine && <p className="text-[0.9375rem] leading-5 font-semibold">{roomLine}</p>}
+            {minimumLine && <p className={noteText}>{minimumLine}</p>}
+          </div>
+        )}
         {orphanError && (
           <p role="alert" className={errorText}>
             {orphanError}
@@ -302,6 +312,7 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
         where={where}
         unit={unit}
         leftKcal={left}
+        minimumGapKcal={gap}
         online={online}
         logging={logging}
         onLog={log}

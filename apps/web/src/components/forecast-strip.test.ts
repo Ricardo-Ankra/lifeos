@@ -2,16 +2,17 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { weekDays } from '@/domain/dates';
-import { computeWeekForecast, type DayInput, type WeekForecast } from '@/domain/forecast';
+import { computeWeekForecast, type DayInput, type DayOutlook, type DayResult, type WeekForecast } from '@/domain/forecast';
 import { ForecastStrip } from './forecast-strip';
 import {
   carryOffer,
   dayFlagNotes,
-  deficitParts,
+  dayHeadline,
+  deficitAmount,
   forecastStripLines,
+  pastDayNote,
   pastWeekText,
   projectedLine,
-  signedDeficit,
   weekDayCells,
   weekStatus,
 } from './forecast-strip-lines';
@@ -53,9 +54,9 @@ describe('forecastStripLines', () => {
     expect(todayIndexOf(f)).toBe(3);
     const lines = forecastStripLines(f, 'kcal', todayIndexOf(f));
     expect(lines).toEqual([
-      { label: 'This week', text: 'target -7,700 kcal   Day 4 of 7' },
-      { label: 'So far', text: '-3,900  (pace -4,400)   500 behind' },
-      { label: 'To finish', text: '-1,270 a day for 3 days   (eat about 1,780 kcal a day)' },
+      { label: 'This week', text: 'Target deficit 7,700 kcal   Day 4 of 7' },
+      { label: 'So far', text: '3,900 deficit   (pace 4,400) · 500 behind' },
+      { label: 'To finish', text: '1,270 deficit a day for 3 days   (eat about 1,780 kcal a day)' },
     ]);
   });
 
@@ -71,39 +72,47 @@ describe('forecastStripLines', () => {
     // Sun 20:00 local: 6.83 days elapsed, under half a day left
     const f = specWeek({ now: new Date('2026-12-20T18:00:00Z'), foodKcal: [2075, 2075] });
     const lines = forecastStripLines(f, 'kcal', 6);
-    expect(lines[0].text).toBe('target -7,700 kcal   Day 7 of 7');
+    expect(lines[0].text).toBe('Target deficit 7,700 kcal   Day 7 of 7');
     expect(lines[2]).toEqual({ label: 'To finish', text: 'The week closes tonight.' });
   });
 
   it('shows the final figure for a past week', () => {
     const f = specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
     const lines = forecastStripLines(f, 'kcal', -1);
-    expect(lines[0].text).toBe('target -7,700 kcal   Week done');
-    expect(lines[2]).toEqual({ label: 'Final', text: '-6,830 of -7,700' });
+    expect(lines[0].text).toBe('Target deficit 7,700 kcal   Week done');
+    expect(lines[2]).toEqual({ label: 'Final', text: '6,830 of 7,700 deficit' });
+  });
+
+  it('says a past week ended over rather than giving a negative figure', () => {
+    const f = specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
+    expect(forecastStripLines({ ...f, soFar: -200 }, 'kcal', -1)[2]).toEqual({
+      label: 'Final',
+      text: '200 over, against 7,700 deficit',
+    });
   });
 
   it('shows the same figures in kJ', () => {
     const lines = forecastStripLines(specWeek({ now: THURSDAY_END }), 'kj', 3);
-    expect(lines[0].text).toBe('target -32,220 kJ   Day 4 of 7');
-    expect(lines[1].text).toBe('-16,320  (pace -18,410)   2,090 behind');
-    expect(lines[2].text).toBe('-5,300 a day for 3 days   (eat about 7,460 kJ a day)');
+    expect(lines[0].text).toBe('Target deficit 32,220 kJ   Day 4 of 7');
+    expect(lines[1].text).toBe('16,320 deficit   (pace 18,410) · 2,090 behind');
+    expect(lines[2].text).toBe('5,300 deficit a day for 3 days   (eat about 7,460 kJ a day)');
   });
 
-  it('says ahead, with a plus sign for a surplus, and on pace', () => {
+  it('says ahead, over for a surplus, and on pace', () => {
     const eatMore = specWeek({ now: THURSDAY_END });
     const ahead = { ...eatMore, soFar: 4900, gap: -500 };
-    expect(forecastStripLines(ahead, 'kcal', 3)[1].text).toBe('-4,900  (pace -4,400)   500 ahead');
+    expect(forecastStripLines(ahead, 'kcal', 3)[1].text).toBe('4,900 deficit   (pace 4,400) · 500 ahead');
     const surplus = { ...eatMore, soFar: -200, gap: 4600 };
-    expect(forecastStripLines(surplus, 'kcal', 3)[1].text).toContain('+200');
+    expect(forecastStripLines(surplus, 'kcal', 3)[1].text).toBe('200 over   (pace 4,400) · 4,600 behind');
     const level = { ...eatMore, gap: 30 };
-    expect(forecastStripLines(level, 'kcal', 3)[1].text).toMatch(/on pace$/);
-    expect(forecastStripLines({ ...eatMore, gap: -45 }, 'kcal', 3)[1].text).toMatch(/on pace$/);
-    expect(forecastStripLines({ ...eatMore, gap: -60 }, 'kcal', 3)[1].text).toMatch(/60 ahead$/);
+    expect(forecastStripLines(level, 'kcal', 3)[1].text).toMatch(/ · on pace$/);
+    expect(forecastStripLines({ ...eatMore, gap: -45 }, 'kcal', 3)[1].text).toMatch(/ · on pace$/);
+    expect(forecastStripLines({ ...eatMore, gap: -60 }, 'kcal', 3)[1].text).toMatch(/ · 60 ahead$/);
   });
 
   it('never prints a negative zero', () => {
-    const f = { ...specWeek({ now: THURSDAY_END }), soFar: 3, gap: 0 };
-    expect(forecastStripLines(f, 'kcal', 3)[1].text).toBe('0  (pace -4,400)   on pace');
+    const f = { ...specWeek({ now: THURSDAY_END }), soFar: -3, gap: 0 };
+    expect(forecastStripLines(f, 'kcal', 3)[1].text).toBe('0 deficit   (pace 4,400) · on pace');
   });
 
   it('rounds the days left to half a day', () => {
@@ -121,7 +130,7 @@ describe('forecastStripLines', () => {
 
   it('labels a week that has not started', () => {
     const f = specWeek({ now: new Date('2026-12-10T10:00:00Z') });
-    expect(forecastStripLines(f, 'kcal', -1)[0].text).toBe('target -7,700 kcal   Week ahead');
+    expect(forecastStripLines(f, 'kcal', -1)[0].text).toBe('Target deficit 7,700 kcal   Week ahead');
   });
 });
 
@@ -130,18 +139,23 @@ describe('projectedLine', () => {
     const f = specWeek({ now: THURSDAY_END });
     // Four days at -975, and three days ahead counted at the daily target (-1,100 each).
     expect(f.projected).toBe(7200);
-    expect(projectedLine(f, 'kcal')).toEqual({ label: 'Projected', text: '-7,200 of -7,700' });
-    expect(projectedLine(f, 'kcal')?.text).toBe(`${signedDeficit(f.projected, 'kcal')} of -7,700`);
+    expect(projectedLine(f, 'kcal')).toEqual({ label: 'Projected', text: '7,200 of 7,700 deficit' });
   });
 
-  it('moves when a meal is planned on a day ahead', () => {
-    const f = specWeek({ now: THURSDAY_END, planned: { 4: [{ kcal: 500, slot: 'dinner', skipped: false }] } });
-    expect(f.projected).toBe(8650);
-    expect(projectedLine(f, 'kcal')?.text).toBe('-8,650 of -7,700');
+  it('moves when a meal over the daily target is planned on a day ahead', () => {
+    // A day ahead counts at least the daily target, so only a plan over it moves the week.
+    const f = specWeek({ now: THURSDAY_END, planned: { 4: [{ kcal: 2500, slot: 'dinner', skipped: false }] } });
+    expect(f.projected).toBe(6650);
+    expect(projectedLine(f, 'kcal')?.text).toBe('6,650 of 7,700 deficit');
+  });
+
+  it('says over, against the target, for a projected surplus', () => {
+    const f = { ...specWeek({ now: THURSDAY_END }), projected: -200 };
+    expect(projectedLine(f, 'kcal')?.text).toBe('200 over, against 7,700 deficit');
   });
 
   it('is in the owner\'s unit', () => {
-    expect(projectedLine(specWeek({ now: THURSDAY_END }), 'kj')?.text).toBe('-30,120 of -32,220');
+    expect(projectedLine(specWeek({ now: THURSDAY_END }), 'kj')?.text).toBe('30,120 of 32,220 deficit');
   });
 
   it('is left out once the week is finished or closes tonight', () => {
@@ -156,10 +170,67 @@ describe('projectedLine', () => {
 describe('ForecastStrip', () => {
   const render = (props: Parameters<typeof ForecastStrip>[0]) => renderToStaticMarkup(createElement(ForecastStrip, props));
 
+  /** The text a reader sees or hears: the visible text and every aria-label, without markup. */
+  const readable = (html: string) =>
+    [html.replace(/<[^>]*>/g, ' '), ...[...html.matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1])].join(' | ');
+
   it('shows the projected week while days are left', () => {
     const html = render({ forecast: specWeek({ now: THURSDAY_END }), unit: 'kcal', todayIndex: 3 });
     expect(html).toContain('<dt class="font-semibold text-muted">Projected</dt>');
-    expect(html).toMatch(/<dd[^>]*>-7,200 of -7,700<\/dd>/);
+    expect(html).toMatch(/<dd[^>]*>7,200 of 7,700 deficit<\/dd>/);
+  });
+
+  it('heads the card with the target deficit as a positive figure', () => {
+    const html = render({ forecast: specWeek({ now: THURSDAY_END }), unit: 'kcal', todayIndex: 3 });
+    expect(html).toMatch(/<p[^>]*>Target deficit 7,700 kcal<\/p>/);
+  });
+
+  it('shows so far as a deficit, with the pace and the gap muted', () => {
+    const f = specWeek({ now: THURSDAY_END });
+    const muted = (rest: string) => `<span class="font-semibold text-muted"> ${rest}</span>`;
+    expect(render({ forecast: f, unit: 'kcal', todayIndex: 3 })).toContain(
+      `<dd class="font-bold">3,900 deficit${muted('(pace 4,400) · 500 behind')}</dd>`,
+    );
+    expect(render({ forecast: { ...f, soFar: 4900, gap: -500 }, unit: 'kcal', todayIndex: 3 })).toContain(
+      `<dd class="font-bold">4,900 deficit${muted('(pace 4,400) · 500 ahead')}</dd>`,
+    );
+    expect(render({ forecast: { ...f, soFar: 4400, gap: 0 }, unit: 'kcal', todayIndex: 3 })).toContain(
+      `<dd class="font-bold">4,400 deficit${muted('(pace 4,400) · on pace')}</dd>`,
+    );
+    expect(render({ forecast: { ...f, soFar: -200, gap: 4600 }, unit: 'kcal', todayIndex: 3 })).toContain(
+      `<dd class="font-bold">200 over${muted('(pace 4,400) · 4,600 behind')}</dd>`,
+    );
+  });
+
+  it('shows what finishing takes as a deficit a day, with the intake beneath', () => {
+    const html = render({ forecast: specWeek({ now: THURSDAY_END }), unit: 'kcal', todayIndex: 3 });
+    expect(html).toContain(
+      '<dd class="font-bold">1,270 deficit a day for 3 days<span class="block text-sm font-semibold text-muted">(eat about 1,780 kcal a day)</span></dd>',
+    );
+  });
+
+  it('shows a surplus day as +200 in coral, read out as 200 over', () => {
+    const f = specWeek({ now: THURSDAY_END });
+    const forecast = { ...f, days: f.days.map((d, i) => (i === 1 ? { ...d, deficit: -200 } : d)) };
+    const html = render({ forecast, unit: 'kcal', todayIndex: 3 });
+    expect(html).toMatch(/aria-label="Tuesday 15 December, 200 over"/);
+    expect(html).toMatch(/<span class="[^"]*text-coral-ink[^"]*">\+200<\/span>/);
+    expect(html).toMatch(/aria-label="Monday 14 December, 980 deficit"/);
+  });
+
+  it('never shows a minus sign before a figure', () => {
+    const f = specWeek({ now: THURSDAY_END });
+    const past = specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
+    const overDays = (w: WeekForecast) => ({ ...w, days: w.days.map((d, i) => (i < 2 ? { ...d, deficit: -200 } : d)) });
+    const cases = [
+      render({ forecast: f, unit: 'kcal', todayIndex: 3, showStatus: true }),
+      render({ forecast: f, unit: 'kj', todayIndex: 3, showStatus: true }),
+      render({ forecast: { ...overDays(f), soFar: -200, gap: 4600, projected: -300 }, unit: 'kcal', todayIndex: 3 }),
+      render({ forecast: { ...overDays(f), soFar: -3, gap: 0, projected: -2 }, unit: 'kj', todayIndex: 3 }),
+      render({ forecast: past, unit: 'kcal', todayIndex: -1 }),
+      render({ forecast: { ...overDays(past), soFar: -500 }, unit: 'kcal', todayIndex: -1 }),
+    ];
+    for (const html of cases) expect(readable(html)).not.toMatch(/-\d/);
   });
 
   it('has no projected line for a finished week', () => {
@@ -177,29 +248,42 @@ describe('ForecastStrip', () => {
 });
 
 describe('dayFlagNotes', () => {
-  it('counts days with no food and days with unconfirmed meals', () => {
-    const f = specWeek({ now: new Date('2026-12-17T10:00:00Z') });
+  // The spec week's goal intake is 1,950. A minimum of 2,000 sits above it; 1,600 below it.
+  const noonThursday = new Date('2026-12-17T10:00:00Z');
+
+  it('counts days under the minimum and days with unconfirmed meals, each linking to its first day', () => {
+    const f = specWeek({ now: noonThursday, floorKcal: 2000 });
     const flagged = {
       ...f,
       days: f.days.map((d, i) => ({
         ...d,
-        flags: i === 0 ? (['neutral', 'unconfirmed'] as const).slice() : i === 1 ? (['neutral'] as const).slice() : [],
+        flags: i === 1 ? (['below-minimum', 'unconfirmed'] as const).slice() : i === 2 ? (['below-minimum'] as const).slice() : [],
       })),
     };
     expect(dayFlagNotes(flagged)).toEqual([
-      { text: '2 days have no food logged and are counted at your target.', href: null },
-      { text: "1 day has meals you haven't confirmed.", href: `/week?start=${f.days[0].day}&day=${f.days[0].day}` },
+      { text: '2 days have less than your minimum logged and are counted at it.', href: `/today?day=${f.days[1].day}` },
+      { text: "1 day has meals you haven't confirmed.", href: `/today?day=${f.days[1].day}` },
     ]);
   });
 
-  it('the unconfirmed note links to the first unconfirmed day', () => {
-    const f = specWeek({ now: new Date('2026-12-17T10:00:00Z') });
+  it('says the days count at the target when the goal intake is at or above the minimum', () => {
+    const f = specWeek({ now: noonThursday, floorKcal: 1600 });
+    const flagged = { ...f, days: f.days.map((d, i) => ({ ...d, flags: i < 3 ? ['below-minimum' as const] : [] })) };
+    expect(dayFlagNotes(flagged)).toEqual([
+      { text: '3 days have less than your minimum logged and are counted at your target.', href: `/today?day=${f.days[0].day}` },
+    ]);
+    const level = { ...flagged, minimumKcal: flagged.goalIntake };
+    expect(dayFlagNotes(level)[0].text).toBe('3 days have less than your minimum logged and are counted at your target.');
+  });
+
+  it('the unconfirmed note links to the first unconfirmed day on Today', () => {
+    const f = specWeek({ now: noonThursday });
     const flagged = {
       ...f,
       days: f.days.map((d, i) => ({ ...d, flags: i === 1 || i === 2 ? (['unconfirmed'] as const).slice() : [] })),
     };
     expect(dayFlagNotes(flagged)).toEqual([
-      { text: "2 days have meals you haven't confirmed.", href: `/week?start=${f.days[0].day}&day=${f.days[1].day}` },
+      { text: "2 days have meals you haven't confirmed.", href: `/today?day=${f.days[1].day}` },
     ]);
   });
 
@@ -209,11 +293,56 @@ describe('dayFlagNotes', () => {
   });
 
   it('uses the singular for one day', () => {
-    const f = specWeek({ now: THURSDAY_END });
-    const one = { ...f, days: f.days.map((d, i) => ({ ...d, flags: i === 5 ? ['neutral' as const] : [] })) };
-    expect(dayFlagNotes(one)).toEqual([
-      { text: '1 day has no food logged and is counted at your target.', href: null },
+    const one = (floorKcal: number) => {
+      const f = specWeek({ now: THURSDAY_END, floorKcal });
+      return { ...f, days: f.days.map((d, i) => ({ ...d, flags: i === 2 ? ['below-minimum' as const] : [] })) };
+    };
+    expect(dayFlagNotes(one(2000))).toEqual([
+      { text: '1 day has less than your minimum logged and is counted at it.', href: '/today?day=2026-12-16' },
     ]);
+    expect(dayFlagNotes(one(1600))[0].text).toBe('1 day has less than your minimum logged and is counted at your target.');
+  });
+});
+
+describe('pastDayNote', () => {
+  const week = (minimumKcal: number, goalIntake: number): WeekForecast => ({
+    ...specWeek({ now: THURSDAY_END }),
+    minimumKcal,
+    goalIntake,
+  });
+  const day = (f: WeekForecast, committed: number, flags: DayResult['flags']): DayResult => ({ ...f.days[0], committed, flags });
+
+  it('names what was logged, exactly, and the minimum it counts at instead, rounded to 10', () => {
+    const f = week(1855, 1680);
+    expect(pastDayNote(day(f, 569, ['below-minimum']), f, 'kcal')).toBe('Only 569 kcal logged, so it counts at your minimum (1,860).');
+    expect(pastDayNote(day(f, 569, ['below-minimum', 'unconfirmed']), f, 'kcal')).toBe(
+      'Only 569 kcal logged, so it counts at your minimum (1,860).',
+    );
+  });
+
+  it('counts at the target when the goal intake is at or above the minimum', () => {
+    const f = week(1600, 1950);
+    expect(pastDayNote(day(f, 569, ['below-minimum']), f, 'kcal')).toBe('Only 569 kcal logged, so it counts at your target (1,950).');
+    expect(pastDayNote(day(f, 0, ['below-minimum']), f, 'kcal')).toBe('No food logged, so it counts at your target (1,950).');
+    const g = week(1600, 1946);
+    expect(pastDayNote(day(g, 569, ['below-minimum']), g, 'kcal')).toBe('Only 569 kcal logged, so it counts at your target (1,950).');
+  });
+
+  it('says no food was logged for an empty day', () => {
+    const f = week(1855, 1680);
+    expect(pastDayNote(day(f, 0, ['below-minimum']), f, 'kcal')).toBe('No food logged, so it counts at your minimum (1,860).');
+  });
+
+  it('gives both figures in kJ for a kJ owner', () => {
+    const f = week(1855, 1680);
+    // 569 kcal = 2,380.7 kJ, shown exactly; 1,855 kcal = 7,761.3 kJ, rounded to 10.
+    expect(pastDayNote(day(f, 569, ['below-minimum']), f, 'kj')).toBe('Only 2,381 kJ logged, so it counts at your minimum (7,760).');
+  });
+
+  it('notes planned meals not yet confirmed, or nothing', () => {
+    const f = week(1855, 1680);
+    expect(pastDayNote(day(f, 2100, ['unconfirmed']), f, 'kcal')).toBe('Includes planned meals you haven’t confirmed.');
+    expect(pastDayNote(day(f, 2100, []), f, 'kcal')).toBeNull();
   });
 });
 
@@ -236,54 +365,136 @@ describe('carryOffer', () => {
 
 
 describe('pastWeekText', () => {
-  const pastWeek = () => specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
+  const pastWeek = (floorKcal = 1600) =>
+    specWeek({ now: new Date('2026-12-22T10:00:00Z'), floorKcal, foodKcal: [2075, 2075, 2075] });
   const withNeutral = (f: WeekForecast, n: number): WeekForecast => ({
     ...f,
-    days: f.days.map((d, i) => ({ ...d, flags: i < n ? ['neutral' as const] : [] })),
+    days: f.days.map((d, i) => ({ ...d, flags: i < n ? ['below-minimum' as const] : [] })),
   });
 
   it('shows the final figure alone when every day had food', () => {
-    expect(pastWeekText(withNeutral(pastWeek(), 0), 'kcal')).toBe('Final -6,830 of -7,700');
+    expect(pastWeekText(withNeutral(pastWeek(), 0), 'kcal')).toBe('Final 6,830 of 7,700 deficit');
   });
 
-  it('adds the number of days counted at target', () => {
-    expect(pastWeekText(withNeutral(pastWeek(), 3), 'kcal')).toBe('Final -6,830 of -7,700 (3 days counted at target)');
+  it('adds the number of days counted at the minimum, or at the target when that is higher', () => {
+    // Goal intake 1,950: a minimum of 2,000 sits above it, 1,600 below it.
+    expect(pastWeekText(withNeutral(pastWeek(2000), 2), 'kcal')).toBe('Final 6,830 of 7,700 deficit (2 days counted at your minimum)');
+    expect(pastWeekText(withNeutral(pastWeek(1600), 3), 'kcal')).toBe('Final 6,830 of 7,700 deficit (3 days counted at your target)');
   });
 
   it('uses the singular for one day', () => {
-    expect(pastWeekText(withNeutral(pastWeek(), 1), 'kcal')).toBe('Final -6,830 of -7,700 (1 day counted at target)');
+    expect(pastWeekText(withNeutral(pastWeek(2000), 1), 'kcal')).toBe('Final 6,830 of 7,700 deficit (1 day counted at your minimum)');
+    expect(pastWeekText(withNeutral(pastWeek(1600), 1), 'kcal')).toBe('Final 6,830 of 7,700 deficit (1 day counted at your target)');
   });
 
-  it('says no food was logged when all seven days were neutral', () => {
-    const empty = specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [] });
-    const allNeutral = {
-      ...withNeutral(empty, 7),
-      soFar: 7700,
-    };
-    expect(pastWeekText(allNeutral, 'kcal')).toBe('No food logged');
+  it('says over, against the target, for a week that ended in surplus', () => {
+    expect(pastWeekText({ ...withNeutral(pastWeek(), 0), soFar: -200 }, 'kcal')).toBe('Final 200 over, against 7,700 deficit');
+  });
+
+  it('says no food was logged only when every day has nothing on it', () => {
+    const f = withNeutral(pastWeek(), 7);
+    const empty = { ...f, soFar: 7700, days: f.days.map((d) => ({ ...d, committed: 0 })) };
+    expect(pastWeekText(empty, 'kcal')).toBe('No food logged');
+    // Every day short of the minimum, but one has a little food: the week has a final figure.
+    const short = { ...empty, days: empty.days.map((d, i) => (i === 3 ? { ...d, committed: 569 } : d)) };
+    expect(pastWeekText(short, 'kcal')).toBe('Final 7,700 of 7,700 deficit (7 days counted at your target)');
   });
 });
 
-describe('deficitParts', () => {
-  it('shows the deficit still to go, rounded to 10', () => {
-    expect(deficitParts(1254, 'kcal')).toEqual({
-      beyond: false,
-      label: 'Deficit to go today',
-      figure: '1,250',
-      unitName: 'kcal',
+describe('deficitAmount', () => {
+  it('gives the positive figure rounded to 10, without the unit', () => {
+    expect(deficitAmount(1254, 'kcal')).toEqual({ figure: '1,250', over: false });
+    expect(deficitAmount(1254, 'kj')).toEqual({ figure: '5,250', over: false });
+  });
+
+  it('is over only when the rounded figure is below zero', () => {
+    expect(deficitAmount(-120, 'kcal')).toEqual({ figure: '120', over: true });
+    expect(deficitAmount(-3, 'kcal')).toEqual({ figure: '0', over: false });
+    expect(deficitAmount(-1, 'kj')).toEqual({ figure: '0', over: false });
+    expect(deficitAmount(-5, 'kj')).toEqual({ figure: '20', over: true });
+  });
+});
+
+describe('dayHeadline', () => {
+  const o = (deficit: number, room = 1680, guardGap: number | null = null, exercise = 0): DayOutlook =>
+    ({ target: 550, deficit, room, goalIntake: 1680, guardGap, exercise });
+  it('reads on target in the morning', () => {
+    expect(dayHeadline(o(550), 'kcal')).toEqual({
+      tone: 'on',
+      headline: '550 kcal deficit today',
+      detail: 'Target 550 · on target',
+      room: '1,680 kcal left to eat and stay on target',
+      guard: null,
+    });
+  });
+  it('reads ahead, short and over', () => {
+    expect(dayHeadline(o(1050), 'kcal')).toMatchObject({ tone: 'ahead', headline: '1,050 kcal deficit today', detail: 'Target 550 · 500 ahead' });
+    expect(dayHeadline(o(350, 0), 'kcal')).toMatchObject({ tone: 'short', headline: '350 kcal deficit today', detail: 'Target 550 · 200 short', room: 'Nothing left to eat without going short' });
+    expect(dayHeadline(o(-200, -750), 'kcal')).toMatchObject({ tone: 'over', headline: 'No deficit today', detail: '200 kcal over your burn · target 550' });
+  });
+  it('compares in the owner\'s unit after rounding', () => {
+    // 554 kcal = 2,317.9 kJ (2,320) against 550 kcal = 2,301.2 kJ (2,300): the detail agrees with the figures shown.
+    expect(dayHeadline(o(554), 'kj')).toMatchObject({
+      tone: 'ahead',
+      headline: '2,320 kJ deficit today',
+      detail: 'Target 2,300 · 20 ahead',
+      room: '7,030 kJ left to eat and stay on target',
+    });
+  });
+  it('states the gap to the minimum, less any workout, or that the workout covers it, rounded to 10', () => {
+    expect(dayHeadline(o(550, 1680, 175), 'kcal').guard).toBe('Your minimum is 1,860 kcal, 180 more than your goal allows. A workout burning 180 kcal covers it.');
+    expect(dayHeadline(o(650, 1680, 175, 100), 'kcal').guard).toBe('Your minimum is 1,860 kcal, 180 more than your goal allows. A workout burning 80 kcal covers it.');
+    expect(dayHeadline(o(750, 1680, 175, 200), 'kcal').guard).toBe('Today’s workout covers the gap to your minimum.');
+  });
+
+  it('counts within 10 as on target and a rounded zero as no deficit, never "0 over"', () => {
+    expect(dayHeadline(o(546), 'kcal')).toMatchObject({ tone: 'on', headline: '550 kcal deficit today', detail: 'Target 550 · on target' });
+    expect(dayHeadline(o(544), 'kcal')).toMatchObject({ tone: 'short', detail: 'Target 550 · 10 short' });
+    expect(dayHeadline(o(-4, -754), 'kcal')).toEqual({
+      tone: 'short',
+      headline: 'No deficit today',
+      detail: 'Target 550 · 550 short',
+      room: 'Nothing left to eat without going short',
+      guard: null,
     });
   });
 
-  it('says the target is passed only when the rounded figure is below zero', () => {
-    expect(deficitParts(-120, 'kcal')).toEqual({
-      beyond: true,
-      label: 'Past today’s deficit target',
-      figure: '120',
-      unitName: 'kcal',
-    });
-    expect(deficitParts(-3, 'kcal')).toMatchObject({ beyond: false, figure: '0' });
-    expect(deficitParts(-1, 'kj')).toMatchObject({ beyond: false, figure: '0', unitName: 'kJ' });
-    expect(deficitParts(-5, 'kj')).toMatchObject({ beyond: true, figure: '20', unitName: 'kJ' });
+  it('treats a room that rounds to nothing as nothing left', () => {
+    expect(dayHeadline(o(550, 4), 'kcal').room).toBe('Nothing left to eat without going short');
+    expect(dayHeadline(o(550, 6), 'kcal').room).toBe('10 kcal left to eat and stay on target');
+  });
+
+  it('says the workout covers the gap once what is left of it rounds to nothing', () => {
+    // A remainder of 3 rounds to 0, so the workout covers it; 7 rounds to 10.
+    expect(dayHeadline(o(722, 1680, 175, 172), 'kcal').guard).toBe('Today’s workout covers the gap to your minimum.');
+    expect(dayHeadline(o(718, 1680, 175, 168), 'kcal').guard).toBe(
+      'Your minimum is 1,860 kcal, 180 more than your goal allows. A workout burning 10 kcal covers it.',
+    );
+    expect(dayHeadline(o(725, 1680, 175, 175), 'kcal').guard).toBe('Today’s workout covers the gap to your minimum.');
+  });
+
+  it('leaves out the guard line when the gap rounds to nothing', () => {
+    expect(dayHeadline(o(550, 1680, 4), 'kcal').guard).toBeNull();
+    expect(dayHeadline(o(550, 1680, 5), 'kcal').guard).toBe(
+      'Your minimum is 1,690 kcal, 10 more than your goal allows. A workout burning 10 kcal covers it.',
+    );
+    // 1 kcal = 4.2 kJ, which rounds to nothing.
+    expect(dayHeadline(o(550, 1680, 1), 'kj').guard).toBeNull();
+  });
+
+  it('gives the guard line in kJ, rounded to 10, for a kJ owner', () => {
+    // 1,855 kcal = 7,761.3 kJ; 175 kcal = 732.2 kJ; 75 kcal = 313.8 kJ.
+    expect(dayHeadline(o(650, 1680, 175, 100), 'kj').guard).toBe(
+      'Your minimum is 7,760 kJ, 730 more than your goal allows. A workout burning 310 kJ covers it.',
+    );
+    expect(dayHeadline(o(550, 1680, 175), 'kj').guard).toBe(
+      'Your minimum is 7,760 kJ, 730 more than your goal allows. A workout burning 730 kJ covers it.',
+    );
+    // What is left is decided in kJ: 1 kcal (4.2 kJ) rounds to nothing, 2 kcal (8.4 kJ) to 10.
+    expect(dayHeadline(o(724, 1680, 175, 174), 'kj').guard).toBe('Today’s workout covers the gap to your minimum.');
+    expect(dayHeadline(o(723, 1680, 175, 173), 'kj').guard).toBe(
+      'Your minimum is 7,760 kJ, 730 more than your goal allows. A workout burning 10 kJ covers it.',
+    );
   });
 });
 
@@ -316,9 +527,17 @@ describe('weekDayCells', () => {
     const f = specWeek({ now: THURSDAY_END });
     const cells = weekDayCells(f, 'kcal');
     expect(cells.map((c) => c.name)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
-    expect(cells[0]).toEqual({ day: '2026-12-14', name: 'Mon', status: 'past', value: '-980' });
-    expect(cells[3].status).toBe('today');
-    expect(cells[3].value).toBe('Today');
-    expect(cells[4]).toEqual({ day: '2026-12-18', name: 'Fri', status: 'future', value: '' });
+    expect(cells[0]).toEqual({ day: '2026-12-14', name: 'Mon', status: 'past', value: '980', over: false });
+    expect(cells[3]).toMatchObject({ status: 'today', value: 'Today', over: false });
+    expect(cells[4]).toEqual({ day: '2026-12-18', name: 'Fri', status: 'future', value: '', over: false });
+  });
+
+  it('shows a past deficit as a positive figure and a surplus as +N, marked over', () => {
+    const f = specWeek({ now: THURSDAY_END });
+    const days = f.days.map((d, i) => (i === 0 ? { ...d, deficit: 1660 } : i === 1 ? { ...d, deficit: -200 } : i === 2 ? { ...d, deficit: -3 } : d));
+    const cells = weekDayCells({ ...f, days }, 'kcal');
+    expect(cells[0]).toMatchObject({ value: '1,660', over: false });
+    expect(cells[1]).toMatchObject({ value: '+200', over: true });
+    expect(cells[2]).toMatchObject({ value: '0', over: false });
   });
 });
