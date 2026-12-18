@@ -121,9 +121,10 @@ export function pastWeekText(f: WeekForecast, unit: EnergyUnit): string {
  */
 export function pastDayNote(result: DayResult, f: WeekForecast, unit: EnergyUnit): string | null {
   if (result.flags.includes('below-minimum')) {
+    // The minimum or target rounds to 10 like every other figure; what was logged stays exact.
     const at = countsAtMinimum(f)
-      ? `your minimum (${formatEnergyNumber(f.minimumKcal, unit)})`
-      : `your target (${formatEnergyNumber(f.goalIntake, unit)})`;
+      ? `your minimum (${formatEnergyNumber(f.minimumKcal, unit, 10)})`
+      : `your target (${formatEnergyNumber(f.goalIntake, unit, 10)})`;
     const logged =
       roundedEnergy(result.committed, unit) > 0 ? `Only ${formatEnergy(result.committed, unit)} logged` : 'No food logged';
     return `${logged}, so it counts at ${at}.`;
@@ -228,18 +229,20 @@ export function dayHeadline(o: DayOutlook, unit: EnergyUnit): DayHeadline {
 }
 
 /**
- * "Your minimum is 1,855 kcal, 175 more than your goal allows. A workout burning 175 kcal covers it."
- * Every figure is in whole units of the owner's unit: the minimum is their own setting, and the
- * gap and what a workout still has to burn are small enough that rounding to 10 would mislead.
- * Once the day's workout burns at least the gap, it covers it.
+ * "Your minimum is 1,860 kcal, 180 more than your goal allows. A workout burning 180 kcal covers it."
+ * Every figure rounds to 10 in the owner's unit, as the week card's minimum does, and the line is
+ * decided on the rounded figures: none when the gap rounds to nothing, and the workout covers it
+ * once what is left of the gap rounds to nothing.
  */
 function guardLine(o: DayOutlook, unit: EnergyUnit): string | null {
-  if (o.guardGap === null || roundedEnergy(o.guardGap, unit) <= 0) return null;
-  if (o.exercise >= o.guardGap) return 'Today’s workout covers the gap to your minimum.';
-  const minimum = formatEnergy(o.goalIntake + o.guardGap, unit);
-  const gap = formatEnergyNumber(o.guardGap, unit);
-  const workout = formatEnergy(o.guardGap - o.exercise, unit);
-  return `Your minimum is ${minimum}, ${gap} more than your goal allows. A workout burning ${workout} covers it.`;
+  if (o.guardGap === null) return null;
+  const gap = roundedEnergy(o.guardGap, unit, 10);
+  if (gap <= 0) return null;
+  const left = roundedEnergy(o.guardGap - o.exercise, unit, 10);
+  if (left <= 0) return 'Today’s workout covers the gap to your minimum.';
+  const minimum = formatEnergy(o.goalIntake + o.guardGap, unit, 10);
+  const workout = formatEnergy(o.guardGap - o.exercise, unit, 10);
+  return `Your minimum is ${minimum}, ${grouped.format(gap)} more than your goal allows. A workout burning ${workout} covers it.`;
 }
 
 export type WeekStatus = { tone: 'ahead' | 'behind'; text: string; day: string };

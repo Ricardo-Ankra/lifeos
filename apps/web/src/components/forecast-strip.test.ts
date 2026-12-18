@@ -312,11 +312,11 @@ describe('pastDayNote', () => {
   });
   const day = (f: WeekForecast, committed: number, flags: DayResult['flags']): DayResult => ({ ...f.days[0], committed, flags });
 
-  it('names what was logged and the minimum it counts at instead', () => {
+  it('names what was logged, exactly, and the minimum it counts at instead, rounded to 10', () => {
     const f = week(1855, 1680);
-    expect(pastDayNote(day(f, 569, ['below-minimum']), f, 'kcal')).toBe('Only 569 kcal logged, so it counts at your minimum (1,855).');
+    expect(pastDayNote(day(f, 569, ['below-minimum']), f, 'kcal')).toBe('Only 569 kcal logged, so it counts at your minimum (1,860).');
     expect(pastDayNote(day(f, 569, ['below-minimum', 'unconfirmed']), f, 'kcal')).toBe(
-      'Only 569 kcal logged, so it counts at your minimum (1,855).',
+      'Only 569 kcal logged, so it counts at your minimum (1,860).',
     );
   });
 
@@ -324,17 +324,19 @@ describe('pastDayNote', () => {
     const f = week(1600, 1950);
     expect(pastDayNote(day(f, 569, ['below-minimum']), f, 'kcal')).toBe('Only 569 kcal logged, so it counts at your target (1,950).');
     expect(pastDayNote(day(f, 0, ['below-minimum']), f, 'kcal')).toBe('No food logged, so it counts at your target (1,950).');
+    const g = week(1600, 1946);
+    expect(pastDayNote(day(g, 569, ['below-minimum']), g, 'kcal')).toBe('Only 569 kcal logged, so it counts at your target (1,950).');
   });
 
   it('says no food was logged for an empty day', () => {
     const f = week(1855, 1680);
-    expect(pastDayNote(day(f, 0, ['below-minimum']), f, 'kcal')).toBe('No food logged, so it counts at your minimum (1,855).');
+    expect(pastDayNote(day(f, 0, ['below-minimum']), f, 'kcal')).toBe('No food logged, so it counts at your minimum (1,860).');
   });
 
   it('gives both figures in kJ for a kJ owner', () => {
     const f = week(1855, 1680);
-    // 569 kcal = 2,380.7 kJ; 1,855 kcal = 7,761.3 kJ.
-    expect(pastDayNote(day(f, 569, ['below-minimum']), f, 'kj')).toBe('Only 2,381 kJ logged, so it counts at your minimum (7,761).');
+    // 569 kcal = 2,380.7 kJ, shown exactly; 1,855 kcal = 7,761.3 kJ, rounded to 10.
+    expect(pastDayNote(day(f, 569, ['below-minimum']), f, 'kj')).toBe('Only 2,381 kJ logged, so it counts at your minimum (7,760).');
   });
 
   it('notes planned meals not yet confirmed, or nothing', () => {
@@ -439,9 +441,9 @@ describe('dayHeadline', () => {
       room: '7,030 kJ left to eat and stay on target',
     });
   });
-  it('states the gap to the minimum, less any workout, or that the workout covers it', () => {
-    expect(dayHeadline(o(550, 1680, 175), 'kcal').guard).toBe('Your minimum is 1,855 kcal, 175 more than your goal allows. A workout burning 175 kcal covers it.');
-    expect(dayHeadline(o(650, 1680, 175, 100), 'kcal').guard).toBe('Your minimum is 1,855 kcal, 175 more than your goal allows. A workout burning 75 kcal covers it.');
+  it('states the gap to the minimum, less any workout, or that the workout covers it, rounded to 10', () => {
+    expect(dayHeadline(o(550, 1680, 175), 'kcal').guard).toBe('Your minimum is 1,860 kcal, 180 more than your goal allows. A workout burning 180 kcal covers it.');
+    expect(dayHeadline(o(650, 1680, 175, 100), 'kcal').guard).toBe('Your minimum is 1,860 kcal, 180 more than your goal allows. A workout burning 80 kcal covers it.');
     expect(dayHeadline(o(750, 1680, 175, 200), 'kcal').guard).toBe('Today’s workout covers the gap to your minimum.');
   });
 
@@ -462,20 +464,36 @@ describe('dayHeadline', () => {
     expect(dayHeadline(o(550, 6), 'kcal').room).toBe('10 kcal left to eat and stay on target');
   });
 
-  it('says the workout covers the gap once it burns at least the gap', () => {
-    expect(dayHeadline(o(720, 1680, 175, 172), 'kcal').guard).toBe(
-      'Your minimum is 1,855 kcal, 175 more than your goal allows. A workout burning 3 kcal covers it.',
+  it('says the workout covers the gap once what is left of it rounds to nothing', () => {
+    // A remainder of 3 rounds to 0, so the workout covers it; 7 rounds to 10.
+    expect(dayHeadline(o(722, 1680, 175, 172), 'kcal').guard).toBe('Today’s workout covers the gap to your minimum.');
+    expect(dayHeadline(o(718, 1680, 175, 168), 'kcal').guard).toBe(
+      'Your minimum is 1,860 kcal, 180 more than your goal allows. A workout burning 10 kcal covers it.',
     );
     expect(dayHeadline(o(725, 1680, 175, 175), 'kcal').guard).toBe('Today’s workout covers the gap to your minimum.');
   });
 
-  it('gives the guard line in whole kJ for a kJ owner', () => {
+  it('leaves out the guard line when the gap rounds to nothing', () => {
+    expect(dayHeadline(o(550, 1680, 4), 'kcal').guard).toBeNull();
+    expect(dayHeadline(o(550, 1680, 5), 'kcal').guard).toBe(
+      'Your minimum is 1,690 kcal, 10 more than your goal allows. A workout burning 10 kcal covers it.',
+    );
+    // 1 kcal = 4.2 kJ, which rounds to nothing.
+    expect(dayHeadline(o(550, 1680, 1), 'kj').guard).toBeNull();
+  });
+
+  it('gives the guard line in kJ, rounded to 10, for a kJ owner', () => {
     // 1,855 kcal = 7,761.3 kJ; 175 kcal = 732.2 kJ; 75 kcal = 313.8 kJ.
     expect(dayHeadline(o(650, 1680, 175, 100), 'kj').guard).toBe(
-      'Your minimum is 7,761 kJ, 732 more than your goal allows. A workout burning 314 kJ covers it.',
+      'Your minimum is 7,760 kJ, 730 more than your goal allows. A workout burning 310 kJ covers it.',
     );
     expect(dayHeadline(o(550, 1680, 175), 'kj').guard).toBe(
-      'Your minimum is 7,761 kJ, 732 more than your goal allows. A workout burning 732 kJ covers it.',
+      'Your minimum is 7,760 kJ, 730 more than your goal allows. A workout burning 730 kJ covers it.',
+    );
+    // What is left is decided in kJ: 1 kcal (4.2 kJ) rounds to nothing, 2 kcal (8.4 kJ) to 10.
+    expect(dayHeadline(o(724, 1680, 175, 174), 'kj').guard).toBe('Today’s workout covers the gap to your minimum.');
+    expect(dayHeadline(o(723, 1680, 175, 173), 'kj').guard).toBe(
+      'Your minimum is 7,760 kJ, 730 more than your goal allows. A workout burning 10 kJ covers it.',
     );
   });
 });
