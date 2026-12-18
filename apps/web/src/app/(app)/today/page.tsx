@@ -197,7 +197,7 @@ function Balance({
           )}
           {laterKcal > 0 && (
             <p className={noteText}>
-              Planned later: <EnergyText kcal={laterKcal} unit={unit} />
+              Planned later: <EnergyText kcal={laterKcal} unit={unit} />, already taken off what’s left.
             </p>
           )}
         </div>

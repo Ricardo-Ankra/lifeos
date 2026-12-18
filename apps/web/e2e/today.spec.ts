@@ -275,7 +275,7 @@ test('confirms a planned meal in one tap', async ({ page }) => {
     await expect(page.getByText('Includes snacks, planned and not yet confirmed.')).toBeVisible();
     await expect(page.getByText(/^Planned later:/)).toHaveCount(0);
   } else {
-    await expect(page.getByText(`Planned later: ${energy}`)).toBeVisible();
+    await expect(page.getByText(`Planned later: ${energy}, already taken off what’s left.`, { exact: true })).toBeVisible();
   }
 
   await row.getByRole('button', { name: 'Confirm' }).click();
