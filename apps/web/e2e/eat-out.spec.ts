@@ -85,6 +85,8 @@ test('opens from Today and suggests three dishes', async ({ page }) => {
   await expect(picks(page).nth(0).getByRole('heading')).toHaveText('Grilled chicken salad');
   await expect(picks(page).nth(1).getByRole('heading')).toHaveText('Flame-grilled chicken');
   await expect(page.getByText(/^About [\d,]+ kcal for dinner$/)).toBeVisible();
+  // The e2e profile's goal intake is below its minimum, so the minimum is named under the room.
+  await expect(page.getByText(/^Your minimum is [\d,]+ kcal\.$/)).toBeVisible();
   // Each pick says what it leaves of today.
   await expect(pick(page, 'Flame-grilled chicken').getByText(/^[\d,]+ left today after this$/)).toBeVisible();
 });

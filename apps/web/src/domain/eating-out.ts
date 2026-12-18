@@ -25,13 +25,24 @@ export type CheckRow = { dishId: string | null; dish: CheckedDish; lighter: { ch
 export type PlannedMeal = { id: string; slot: Slot; name: string; kcal: number; status: PlanStatus };
 export type EatOutDay = {
   day: Day;
+  /** The goal intake, which may sit below the minimum. */
   dailyTargetKcal: number;
+  /** The minimum intake: food up to it never sets the week back. */
+  minimumKcal: number;
   loggedKcal: number;
   planned: PlannedMeal[];
   startMeal: Slot;
   mainsAhead: Slot[];
 };
-export type DishEffect = { kind: 'left' | 'over' | 'more-over'; kcal: number };
+/**
+ * What a dish does to today. `kcal` is what is left, or how far past the goal the day goes
+ * (the dish itself for `more-over`). `weekKcal` is the part past the higher of the goal intake
+ * and the minimum, which is all the week counts.
+ */
+export type DishEffect =
+  | { kind: 'left'; kcal: number }
+  | { kind: 'within-minimum'; kcal: number }
+  | { kind: 'over' | 'more-over'; kcal: number; weekKcal: number };
 export type MealRoom = { kcal: number; laterMeals: Slot[] };
 
 const MAIN_MEALS: readonly Slot[] = ['breakfast', 'lunch', 'dinner'];
@@ -109,19 +120,40 @@ export function pickDishes(dishes: DishView[], roomKcal: number): { picks: DishV
   return { picks, noneFit: candidates.length > 0 && fits.length === 0 };
 }
 
-export function dishEffect(leftKcal: number, dishKcal: number): DishEffect {
+/** How far the minimum sits above the goal intake, or 0 when it does not. */
+export function minimumGap(day: EatOutDay): number {
+  return Math.max(0, day.minimumKcal - day.dailyTargetKcal);
+}
+
+/**
+ * `leftKcal` is the room against the goal intake and `minimumGapKcal` is `minimumGap`. Past the
+ * goal but within the minimum, the week does not move, since a day counts at least at the minimum.
+ */
+export function dishEffect(leftKcal: number, dishKcal: number, minimumGapKcal: number): DishEffect {
   const dish = Math.round(dishKcal);
   const after = Math.round(leftKcal) - dish;
   if (after >= 0) return { kind: 'left', kcal: after };
-  if (leftKcal >= 0) return { kind: 'over', kcal: -after };
-  return { kind: 'more-over', kcal: dish };
+  const afterMinimum = Math.round(leftKcal + minimumGapKcal) - dish;
+  if (afterMinimum >= 0) return { kind: 'within-minimum', kcal: -after };
+  // A day already past the minimum before the dish counts the whole dish against the week.
+  const weekKcal = Math.min(dish, -afterMinimum);
+  if (leftKcal >= 0) return { kind: 'over', kcal: -after, weekKcal };
+  return { kind: 'more-over', kcal: dish, weekKcal };
 }
 
 export function effectText(effect: DishEffect, unit: EnergyUnit): string {
   const n = formatEnergyNumber(effect.kcal, unit);
   if (effect.kind === 'left') return `${n} left today after this`;
-  if (effect.kind === 'over') return `${n} over today, which sets the week back by ${n}`;
-  return `Another ${n} over today, which sets the week back by ${n}`;
+  if (effect.kind === 'within-minimum') return `${n} over today’s goal, still within your minimum`;
+  const week = formatEnergyNumber(effect.weekKcal, unit);
+  if (effect.kind === 'over') return `${n} over today, which sets the week back by ${week}`;
+  return `Another ${n} over today, which sets the week back by ${week}`;
+}
+
+/** The muted line under the room when the goal intake is below the minimum. */
+export function minimumText(day: EatOutDay, unit: EnergyUnit): string | null {
+  if (day.dailyTargetKcal >= day.minimumKcal) return null;
+  return `Your minimum is ${formatEnergy(day.minimumKcal, unit, 10)}.`;
 }
 
 export function roomText(room: MealRoom, meal: Slot, unit: EnergyUnit): string | null {

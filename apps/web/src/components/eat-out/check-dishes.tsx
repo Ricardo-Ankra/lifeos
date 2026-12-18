@@ -32,6 +32,7 @@ export function CheckDishes({
   where,
   unit,
   leftKcal,
+  minimumGapKcal,
   online,
   logging,
   onLog,
@@ -43,6 +44,8 @@ export function CheckDishes({
   where: RestaurantRef;
   unit: EnergyUnit;
   leftKcal: number;
+  /** How far the minimum sits above the goal intake, or 0. */
+  minimumGapKcal: number;
   online: boolean;
   /** True while any dish is being logged. */
   logging: boolean;
@@ -153,6 +156,7 @@ export function CheckDishes({
                 comesWith={current ? current.comesWith : row.dish.comesWith}
                 figure={figure}
                 leftKcal={leftKcal}
+                minimumGapKcal={minimumGapKcal}
                 unit={unit}
                 onLog={() => onLog(key, ref, null)}
                 pending={logging || !online}

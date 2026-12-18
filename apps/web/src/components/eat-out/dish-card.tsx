@@ -15,6 +15,7 @@ export function DishCard({
   comesWith,
   figure,
   leftKcal,
+  minimumGapKcal,
   unit,
   onLog,
   pending,
@@ -24,7 +25,10 @@ export function DishCard({
   name: string;
   comesWith: string | null;
   figure: Nutrition;
+  /** The room against the goal intake. */
   leftKcal: number;
+  /** How far the minimum sits above the goal intake, or 0. */
+  minimumGapKcal: number;
   unit: EnergyUnit;
   onLog: () => void;
   /** True while any dish is being logged, so no second one can start. */
@@ -33,7 +37,7 @@ export function DishCard({
   children?: ReactNode;
 }) {
   const titleId = useId();
-  const effect = dishEffect(leftKcal, figure.kcal);
+  const effect = dishEffect(leftKcal, figure.kcal, minimumGapKcal);
   return (
     <li aria-labelledby={titleId} className="flex flex-col gap-2 border-t border-line py-4 first:border-t-0 first:pt-2">
       <div>

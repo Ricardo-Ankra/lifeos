@@ -29,9 +29,10 @@ describe('loadEatOutDay', () => {
     await addFoodEntry(db, userId, { name: 'Toast', value: 250, unit: 'kcal' }, NOW);
     await addFoodEntry(db, userId, { name: 'Apple', value: 418.4, unit: 'kj' }, NOW);
     await addFoodEntry(db, userId, { name: 'Yesterday', value: 900, unit: 'kcal', day: '2026-12-15' }, NOW);
-    const day = await loadEatOutDay(db, userId, 2000, NOW);
+    const day = await loadEatOutDay(db, userId, 2000, 1500, NOW);
     expect(day.day).toBe(TODAY);
     expect(day.dailyTargetKcal).toBe(2000);
+    expect(day.minimumKcal).toBe(1500);
     expect(day.loggedKcal).toBeCloseTo(350);
     expect(day.planned).toEqual([]);
   });
@@ -44,7 +45,7 @@ describe('loadEatOutDay', () => {
     const dinner = await plan(TODAY, 'dinner');
     await confirmPlanItem(db, userId, breakfast, NOW);
     await skipPlanItem(db, userId, dinner, NOW);
-    const day = await loadEatOutDay(db, userId, 2000, NOW);
+    const day = await loadEatOutDay(db, userId, 2000, 1500, NOW);
     expect(day.planned).toEqual([
       { id: breakfast, slot: 'breakfast', name: 'Stew', kcal: 300, status: 'confirmed' },
       { id: lunch, slot: 'lunch', name: 'Stew', kcal: 300, status: 'planned' },
@@ -59,7 +60,7 @@ describe('loadEatOutDay', () => {
     await plan(TODAY, 'lunch', [kid.id]);
     await plan('2026-12-17', 'lunch');
     const shared = await plan(TODAY, 'dinner', [owner.id, kid.id]);
-    const day = await loadEatOutDay(db, userId, 2000, NOW);
+    const day = await loadEatOutDay(db, userId, 2000, 1500, NOW);
     expect(day.planned.map((p) => [p.id, p.kcal])).toEqual([[shared, 600]]);
   });
 
@@ -68,14 +69,14 @@ describe('loadEatOutDay', () => {
     const lateNight = new Date('2026-12-16T23:30:00Z'); // 01:30 on the 17th, still the 16th's log day
     const dinner = await plan(TODAY, 'dinner');
     for (const now of [new Date('2026-12-16T05:00:00Z'), NOW, lateNight]) {
-      const day = await loadEatOutDay(db, userId, 2000, now);
+      const day = await loadEatOutDay(db, userId, 2000, 1500, now);
       expect(day.startMeal).toBe(startMeal(now));
       expect(day.mainsAhead).toEqual(mainsAhead(now));
     }
-    const late = await loadEatOutDay(db, userId, 2000, lateNight);
+    const late = await loadEatOutDay(db, userId, 2000, 1500, lateNight);
     expect(late).toMatchObject({ day: TODAY, startMeal: 'dinner', mainsAhead: [] });
     expect(late.planned.map((p) => p.id)).toEqual([dinner]);
-    expect((await loadEatOutDay(db, userId, 2000, new Date('2026-12-16T05:00:00Z'))).startMeal).toBe('breakfast');
+    expect((await loadEatOutDay(db, userId, 2000, 1500, new Date('2026-12-16T05:00:00Z'))).startMeal).toBe('breakfast');
   });
 
   it("shows nothing of another owner's day", async () => {
@@ -83,7 +84,7 @@ describe('loadEatOutDay', () => {
     await plan(TODAY, 'lunch');
     await addFoodEntry(db, userId, { name: 'Toast', value: 250, unit: 'kcal' }, NOW);
     const other = await addOtherUser(db);
-    const day = await loadEatOutDay(db, other, 1800, NOW);
+    const day = await loadEatOutDay(db, other, 1800, 1500, NOW);
     expect(day).toMatchObject({ loggedKcal: 0, planned: [] });
   });
 });
