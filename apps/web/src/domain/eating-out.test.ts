@@ -86,6 +86,11 @@ describe('mealRoom and leftToday', () => {
     expect(mealRoom(day({ loggedKcal: 0, mainsAhead: ['dinner'] }), 'snack', [])).toEqual({ kcal: 1300, laterMeals: ['dinner'] });
     expect(mealRoom(day({ loggedKcal: 0, mainsAhead: [] }), 'snack', [])).toEqual({ kcal: 2000, laterMeals: [] });
   });
+  it('takes whatever daily figure it is given, so Eating out follows the goal intake', () => {
+    expect(leftToday(day({ dailyTargetKcal: 1700, loggedKcal: 400 }), [])).toBe(1300);
+    expect(mealRoom(day({ dailyTargetKcal: 1700, loggedKcal: 0, mainsAhead: [] }), 'snack', [])).toEqual({ kcal: 1700, laterMeals: [] });
+    expect(mealRoom(day({ dailyTargetKcal: 2300, loggedKcal: 0, mainsAhead: [] }), 'snack', [])).toEqual({ kcal: 2300, laterMeals: [] });
+  });
   it('lists replaceable meals in the slot', () => {
     const d = day({ planned: [meal('a', 'lunch', 500), meal('b', 'lunch', 100, 'skipped'), meal('c', 'dinner', 600)] });
     expect(replaceable(d, 'lunch').map((m) => m.id)).toEqual(['a']);

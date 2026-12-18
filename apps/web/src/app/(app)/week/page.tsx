@@ -69,6 +69,7 @@ function DayPanel({
   weekStart,
   days,
   targetIntake,
+  minimumKcal,
 }: {
   plan: DayPlan;
   eaters: EaterView[];
@@ -78,6 +79,8 @@ function DayPanel({
   weekStart: Day;
   days: Day[];
   targetIntake: number;
+  /** Set only when the goal intake is below the minimum, so the day can say where the floor is. */
+  minimumKcal: number | null;
 }) {
   const total = plan.total ?? ZERO;
   const titleId = `day-title-${plan.day}`;
@@ -90,9 +93,14 @@ function DayPanel({
           </h2>
           <p className="text-sm font-semibold text-muted">
             <span className="font-bold text-ink">{formatEnergy(total.kcal, unit).replace(/ (kcal|kJ)$/, '')}</span> of{' '}
-            <EnergyText kcal={targetIntake} unit={unit} />
+            <EnergyText kcal={targetIntake} unit={unit} roundTo={10} />
           </p>
         </div>
+        {minimumKcal !== null && (
+          <p className="text-sm font-semibold text-muted">
+            Your minimum is <EnergyText kcal={minimumKcal} unit={unit} roundTo={10} />.
+          </p>
+        )}
         <p className="text-sm font-semibold text-muted">
           P {Math.round(total.proteinG)} g · C {Math.round(total.carbsG)} g · F {Math.round(total.fatG)} g
         </p>
@@ -199,7 +207,8 @@ export default async function WeekPage({
               today={today}
               weekStart={weekStart}
               days={days}
-              targetIntake={forecast.dailyTarget.intake}
+              targetIntake={forecast.goalIntake}
+              minimumKcal={forecast.goalIntake < forecast.minimumKcal ? forecast.minimumKcal : null}
             />
           ))}
         />

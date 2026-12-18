@@ -91,11 +91,22 @@ test('plans a meal on two days and copies the week', async ({ page }) => {
   expect(range).toMatch(/^\d{1,2}( [A-Z][a-z]{2})? to \d{1,2} [A-Z][a-z]{2}$/);
   await expect(strip.getByRole('heading', { level: 2 })).toHaveText(range);
   const projected = strip.locator('dt:text-is("Projected") + dd');
-  await expect(projected).toHaveText(/^[-+]?[\d,]+ of -[\d,]+$/);
+  await expect(projected).toHaveText(/^[\d,]+( over, against| of) [\d,]+ deficit$/);
   const projectedBefore = await projected.innerText();
 
+  // The day header counts against the goal intake. For this profile that is below the minimum,
+  // so a muted line names the minimum beneath it.
+  const header = page.getByText(/^[\d,]+ of [\d,]+ kcal$/).filter({ visible: true });
+  await expect(header).toHaveCount(1);
+  await expect(header).toHaveText(/^0 of [\d,]+ kcal$/);
+  await expect(page.getByText(/^Your minimum is [\d,]+ kcal\.$/).filter({ visible: true })).toHaveCount(1);
+  const headerBefore = await header.innerText();
+
   await plan(page, 'Breakfast', [/^Monday/, /^Tuesday/]);
-  await expect(projected).not.toHaveText(projectedBefore);
+  // A day ahead counts at least the goal intake, so one small breakfast moves the day's total
+  // but cannot make Projected any better.
+  await expect(header).not.toHaveText(headerBefore);
+  await expect(projected).toHaveText(projectedBefore);
 
   const row = planned(page, 'Breakfast');
   await expect(row).toHaveCount(1);
