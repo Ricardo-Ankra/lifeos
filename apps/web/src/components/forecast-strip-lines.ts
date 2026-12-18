@@ -229,16 +229,16 @@ export function dayHeadline(o: DayOutlook, unit: EnergyUnit): DayHeadline {
 
 /**
  * "Your minimum is 1,855 kcal, 175 more than your goal allows. A workout burning 175 kcal covers it."
- * The minimum and the gap are the owner's own figures, so they are not rounded to 10. With a
- * workout logged, what is left of the gap is, and once that rounds to nothing the workout covers it.
+ * Every figure is in whole units of the owner's unit: the minimum is their own setting, and the
+ * gap and what a workout still has to burn are small enough that rounding to 10 would mislead.
+ * Once the day's workout burns at least the gap, it covers it.
  */
 function guardLine(o: DayOutlook, unit: EnergyUnit): string | null {
   if (o.guardGap === null || roundedEnergy(o.guardGap, unit) <= 0) return null;
-  const rest = o.guardGap - o.exercise;
-  if (roundedEnergy(rest, unit, 10) <= 0) return 'Today’s workout covers the gap to your minimum.';
+  if (o.exercise >= o.guardGap) return 'Today’s workout covers the gap to your minimum.';
   const minimum = formatEnergy(o.goalIntake + o.guardGap, unit);
   const gap = formatEnergyNumber(o.guardGap, unit);
-  const workout = o.exercise > 0 ? formatEnergy(rest, unit, 10) : formatEnergy(o.guardGap, unit);
+  const workout = formatEnergy(o.guardGap - o.exercise, unit);
   return `Your minimum is ${minimum}, ${gap} more than your goal allows. A workout burning ${workout} covers it.`;
 }
 

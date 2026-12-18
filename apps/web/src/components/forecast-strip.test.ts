@@ -441,7 +441,7 @@ describe('dayHeadline', () => {
   });
   it('states the gap to the minimum, less any workout, or that the workout covers it', () => {
     expect(dayHeadline(o(550, 1680, 175), 'kcal').guard).toBe('Your minimum is 1,855 kcal, 175 more than your goal allows. A workout burning 175 kcal covers it.');
-    expect(dayHeadline(o(650, 1680, 175, 100), 'kcal').guard).toBe('Your minimum is 1,855 kcal, 175 more than your goal allows. A workout burning 80 kcal covers it.');
+    expect(dayHeadline(o(650, 1680, 175, 100), 'kcal').guard).toBe('Your minimum is 1,855 kcal, 175 more than your goal allows. A workout burning 75 kcal covers it.');
     expect(dayHeadline(o(750, 1680, 175, 200), 'kcal').guard).toBe('Today’s workout covers the gap to your minimum.');
   });
 
@@ -462,14 +462,20 @@ describe('dayHeadline', () => {
     expect(dayHeadline(o(550, 6), 'kcal').room).toBe('10 kcal left to eat and stay on target');
   });
 
-  it('says the workout covers the gap once what is left of it rounds to nothing', () => {
-    expect(dayHeadline(o(720, 1680, 175, 172), 'kcal').guard).toBe('Today’s workout covers the gap to your minimum.');
+  it('says the workout covers the gap once it burns at least the gap', () => {
+    expect(dayHeadline(o(720, 1680, 175, 172), 'kcal').guard).toBe(
+      'Your minimum is 1,855 kcal, 175 more than your goal allows. A workout burning 3 kcal covers it.',
+    );
+    expect(dayHeadline(o(725, 1680, 175, 175), 'kcal').guard).toBe('Today’s workout covers the gap to your minimum.');
   });
 
-  it('gives the guard line in kJ for a kJ owner', () => {
-    // 1,855 kcal = 7,761.3 kJ; 175 kcal = 732.2 kJ; 75 kcal = 313.8 kJ (310).
+  it('gives the guard line in whole kJ for a kJ owner', () => {
+    // 1,855 kcal = 7,761.3 kJ; 175 kcal = 732.2 kJ; 75 kcal = 313.8 kJ.
     expect(dayHeadline(o(650, 1680, 175, 100), 'kj').guard).toBe(
-      'Your minimum is 7,761 kJ, 732 more than your goal allows. A workout burning 310 kJ covers it.',
+      'Your minimum is 7,761 kJ, 732 more than your goal allows. A workout burning 314 kJ covers it.',
+    );
+    expect(dayHeadline(o(550, 1680, 175), 'kj').guard).toBe(
+      'Your minimum is 7,761 kJ, 732 more than your goal allows. A workout burning 732 kJ covers it.',
     );
   });
 });
