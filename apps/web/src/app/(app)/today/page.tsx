@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
+import { dayArrows } from '@/components/day-arrows';
 import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
 import { FoodRow, WorkoutRow } from '@/components/entry-forms';
@@ -22,7 +23,7 @@ import { PlannedMeals } from '@/components/planned-meals';
 import { ProfileGate } from '@/components/profile-gate';
 import { QuickAdd } from '@/components/quick-add';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
-import { addDays, formatLogDay, formatShortDay, logDayFor, weekStartOf, type Day } from '@/domain/dates';
+import { formatLogDay, formatShortDay, logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import { dayOutlook, type DayOutlook, type DayResult, type Slot, type WeekForecast } from '@/domain/forecast';
 import { joinSlots, todayPlanNotes } from '@/domain/plan';
@@ -35,7 +36,8 @@ import { listRecipes } from '@/server/recipes';
 import { loadWeekForecast } from '@/server/week';
 import { listWorkouts } from '@/server/workouts';
 
-const round = 'grid size-11 place-items-center rounded-full bg-panel text-ink hover:bg-sunken';
+const arrowPill =
+  'inline-flex min-h-11 items-center gap-1 rounded-full bg-panel px-4 text-[0.9375rem] font-bold text-ink hover:bg-sunken';
 
 /** Where a day opens: today has the plain address, so it stays the one saved for offline use. */
 const dayHref = (day: Day, today: Day) => (day === today ? '/today' : `/today?day=${day}`);
@@ -44,23 +46,28 @@ const dayHref = (day: Day, today: Day) => (day === today ? '/today' : `/today?da
 function Header({ day, today }: { day: Day; today: Day }) {
   const past = day !== today;
   const label = formatLogDay(day);
+  const { back, forward } = dayArrows(day, today);
   return (
-    <header className="flex items-center justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className={pageTitle}>{past ? label.split(' ')[0] : 'Today'}</h1>
-        <p className="text-sm font-semibold text-muted">{past ? formatShortDay(day) : label}</p>
+    <header className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className={pageTitle}>{past ? label.split(' ')[0] : 'Today'}</h1>
+          <p className="text-sm font-semibold text-muted">{past ? formatShortDay(day) : label}</p>
+        </div>
+        <SettingsLink from="today" />
       </div>
-      <nav aria-label="Days" className="flex shrink-0 items-center gap-2">
-        <Link href={dayHref(addDays(day, -1), today)} aria-label="Previous day" className={round}>
-          <BackIcon size={22} />
+      <nav aria-label="Days" className="flex items-center justify-between gap-3">
+        <Link href={dayHref(back.day, today)} aria-label={back.label} className={arrowPill}>
+          <BackIcon size={20} />
+          {back.text}
         </Link>
         {/* No way forward from today; the Today tab below brings any day back. */}
-        {past && (
-          <Link href={dayHref(addDays(day, 1), today)} aria-label="Next day" className={round}>
-            <ChevronIcon size={22} />
+        {forward !== null && (
+          <Link href={dayHref(forward.day, today)} aria-label={forward.label} className={arrowPill}>
+            {forward.text}
+            <ChevronIcon size={20} />
           </Link>
         )}
-        <SettingsLink from="today" />
       </nav>
     </header>
   );

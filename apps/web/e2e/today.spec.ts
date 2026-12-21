@@ -362,3 +362,31 @@ test('sends today and days ahead to the plain Today address', async ({ page }) =
   await expect(page).toHaveURL(new RegExp(`day=${dayOffset(-1)}`));
   await expect(page.getByRole('region', { name: 'Day total' })).toBeVisible();
 });
+
+test('the day arrows say which day they open', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/today');
+  const days = page.getByRole('navigation', { name: 'Days' });
+  const back = days.getByRole('link', { name: /^Previous day/ });
+  await expect(back).toHaveAccessibleName(/^Previous day, (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/);
+  await expect(days.getByRole('link', { name: /^Next day/ })).toHaveCount(0);
+
+  await back.click();
+  const forward = days.getByRole('link', { name: /^Next day/ });
+  await expect(forward).toHaveText('Today');
+  await expect(forward).toHaveAccessibleName('Next day, today');
+
+  // The longest day name must not push the gear onto a second line.
+  const h1 = page.getByRole('heading', { level: 1 });
+  for (let i = 0; i < 6 && (await h1.textContent()) !== 'Wednesday'; i++) {
+    const prev = days.getByRole('link', { name: /^Previous day/ });
+    const weekday = ((await prev.getAttribute('aria-label')) ?? '').replace('Previous day, ', '');
+    await prev.click();
+    await expect(h1).toHaveText(weekday);
+  }
+  await expect(h1).toHaveText('Wednesday');
+  const h1Box = (await h1.boundingBox())!;
+  const gearBox = (await page.getByRole('link', { name: 'Settings', exact: true }).boundingBox())!;
+  expect(Math.abs(h1Box.y + h1Box.height / 2 - (gearBox.y + gearBox.height / 2))).toBeLessThan(40);
+  expect(gearBox.y).toBeLessThan(h1Box.y + h1Box.height);
+});
