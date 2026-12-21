@@ -7,9 +7,9 @@ import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
 import { EatOutScreen } from '@/components/eat-out/eat-out-screen';
 import { FindRestaurant } from '@/components/eat-out/find-restaurant';
-import { BackIcon } from '@/components/icons';
+import { LibraryHeader } from '@/components/library-header';
 import { ProfileGate } from '@/components/profile-gate';
-import { pagePad, pageTitle, sectionTitle } from '@/components/ui';
+import { pagePad, sectionTitle } from '@/components/ui';
 import { OfflineNote } from '@/components/week/plan-slot';
 import { logDayFor, weekStartOf } from '@/domain/dates';
 import { restaurantKey } from '@/domain/dish-figures';
@@ -23,21 +23,6 @@ import { loadWeekForecast } from '@/server/week';
 export const maxDuration = 60;
 
 type Params = { r?: string | string[]; name?: string | string[] };
-
-function Header() {
-  return (
-    <header className="flex items-center gap-2">
-      <Link
-        href="/today"
-        aria-label="Back to Today"
-        className="-ml-2 grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-sunken"
-      >
-        <BackIcon size={22} />
-      </Link>
-      <h1 className={pageTitle}>Eating out</h1>
-    </header>
-  );
-}
 
 /** A saved restaurant of this owner's, or null for anything else. Opening it is not a use. */
 async function savedRestaurant(db: Db, userId: string, id: string): Promise<RestaurantView | null> {
@@ -86,11 +71,11 @@ export default async function EatOutPage({ searchParams }: { searchParams: Promi
     return (
       <>
         <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
-          <Header />
+          <LibraryHeader current="restaurants" />
           <ProfileGate />
         </main>
         <DayWatch renderedDay={today} />
-        <BottomTabs active="today" />
+        <BottomTabs active="meals" />
       </>
     );
   }
@@ -106,7 +91,7 @@ export default async function EatOutPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
-        <Header />
+        <LibraryHeader current="restaurants" />
         <OfflineNote />
         {/* Keyed by the restaurant, so an old error does not follow the owner to another one. */}
         <FindRestaurant
@@ -147,7 +132,7 @@ export default async function EatOutPage({ searchParams }: { searchParams: Promi
         )}
       </main>
       <DayWatch renderedDay={today} />
-      <BottomTabs active="today" />
+      <BottomTabs active="meals" />
     </>
   );
 }

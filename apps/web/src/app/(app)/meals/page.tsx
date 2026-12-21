@@ -4,8 +4,8 @@ import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { EnergyText } from '@/components/energy-text';
 import { ChevronIcon, PlusIcon } from '@/components/icons';
-import { SettingsLink } from '@/components/settings-link';
-import { errorText, input, noteText, pagePad, pageTitle, panel, primaryButton, secondaryButton } from '@/components/ui';
+import { LibraryHeader } from '@/components/library-header';
+import { errorText, input, noteText, pagePad, panel, primaryButton, secondaryButton } from '@/components/ui';
 import { getProfile } from '@/server/profile';
 import { listRecipes } from '@/server/recipes';
 
@@ -25,19 +25,15 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <main className={`flex flex-1 flex-col gap-5 ${pagePad}`}>
-        <header className="flex items-center justify-between gap-3">
-          <h1 className={pageTitle}>Meals</h1>
-          <div className="flex items-center gap-2">
-            <Link href="/meals/foods" className={secondaryButton}>
-              My foods
-            </Link>
+        <LibraryHeader
+          current="meals"
+          action={
             <Link href="/meals/new" className={`${primaryButton} gap-1.5`}>
               <PlusIcon size={18} />
               New meal
             </Link>
-            <SettingsLink from="meals" />
-          </div>
-        </header>
+          }
+        />
 
         {recipes.length > FILTER_AFTER && (
           <form method="get" role="search" aria-label="Filter meals" className="flex gap-2">

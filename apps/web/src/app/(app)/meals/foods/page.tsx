@@ -3,9 +3,10 @@ import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { EnergyText } from '@/components/energy-text';
-import { BackIcon, ChevronIcon } from '@/components/icons';
+import { ChevronIcon } from '@/components/icons';
+import { LibraryHeader } from '@/components/library-header';
 import { ScanLabel } from '@/components/scan-label';
-import { errorText, input, noteText, pagePad, pageTitle, panel, secondaryButton } from '@/components/ui';
+import { errorText, input, noteText, pagePad, panel, secondaryButton } from '@/components/ui';
 import { getProfile } from '@/server/profile';
 import { listFoods, type FoodView } from '@/server/my-foods';
 
@@ -53,12 +54,7 @@ export default async function MyFoodsPage({
   return (
     <>
       <main className={`flex flex-1 flex-col gap-5 ${pagePad}`}>
-        <header className="flex items-center gap-2">
-          <Link href="/meals" aria-label="Back to Meals" className="-ml-2 grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-sunken">
-            <BackIcon size={22} />
-          </Link>
-          <h1 className={pageTitle}>My foods</h1>
-        </header>
+        <LibraryHeader current="foods" />
 
         <ScanLabel unit={unit} />
 
