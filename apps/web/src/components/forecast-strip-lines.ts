@@ -45,9 +45,8 @@ function gapText(gap: number, unit: EnergyUnit): string {
   return gap < 0 ? `${n} ahead` : `${n} behind`;
 }
 
-function daysText(remainingDays: number): string {
-  const rounded = Math.round(remainingDays * 2) / 2;
-  return `${rounded} ${rounded === 1 ? 'day' : 'days'}`;
+function daysText(days: number): string {
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
 /**
@@ -62,7 +61,8 @@ export function forecastStripLines(f: WeekForecast, unit: EnergyUnit, todayIndex
   if (isPast) {
     third = { label: 'Final', text: againstTarget(f.soFar, f.targetDeficit, unit) };
   } else if (f.perDayNeeded === null || f.recommendedIntake === null) {
-    third = { label: 'To finish', text: 'The week closes tonight.' };
+    const short = figure(f.shortfall, unit) === '0' ? '' : `, ${withUnit(f.shortfall, unit)} short`;
+    third = { label: 'To finish', text: `The week closes tonight${short}.` };
   } else if (f.floorBinds) {
     third = {
       label: 'To finish',
@@ -76,7 +76,7 @@ export function forecastStripLines(f: WeekForecast, unit: EnergyUnit, todayIndex
   } else {
     third = {
       label: 'To finish',
-      text: `${deficitText(f.perDayNeeded, unit)} a day for ${daysText(f.remainingDays)}${GAP}(eat about ${withUnit(f.recommendedIntake, unit)} a day)`,
+      text: `${deficitText(f.perDayNeeded, unit)} a day for ${daysText(f.daysToFinish)}${GAP}(eat about ${withUnit(f.recommendedIntake, unit)} a day)`,
     };
   }
 
@@ -176,7 +176,7 @@ export function carryOffer(
   carryInKcal: number,
   unit: EnergyUnit,
 ): { label: string; carriedKcal: number } | null {
-  if (!f.floorBinds || f.shortfall <= 0) return null;
+  if (f.shortfall <= 0) return null;
   const carriedKcal = Math.round(splitShortfall(f.shortfall, carryInKcal).carryable);
   const label = figure(carriedKcal, unit);
   return label === '0' ? null : { label, carriedKcal };
@@ -251,8 +251,8 @@ export type WeekStatus = { tone: 'ahead' | 'behind'; text: string; day: string }
 export function weekStatus(f: WeekForecast, unit: EnergyUnit, todayIndex: number): WeekStatus {
   const isPast = todayIndex < 0 && f.perDayNeeded === null;
   const day = todayIndex >= 0 ? `Day ${todayIndex + 1} of 7` : isPast ? 'Week done' : 'Week ahead';
-  // Where the week lands outranks pace: a week the minimum cannot let reach the target is short.
-  if (!isPast && f.floorBinds && f.shortfall > 0 && figure(f.shortfall, unit) !== '0') {
+  // Where the week lands outranks pace: a week that can no longer reach the target is short.
+  if (!isPast && f.shortfall > 0 && figure(f.shortfall, unit) !== '0') {
     return { tone: 'behind', text: `${figure(f.shortfall, unit)} short this week`, day };
   }
   const gap = gapText(f.gap, unit);
