@@ -60,7 +60,7 @@ test('snap a photo is disabled offline', async ({ page, context }) => {
   await context.setOffline(true);
   try {
     await expect(page.getByRole('button', { name: 'Snap a photo' })).toBeDisabled();
-    await expect(page.getByText('Needs a connection')).toBeVisible();
+    await expect(page.getByText('Photos need a connection.')).toBeVisible();
   } finally {
     await context.setOffline(false);
   }
@@ -74,7 +74,8 @@ test('the button reads Reading the photo while the photo is worked out', async (
     await route.continue();
   });
   await typed.getByLabel('Photo of your food').setInputFiles({ name: 'plate.jpg', mimeType: 'image/jpeg', buffer: jpeg });
-  await expect(page.getByRole('button', { name: 'Reading the photo' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Snap a photo' })).toBeDisabled();
+  await expect(page.getByText('Reading', { exact: true })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Ingredients' })).toBeVisible();
 });
 

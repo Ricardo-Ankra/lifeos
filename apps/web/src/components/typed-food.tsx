@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useTransition, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from 'react';
 import {
   labelTypedLineAction,
   logTypedAction,
@@ -24,6 +24,7 @@ import { attempt, TRY_AGAIN } from './attempt';
 import { LabelFood } from './label-food';
 import { PhotoShrinkError, shrinkPhoto } from './photo-shrink';
 import { photoEntryName } from './photo-text';
+import { CameraIcon } from './icons';
 import { errorText, fieldLabel, input, noteText, primaryButton, secondaryButton } from './ui';
 import { useOnline } from './use-online';
 
@@ -65,6 +66,13 @@ export function TypedFood({ unit, day }: { unit: EnergyUnit; day: string }) {
   const [reading, setReading] = useState(false);
   const online = useOnline();
   const fileInput = useRef<HTMLInputElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
+
+  // When a result appears, bring "Log it" above the fixed tab bar.
+  const hasResult = lines !== null;
+  useEffect(() => {
+    if (hasResult) actions.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [hasResult]);
 
   const workOutText = (e: FormEvent) => {
     e.preventDefault();
@@ -199,14 +207,27 @@ export function TypedFood({ unit, day }: { unit: EnergyUnit; day: string }) {
             </span>
           )}
         </label>
-        <button type="submit" disabled={pending} className={`${primaryButton} w-full`}>
-          {pending && !reading ? 'Working it out' : 'Work it out'}
-        </button>
+        <div className="grid grid-cols-2 gap-3">
+          <button type="submit" disabled={pending} className={primaryButton}>
+            {pending && !reading ? 'Working it out' : 'Work it out'}
+          </button>
+          <button
+            type="button"
+            aria-label="Snap a photo"
+            onClick={() => fileInput.current?.click()}
+            disabled={pending || !online}
+            className={`${secondaryButton} gap-2`}
+          >
+            <CameraIcon size={18} />
+            {reading ? 'Reading' : 'Photo'}
+          </button>
+        </div>
         <input ref={fileInput} type="file" accept="image/*" aria-label="Photo of your food" onChange={pickPhoto} className="hidden" />
-        <button type="button" onClick={() => fileInput.current?.click()} disabled={pending || !online} className={`${secondaryButton} w-full`}>
-          {reading ? 'Reading the photo' : 'Snap a photo'}
-        </button>
-        <p className={noteText}>{online ? 'Typed words go with the photo.' : 'Needs a connection'}</p>
+        {!online ? (
+          <p className={noteText}>Photos need a connection.</p>
+        ) : text.trim() !== '' ? (
+          <p className={noteText}>A photo now uses these words as a hint.</p>
+        ) : null}
       </form>
     );
   }
@@ -249,7 +270,7 @@ export function TypedFood({ unit, day }: { unit: EnergyUnit; day: string }) {
           {formError}
         </p>
       )}
-      <div className="grid grid-cols-2 gap-3">
+      <div ref={actions} className="grid scroll-mb-[calc(4rem+env(safe-area-inset-bottom)+1rem)] grid-cols-2 gap-3">
         <button type="button" onClick={backToForm} disabled={pending} className={secondaryButton}>
           Change
         </button>

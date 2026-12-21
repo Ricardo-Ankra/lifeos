@@ -7,7 +7,7 @@ import { AddFoodForm, EntryForm } from './entry-forms';
 import { MealPicker, type RecipeOption } from './meal-picker';
 import { MoreDetail } from './more-detail';
 import { TypedFood } from './typed-food';
-import { noteText, secondaryButton, sectionTitle } from './ui';
+import { noteText, secondaryButton } from './ui';
 
 export type { RecipeOption } from './meal-picker';
 
@@ -48,8 +48,7 @@ export function FoodPanel({
     <div className="flex flex-col gap-5">
       <TypedFood unit={unit} day={defaultDay} />
 
-      <section aria-label="Saved meals" className="flex flex-col gap-3">
-        <h3 className={sectionTitle}>Log a saved meal</h3>
+      <MoreDetail summary="Log a saved meal" open={false}>
         {recipes.length > 0 ? (
           <SavedMealForm recipes={recipes} unit={unit} defaultDay={defaultDay} />
         ) : (
@@ -60,7 +59,7 @@ export function FoodPanel({
             </Link>
           </>
         )}
-      </section>
+      </MoreDetail>
 
       <MoreDetail summary="Enter kcal yourself" open={false}>
         <AddFoodForm unit={unit} defaultDay={defaultDay} />

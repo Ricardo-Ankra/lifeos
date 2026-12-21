@@ -33,7 +33,7 @@ export function QuickAdd({
   useEffect(() => {
     const box = open === 'food' ? foodRef.current : open === 'workout' ? workoutRef.current : null;
     box?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
-    box?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    box?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [open]);
 
   const toggle = (which: Exclude<Open, null>) => setOpen((current) => (current === which ? null : which));
@@ -41,7 +41,7 @@ export function QuickAdd({
   const sheet = (which: Exclude<Open, null>, title: string, ref: React.RefObject<HTMLDivElement | null>, form: React.ReactNode) => (
     <div className="reveal" data-open={open === which} inert={open !== which}>
       <div>
-        <div ref={ref} id={`quick-${which}`} className={`${panel} mt-3 flex flex-col gap-4 p-5`}>
+        <div ref={ref} id={`quick-${which}`} className={`${panel} mt-3 flex scroll-mt-4 flex-col gap-4 p-5`}>
           <div className="flex items-center justify-between">
             <h2 className={sectionTitle}>{title}</h2>
             <button

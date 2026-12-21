@@ -33,7 +33,7 @@ test('logs food and a workout, edits and deletes the food, and the balance follo
   const addFood = page.getByRole('form', { name: 'Add food' });
   await addFood.getByLabel('Name').fill('Oats');
   await addFood.getByLabel('Energy (kcal)').fill('350');
-  await addFood.getByRole('button', { name: 'Add food' }).click();
+  await addFood.getByRole('button', { name: 'Log food' }).click();
   await expect(eaten).toHaveText('350 kcal');
   await expect(page.getByRole('listitem').filter({ hasText: 'Oats' })).toBeVisible();
   await expect(addFood.getByLabel('Name')).toHaveValue('');
@@ -112,7 +112,7 @@ test('shows the problem under the field and keeps what was typed', async ({ page
   await page.getByText('Enter kcal yourself', { exact: true }).click();
   const addFood = page.getByRole('form', { name: 'Add food' });
   await addFood.getByLabel('Name').fill('Mystery');
-  await addFood.getByRole('button', { name: 'Add food' }).click();
+  await addFood.getByRole('button', { name: 'Log food' }).click();
   await expect(addFood.getByRole('alert')).toContainText('Enter an amount above 0');
   await expect(addFood.getByLabel('Name')).toHaveValue('Mystery');
 });
@@ -183,13 +183,14 @@ test('logs a saved meal, which then comes first in the list', async ({ page }) =
   const eaten = page.locator('dt:has-text("Eaten") + dd');
   await expect(eaten).toHaveText('0 kcal');
   await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  await page.getByText('Log a saved meal', { exact: true }).click();
   const saved = page.getByRole('form', { name: 'Log a saved meal' });
   const meal = saved.getByRole('combobox');
   // Nothing logged yet: the newest edited comes first and is chosen, with its energy per portion.
-  await expect(meal.locator('option').first()).toHaveText('Egg on toast · 269 kcal per portion');
-  await expect(meal.locator('option:checked')).toHaveText('Egg on toast · 269 kcal per portion');
+  await expect(meal.locator('option').first()).toHaveText('Egg on toast (269 kcal)');
+  await expect(meal.locator('option:checked')).toHaveText('Egg on toast (269 kcal)');
 
-  await meal.selectOption({ label: 'Chicken wrap · 337 kcal per portion' });
+  await meal.selectOption({ label: 'Chicken wrap (337 kcal)' });
   // Exact: the meal list's label holds every option's text, which can run into "portionS".
   await saved.getByLabel('Portions', { exact: true }).fill('1.5');
   await saved.getByRole('button', { name: 'Log meal' }).click();
@@ -199,8 +200,8 @@ test('logs a saved meal, which then comes first in the list', async ({ page }) =
   await expect(entry).toBeVisible();
   await expect(entry.getByText('estimate', { exact: true })).toBeVisible();
   // Logging it moves it to the top, chosen for next time.
-  await expect(meal.locator('option').first()).toHaveText('Chicken wrap · 337 kcal per portion');
-  await expect(meal.locator('option:checked')).toHaveText('Chicken wrap · 337 kcal per portion');
+  await expect(meal.locator('option').first()).toHaveText('Chicken wrap (337 kcal)');
+  await expect(meal.locator('option:checked')).toHaveText('Chicken wrap (337 kcal)');
 
   await page.getByRole('button', { name: /^Edit Chicken wrap, 1.5 portions/ }).click();
   await page.getByRole('button', { name: 'Delete Chicken wrap, 1.5 portions' }).click();
@@ -213,12 +214,13 @@ test('filters saved meals by name once there are more than 8', async ({ page }) 
 
   await page.goto('/today');
   await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  await page.getByText('Log a saved meal', { exact: true }).click();
   const saved = page.getByRole('form', { name: 'Log a saved meal' });
   const find = saved.getByRole('searchbox', { name: 'Find a meal' });
   await find.fill('batch meal 7');
   const options = saved.getByRole('combobox').locator('option');
   await expect(options).toHaveCount(1);
-  await expect(saved.getByRole('combobox').locator('option:checked')).toHaveText(/^Batch meal 7 · /);
+  await expect(saved.getByRole('combobox').locator('option:checked')).toHaveText(/^Batch meal 7 \(/);
   await find.fill('nothing called this');
   await expect(options).toHaveCount(0);
   await expect(saved.getByText('No meal matches “nothing called this”.')).toBeVisible();
@@ -324,7 +326,7 @@ test('opens a past day, and adds, edits and deletes its entries there', async ({
   const addFood = page.getByRole('form', { name: 'Add food' });
   await addFood.getByLabel('Name').fill('Old toast');
   await addFood.getByLabel('Energy (kcal)').fill('300');
-  await addFood.getByRole('button', { name: 'Add food' }).click();
+  await addFood.getByRole('button', { name: 'Log food' }).click();
   await expect(eaten).toHaveText('300 kcal');
   await expect(total.getByText(/^Only 300 kcal logged, so it counts at your minimum \([\d,]+\)\.$/)).toBeVisible();
 
@@ -397,4 +399,49 @@ test('the day arrows say which day they open', async ({ page }) => {
   expect(Math.abs(backBox.y + backBox.height / 2 - (forwardBox.y + forwardBox.height / 2))).toBeLessThanOrEqual(2);
   expect(forwardBox.x + forwardBox.width).toBeLessThanOrEqual(viewportWidth);
   expect(backBox.x).toBeGreaterThanOrEqual(0);
+});
+
+test('Add food opens with its main buttons in view', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/today');
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  const work = page.getByRole('button', { name: 'Work it out' });
+  const photo = page.getByRole('button', { name: 'Snap a photo' });
+  await expect(work).toBeVisible();
+  await expect(photo).toBeVisible();
+  const a = (await work.boundingBox())!;
+  const b = (await photo.boundingBox())!;
+  expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(2);
+  await expect(async () => {
+    const w = (await work.boundingBox())!;
+    const nav = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
+    expect(w.y + w.height).toBeLessThanOrEqual(nav.y);
+  }).toPass();
+  await expect(page.getByRole('form', { name: 'Log a saved meal' })).toBeHidden();
+});
+
+test('after working it out, Log it is in view', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/today');
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  await page.getByRole('textbox', { name: 'What did you eat?' }).fill('2 egg, 50 g bread');
+  await page.getByRole('button', { name: 'Work it out' }).click();
+  const logIt = page.getByRole('button', { name: 'Log it' });
+  await expect(logIt).toBeVisible();
+  await expect(async () => {
+    const l = (await logIt.boundingBox())!;
+    const nav = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
+    expect(l.y + l.height).toBeLessThanOrEqual(nav.y);
+  }).toPass();
+});
+
+test('the photo note explains itself', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/today');
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  const hint = page.getByText('A photo now uses these words as a hint.');
+  await expect(hint).toBeHidden();
+  await expect(page.getByText('Photos need a connection.')).toBeHidden();
+  await page.getByRole('textbox', { name: 'What did you eat?' }).fill('half portion');
+  await expect(hint).toBeVisible();
 });

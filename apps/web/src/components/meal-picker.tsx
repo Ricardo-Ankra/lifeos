@@ -54,7 +54,7 @@ export function MealPicker({
         <select name="recipeId" value={selected ?? ''} onChange={(e) => setChosen(e.target.value)} className={input}>
           {shown.map((r) => (
             <option key={r.id} value={r.id}>
-              {`${r.name} · ${formatEnergy(r.perPortionKcal, unit)} per portion`}
+              {`${r.name} (${formatEnergy(r.perPortionKcal, unit)})`}
             </option>
           ))}
         </select>

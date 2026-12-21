@@ -134,7 +134,7 @@ function FoodFields({ field, shows, unit }: { field: FieldFn; shows: ShowsFn; un
 
 export function AddFoodForm({ unit, defaultDay }: { unit: EnergyUnit; defaultDay: string }) {
   return (
-    <EntryForm key={defaultDay} label="Add food" action={addFood} initial={{ day: defaultDay }} submitLabel="Add food">
+    <EntryForm key={defaultDay} label="Add food" action={addFood} initial={{ day: defaultDay }} submitLabel="Log food">
       {(field, shows) => <FoodFields field={field} shows={shows} unit={unit} />}
     </EntryForm>
   );
