@@ -294,7 +294,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         )}
 
         {/* Keyed by day, so an open form never carries one day's choice into another. */}
-        <QuickAdd key={day} unit={unit} defaultDay={day} recipes={recipes} eatOut={!past} />
+        <QuickAdd key={day} unit={unit} defaultDay={day} recipes={recipes} room={outlook === null ? null : dayHeadline(outlook, unit).room} eatOut={!past} />
 
         <PlannedMeals items={plannedToday} eaters={eaters} unit={unit} today={today} />
 

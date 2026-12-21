@@ -17,7 +17,7 @@ import { addUp, forGrams, ZERO } from '@/domain/nutrition';
 import type { LabelDraft } from '@/server/photo';
 import type { WorkedLine } from '@/server/work-out';
 import type { IngredientState } from '@/db/schema';
-import type { EntryState } from './entry-state';
+import type { EntryState, LoggedEntry } from './entry-state';
 import { labelOf, LineList, type DisplayLine, type LineHandlers } from './meals/line-list';
 import { NutritionSummary } from './meals/nutrition-summary';
 import { attempt, TRY_AGAIN } from './attempt';
@@ -55,7 +55,7 @@ const toTyped = (l: WorkedLine): TypedLine => ({
 });
 
 /** Type what you ate, have it worked out, fix any line, then log it on `day`. */
-export function TypedFood({ unit, day }: { unit: EnergyUnit; day: string }) {
+export function TypedFood({ unit, day, onLogged }: { unit: EnergyUnit; day: string; onLogged(entry: LoggedEntry): void }) {
   const [text, setText] = useState('');
   const [lines, setLines] = useState<TypedLine[] | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
@@ -174,7 +174,8 @@ export function TypedFood({ unit, day }: { unit: EnergyUnit; day: string }) {
           kind: 'log',
           day,
           onChange: backToForm,
-          onDone: () => {
+          onDone: (entry) => {
+            if (entry) onLogged(entry);
             setText('');
             setFormError(null);
             setTextError(null);
@@ -254,6 +255,7 @@ export function TypedFood({ unit, day }: { unit: EnergyUnit; day: string }) {
         setFormError(result.errors.form ?? result.errors.text ?? null);
         return;
       }
+      if (result.logged) onLogged(result.logged);
       setText('');
       setFromPhoto(false);
       setLines(null);

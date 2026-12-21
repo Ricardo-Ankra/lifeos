@@ -445,3 +445,80 @@ test('the photo note explains itself', async ({ page }) => {
   await page.getByRole('textbox', { name: 'What did you eat?' }).fill('half portion');
   await expect(hint).toBeVisible();
 });
+
+test('a log says what it logged, with Undo', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/today');
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  const panel = page.locator('#quick-food');
+  const box = page.getByRole('textbox', { name: 'What did you eat?' });
+  await box.fill('2 egg, 50 g bread');
+  await page.getByRole('button', { name: 'Work it out' }).click();
+  await page.getByRole('button', { name: 'Log it' }).click();
+
+  const status = panel.getByRole('status');
+  await expect(status).toContainText(/^Logged [\d,]+ kcal: 2 egg, 50 g bread\./);
+  await expect(status).toContainText(/left to eat|Nothing left to eat/);
+  await expect(box).toHaveValue('');
+  await expect(box).toBeEditable();
+  const entries = page.getByRole('region', { name: 'Today’s entries' });
+  await expect(entries.getByText('2 egg, 50 g bread')).toBeVisible();
+
+  await status.getByRole('button', { name: 'Undo' }).click();
+  await expect(status).toHaveText('Removed 2 egg, 50 g bread.');
+  await expect(status.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await expect(entries.getByText('2 egg, 50 g bread')).toHaveCount(0);
+});
+
+test('a saved meal and manual kcal confirm too', async ({ page }) => {
+  await setProfile(page);
+  await buildMeal(page, 'Confirm porridge', '50 g oats');
+  await page.goto('/today');
+  const eaten = page.locator('dt:has-text("Eaten") + dd');
+  await expect(eaten).toHaveText('0 kcal');
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  const status = page.locator('#quick-food').getByRole('status');
+
+  await page.getByText('Log a saved meal', { exact: true }).click();
+  const saved = page.getByRole('form', { name: 'Log a saved meal' });
+  const meal = saved.getByRole('combobox');
+  const name = ((await meal.locator('option').first().textContent()) ?? '').replace(/ \(.*\)$/, '');
+  await saved.getByLabel('Portions', { exact: true }).fill('1');
+  await saved.getByRole('button', { name: 'Log meal' }).click();
+  await expect(status).toContainText(/^Logged [\d,]+ kcal: .+\./);
+  await expect(status).toContainText(name);
+  await status.getByRole('button', { name: 'Undo' }).click();
+  await expect(status).toContainText(/^Removed .+\./);
+  await expect(status.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  await expect(eaten).toHaveText('0 kcal');
+
+  await page.getByText('Enter kcal yourself', { exact: true }).click();
+  const addFood = page.getByRole('form', { name: 'Add food' });
+  await addFood.getByLabel('Name').fill('Toast');
+  await addFood.getByLabel('Energy (kcal)').fill('300');
+  await addFood.getByRole('button', { name: 'Log food' }).click();
+  await expect(status).toContainText('Logged 300 kcal: Toast.');
+  await status.getByRole('button', { name: 'Undo' }).click();
+  await expect(status).toHaveText('Removed Toast.');
+  await expect(eaten).toHaveText('0 kcal');
+});
+
+test('a past day confirms without a room line', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/today');
+  await page.getByRole('link', { name: /^Previous day/ }).click();
+  await expect(page).toHaveURL(/day=/);
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  await page.getByText('Enter kcal yourself', { exact: true }).click();
+  const addFood = page.getByRole('form', { name: 'Add food' });
+  await addFood.getByLabel('Name').fill('Apple');
+  await addFood.getByLabel('Energy (kcal)').fill('100');
+  await addFood.getByRole('button', { name: 'Log food' }).click();
+
+  const status = page.locator('#quick-food').getByRole('status');
+  await expect(status).toContainText('Logged 100 kcal: Apple.');
+  await expect(status).not.toContainText('left to eat');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Apple' })).toBeVisible();
+  await status.getByRole('button', { name: 'Undo' }).click();
+  await expect(status).toHaveText('Removed Apple.');
+});
