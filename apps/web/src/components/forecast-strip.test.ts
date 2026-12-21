@@ -115,9 +115,39 @@ describe('forecastStripLines', () => {
     expect(forecastStripLines(f, 'kcal', 3)[1].text).toBe('0 deficit   (pace 4,400) · on pace');
   });
 
-  it('rounds the days left to half a day', () => {
-    const f = { ...specWeek({ now: THURSDAY_END }), remainingDays: 2.4 };
-    expect(forecastStripLines(f, 'kcal', 3)[2].text).toContain('for 2.5 days');
+  // Mon to Wed at 2,075, and Thursday at 08:00 with `food` logged so far.
+  const thursdayMorning = (food: number[], floorKcal = 1600) =>
+    computeWeekForecast({
+      weekStart: '2026-12-14',
+      now: new Date('2026-12-17T06:00:00Z'),
+      baselineKcal: 3050,
+      floorKcal,
+      goalDeficitKcal: 7700,
+      carryInKcal: 0,
+      days: weekDays('2026-12-14').map((day, i) => ({
+        day,
+        food: (i < 3 ? [2075] : i === 3 ? food : []).map((kcal) => ({ kcal })),
+        planned: [],
+        exercise: [],
+      })),
+    });
+
+  it('counts the days left in whole days, today included', () => {
+    expect(forecastStripLines(thursdayMorning([269]), 'kcal', 3)[2].text).toBe(
+      '1,190 deficit a day for 4 days   (eat about 1,860 kcal a day)',
+    );
+    const f = { ...specWeek({ now: THURSDAY_END }), daysToFinish: 1 };
+    expect(forecastStripLines(f, 'kcal', 3)[2].text).toContain('a day for 1 day');
+  });
+
+  it('keeps the shortfall still when breakfast is logged', () => {
+    const before = thursdayMorning([], 1900);
+    const after = thursdayMorning([269], 1900);
+    expect(weekStatus(before, 'kcal', 3).text).toBe('180 short this week');
+    expect(weekStatus(after, 'kcal', 3).text).toBe('180 short this week');
+    expect(forecastStripLines(after, 'kcal', 3)[2].text).toBe(
+      'eat 1,900 kcal a day (your minimum). That leaves 180 kcal short this week.',
+    );
   });
 
   it('reassures when the owner is ahead and needs no more deficit', () => {

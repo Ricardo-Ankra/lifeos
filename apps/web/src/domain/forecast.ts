@@ -75,6 +75,11 @@ export type WeekForecast = {
   recommendedIntake: number | null;
   floorBinds: boolean;
   shortfall: number;
+  /**
+   * The whole days the To finish figures cover: today and the days ahead, or only the days
+   * ahead once today has had more than they allow. 0 when there are none.
+   */
+  daysToFinish: number;
   projected: number;
   days: DayResult[];
 };
@@ -166,12 +171,41 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
   let recommendedIntake: number | null = null;
   let floorBinds = false;
   let shortfall = 0;
+  let daysToFinish = 0;
   if (remainingDays >= 0.5) {
-    perDayNeeded = (targetDeficit - soFar) / remainingDays;
-    intakeNeeded = baselineKcal - perDayNeeded;
+    // To finish counts today as a whole day, like the Today screen: its whole burn, and at
+    // least what has been eaten. Food logged under the day's share therefore moves nothing,
+    // and the figures do not drift as the hours pass.
+    const pastDeficit = sum(results.filter((r) => r.status === 'past').map((r) => r.deficit));
+    const todayResult = results.find((r) => r.status === 'today');
+    const future = results.filter((r) => r.status === 'future');
+    const eatenToday = todayResult?.intake ?? 0;
+    const needed = targetDeficit - pastDeficit;
+
+    // One intake for today and every day ahead that lands the week on its target.
+    let days = todayResult ? [todayResult, ...future] : future;
+    let toFind = needed;
+    const evenIntake = (sum(days.map((r) => r.fullBurn)) - toFind) / days.length;
+    // Today has already had more than that (and more than the minimum): it counts at what was
+    // eaten, and the days ahead carry the rest.
+    if (todayResult && future.length > 0 && eatenToday > Math.max(evenIntake, floorKcal)) {
+      toFind = needed - (todayResult.fullBurn - eatenToday);
+      days = future;
+    }
+
+    daysToFinish = days.length;
+    perDayNeeded = toFind / daysToFinish;
+    intakeNeeded = sum(days.map((r) => r.fullBurn)) / daysToFinish - perDayNeeded;
     recommendedIntake = Math.max(intakeNeeded, floorKcal);
     floorBinds = recommendedIntake > intakeNeeded;
-    shortfall = floorBinds ? (recommendedIntake - intakeNeeded) * remainingDays : 0;
+    if (floorBinds) {
+      // The most the week can still reach: today at no less than the minimum, days ahead at it.
+      const best =
+        pastDeficit +
+        (todayResult ? todayResult.fullBurn - Math.max(eatenToday, floorKcal) : 0) +
+        sum(future.map((r) => r.fullBurn - floorKcal));
+      shortfall = Math.max(0, targetDeficit - best);
+    }
   }
 
   return {
@@ -190,6 +224,7 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
     recommendedIntake,
     floorBinds,
     shortfall,
+    daysToFinish,
     projected,
     days: results,
   };

@@ -45,9 +45,8 @@ function gapText(gap: number, unit: EnergyUnit): string {
   return gap < 0 ? `${n} ahead` : `${n} behind`;
 }
 
-function daysText(remainingDays: number): string {
-  const rounded = Math.round(remainingDays * 2) / 2;
-  return `${rounded} ${rounded === 1 ? 'day' : 'days'}`;
+function daysText(days: number): string {
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
 /**
@@ -76,7 +75,7 @@ export function forecastStripLines(f: WeekForecast, unit: EnergyUnit, todayIndex
   } else {
     third = {
       label: 'To finish',
-      text: `${deficitText(f.perDayNeeded, unit)} a day for ${daysText(f.remainingDays)}${GAP}(eat about ${withUnit(f.recommendedIntake, unit)} a day)`,
+      text: `${deficitText(f.perDayNeeded, unit)} a day for ${daysText(f.daysToFinish)}${GAP}(eat about ${withUnit(f.recommendedIntake, unit)} a day)`,
     };
   }
 
