@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { EnergyUnit } from '@/domain/energy';
 import { AddWorkoutForm } from './entry-forms';
+import type { LoggedEntry } from './entry-state';
+import { scrollBehavior } from './scroll-behavior';
+import { LoggedNote } from './logged-note';
 import { FoodPanel, type RecipeOption } from './food-panel';
 import { CloseIcon, PlusIcon } from './icons';
 import { panel, primaryPair, secondaryButton, secondaryPair, sectionTitle } from './ui';
@@ -18,30 +21,41 @@ export function QuickAdd({
   unit,
   defaultDay,
   recipes,
+  room,
   eatOut = true,
 }: {
   unit: EnergyUnit;
   defaultDay: string;
   recipes: RecipeOption[];
+  /** The room line Today shows, or null on a past day. */
+  room: string | null;
   /** False on a past day: eating out logs to today. */
   eatOut?: boolean;
 }) {
-  const [open, setOpen] = useState<Open>(null);
+  const [open, setOpenRaw] = useState<Open>(null);
+  const [logged, setLogged] = useState<LoggedEntry | null>(null);
   const foodRef = useRef<HTMLDivElement>(null);
   const workoutRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const box = open === 'food' ? foodRef.current : open === 'workout' ? workoutRef.current : null;
     box?.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
-    box?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // Only the food sheet lines its top up under the page edge; Add workout keeps its older nearest scroll.
+    box?.scrollIntoView({ block: open === 'food' ? 'start' : 'nearest', behavior: scrollBehavior() });
   }, [open]);
 
-  const toggle = (which: Exclude<Open, null>) => setOpen((current) => (current === which ? null : which));
+  // Closing the food panel forgets what it last logged; the next log replaces it.
+  const setOpen = (next: Open) => {
+    if (next !== 'food') setLogged(null);
+    setOpenRaw(next);
+  };
 
-  const sheet = (which: Exclude<Open, null>, title: string, ref: React.RefObject<HTMLDivElement | null>, form: React.ReactNode) => (
+  const toggle = (which: Exclude<Open, null>) => setOpen(open === which ? null : which);
+
+  const sheet = (which: Exclude<Open, null>, title: string, ref: React.RefObject<HTMLDivElement | null>, form: React.ReactNode, note?: React.ReactNode) => (
     <div className="reveal" data-open={open === which} inert={open !== which}>
       <div>
-        <div ref={ref} id={`quick-${which}`} className={`${panel} mt-3 flex flex-col gap-4 p-5`}>
+        <div ref={ref} id={`quick-${which}`} className={`${panel} mt-3 flex flex-col gap-4 p-5${which === 'food' ? ' scroll-mt-4' : ''}`}>
           <div className="flex items-center justify-between">
             <h2 className={sectionTitle}>{title}</h2>
             <button
@@ -53,6 +67,7 @@ export function QuickAdd({
               <CloseIcon size={20} />
             </button>
           </div>
+          {note}
           {form}
         </div>
       </div>
@@ -83,7 +98,16 @@ export function QuickAdd({
           Add workout
         </button>
       </div>
-      {sheet('food', 'Add food', foodRef, <FoodPanel unit={unit} defaultDay={defaultDay} recipes={recipes} />)}
+      {sheet(
+        'food',
+        'Add food',
+        foodRef,
+        <FoodPanel unit={unit} defaultDay={defaultDay} recipes={recipes} onLogged={setLogged} />,
+        // Always mounted, so a screen reader announces what lands in it.
+        <div role="status" className="empty:-mb-4">
+          {logged && <LoggedNote key={logged.id} entry={logged} room={room} unit={unit} defaultDay={defaultDay} />}
+        </div>,
+      )}
       {sheet('workout', 'Add workout', workoutRef, <AddWorkoutForm defaultDay={defaultDay} />)}
       {eatOut && (
         <Link href="/eat-out" className={`${secondaryButton} mt-3 w-full`}>

@@ -69,14 +69,14 @@ export async function addFoodEntry(
   userId: string,
   input: FoodInput,
   now: Date,
-): Promise<{ id: string; day: Day }> {
+): Promise<{ id: string; day: Day; name: string; kcal: number }> {
   const { day: given, ...data } = prepare(input, now);
   const day = given ?? logDayFor(now);
   const [row] = await db
     .insert(foodLog)
     .values({ userId, day, loggedAt: now, source: 'manual', ...data })
-    .returning({ id: foodLog.id });
-  return { id: row.id, day };
+    .returning({ id: foodLog.id, name: foodLog.name, kcal: foodLog.kcal });
+  return { id: row.id, day, name: row.name, kcal: row.kcal };
 }
 
 export async function updateFoodEntry(
@@ -148,7 +148,7 @@ export async function logRecipe(
   userId: string,
   input: { recipeId: string; portions: number; day?: Day; planItemId?: string },
   now: Date,
-): Promise<{ id: string; day: Day }> {
+): Promise<{ id: string; day: Day; name: string; kcal: number }> {
   const { portions } = input;
   const fields: Record<string, string> = {};
   if (!(Number.isFinite(portions) && portions >= 0.1 && portions <= 10 && Math.abs(portions * 10 - Math.round(portions * 10)) < 1e-9)) {
@@ -188,8 +188,8 @@ export async function logRecipe(
       sourceNote: note,
       recipeId: recipe.id,
     })
-    .returning({ id: foodLog.id });
-  return { id: row.id, day };
+    .returning({ id: foodLog.id, name: foodLog.name, kcal: foodLog.kcal });
+  return { id: row.id, day, name: row.name, kcal: row.kcal };
 }
 
 export type TypedLineInput = { name: string; grams: number; ingredientId: string; amountGuessed?: boolean };
@@ -202,7 +202,7 @@ export async function logTyped(
   userId: string,
   input: { text: string; lines: TypedLineInput[]; day?: Day },
   now: Date,
-): Promise<{ id: string; day: Day }> {
+): Promise<{ id: string; day: Day; name: string; kcal: number }> {
   const text = input.text.trim();
   if (text.length === 0) throw new ValidationError({ text: 'Type what you ate.' });
   const { lines } = input;
@@ -239,8 +239,8 @@ export async function logTyped(
       isEstimate: items.some((i) => i.source === 'estimate'),
       sourceNote: estimateNote(items),
     })
-    .returning({ id: foodLog.id });
-  return { id: entry.id, day };
+    .returning({ id: foodLog.id, name: foodLog.name, kcal: foodLog.kcal });
+  return { id: entry.id, day, name: entry.name, kcal: entry.kcal };
 }
 
 /** Saves a food read off a pack, then logs an amount of it. The label's figures are checked and scaled to the grams eaten. */
@@ -249,7 +249,7 @@ export async function logLabel(
   userId: string,
   input: { name: string; label: LabelInput; grams: number; day?: Day; serving?: ServingInput },
   now: Date,
-): Promise<{ id: string; day: Day }> {
+): Promise<{ id: string; day: Day; name: string; kcal: number }> {
   const { grams } = input;
   if (!(Number.isFinite(grams) && grams > 0 && grams <= 5000)) {
     throw new ValidationError({ grams: 'Enter an amount above 0, up to 5,000 g.' });
@@ -277,6 +277,6 @@ export async function logLabel(
       isEstimate: false,
       sourceNote: null,
     })
-    .returning({ id: foodLog.id });
-  return { id: entry.id, day };
+    .returning({ id: foodLog.id, name: foodLog.name, kcal: foodLog.kcal });
+  return { id: entry.id, day, name: entry.name, kcal: entry.kcal };
 }

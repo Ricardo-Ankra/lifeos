@@ -7,7 +7,7 @@ import { formatEnergy, kjToKcal, type EnergyUnit } from '@/domain/energy';
 import { forGrams, labelProblem, type Per100g } from '@/domain/nutrition';
 import type { LabelDraft } from '@/server/photo';
 import { attempt, TRY_AGAIN } from './attempt';
-import type { EntryState } from './entry-state';
+import type { EntryState, LoggedEntry } from './entry-state';
 import { labelStart } from './meals/line-list';
 import { MoreDetail } from './more-detail';
 import { errorText, fieldLabel, input, noteText, panel, primaryButton, secondaryButton } from './ui';
@@ -24,7 +24,7 @@ const num = (raw: string) => (raw.trim() === '' ? Number.NaN : Number(raw));
 /** A serving size from the server counts only when it is a real, positive number. */
 const validServing = (g: number | null): g is number => typeof g === 'number' && Number.isFinite(g) && g > 0;
 
-export type LogMode = { kind: 'log'; day: string; onDone(): void; onChange(): void };
+export type LogMode = { kind: 'log'; day: string; onDone(entry: LoggedEntry | undefined): void; onChange(): void };
 export type SaveMode = { kind: 'save'; onSaved(id: string): void; onCancel(): void };
 
 /**
@@ -96,7 +96,7 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
         return;
       }
       setErrors({});
-      m.onDone();
+      m.onDone(result.logged);
     });
   };
 

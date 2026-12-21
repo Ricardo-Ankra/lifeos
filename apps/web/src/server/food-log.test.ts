@@ -41,6 +41,11 @@ describe('food log', () => {
     expect(day).toBe('2026-12-13');
   });
 
+  it('returns the name and kcal of the stored row', async () => {
+    const entry = await addFoodEntry(db, userId, { name: ' Toast ', value: 120, unit: 'kcal' }, now);
+    expect(entry).toMatchObject({ name: 'Toast', kcal: 120 });
+  });
+
   it('kJ round trip', async () => {
     const { id } = await addFoodEntry(db, userId, { name: 'Yoghurt', value: 1250, unit: 'kj' }, now);
     const [row] = await listFood(db, userId, logDayFor(now));
@@ -135,8 +140,9 @@ describe('logging from recipes and typed food', () => {
 
   it('logs a recipe portion', async () => {
     const recipeId = await makeRecipe();
-    const { id, day } = await logRecipe(db, userId, { recipeId, portions: 1.5 }, now);
+    const { id, day, name, kcal } = await logRecipe(db, userId, { recipeId, portions: 1.5 }, now);
     const [row] = (await listFood(db, userId, day)).filter((r) => r.id === id);
+    expect({ name, kcal }).toEqual({ name: row.name, kcal: row.kcal });
     expect(row.kcal).toBeCloseTo(507.75, 5);
     expect(row.name).toBe('Chicken rice, 1.5 portions');
     expect(row.source).toBe('recipe');
@@ -245,7 +251,7 @@ describe('logging from recipes and typed food', () => {
   it('logs typed food from stored values', async () => {
     const egg = await food('egg', 143);
     const bread = await food('bread', 252);
-    const { id, day } = await logTyped(
+    const { id, day, name, kcal } = await logTyped(
       db,
       userId,
       {
@@ -261,6 +267,8 @@ describe('logging from recipes and typed food', () => {
     expect(row?.kcal).toBeCloseTo(269, 5);
     expect(row?.proteinG).toBeCloseTo(15, 5);
     expect(row?.name).toBe('1 egg and a slice of bread');
+    expect(name).toBe('1 egg and a slice of bread');
+    expect(kcal).toBeCloseTo(269, 5);
     expect(row?.source).toBe('text');
     expect(row?.isEstimate).toBe(false);
     expect(row?.enteredUnit).toBe('kcal');
@@ -369,8 +377,9 @@ describe('logging from recipes and typed food', () => {
     const label = { value: 1630, unit: 'kj' as const, proteinG: 10, carbsG: 60, fatG: 8 };
 
     it('logs the label figures scaled to the grams eaten', async () => {
-      const { id } = await logLabel(db, userId, { name: 'Test muesli', label, grams: 90 }, now);
+      const { id, name, kcal } = await logLabel(db, userId, { name: 'Test muesli', label, grams: 90 }, now);
       const [row] = (await listFood(db, userId, logDayFor(now))).filter((e) => e.id === id);
+      expect({ name, kcal }).toEqual({ name: 'Test muesli, 90 g', kcal: row.kcal });
       expect(row.name).toBe('Test muesli, 90 g');
       expect(row.kcal).toBeCloseTo(350.6, 1);
       expect(row.proteinG).toBeCloseTo(9);

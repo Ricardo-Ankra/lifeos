@@ -5,7 +5,7 @@ import { addFood, addWorkoutEntry, deleteFood, deleteWorkoutEntry, updateFood, u
 import { carryIntoNextWeek, saveWeighIn, setCarry } from '@/app/(app)/progress/actions';
 import { ACTIVITIES } from '@/domain/activities';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
-import { initialEntryState, typedValue, type CarryState, type EntryState } from './entry-state';
+import { initialEntryState, typedValue, type CarryState, type EntryState, type LoggedEntry } from './entry-state';
 import { CloseIcon, RunIcon, TrashIcon } from './icons';
 import { MoreDetail } from './more-detail';
 import { darkButton, dangerButton, errorText, fieldLabel, input, noteText, primaryButton, secondaryPair } from './ui';
@@ -30,13 +30,13 @@ export function EntryForm({
   action: EntryAction;
   initial: Initial;
   submitLabel: string;
-  onDone?: () => void;
+  onDone?: (state: EntryState) => void;
   extra?: ReactNode;
   children: (field: FieldFn, shows: ShowsFn, values: Initial) => ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(async (previous: EntryState, form: FormData) => {
     const next = await action(previous, form);
-    if (next.saved > previous.saved) onDone?.();
+    if (next.saved > previous.saved) onDone?.(next);
     return next;
   }, initialEntryState);
   const values = state.values ?? initial;
@@ -132,9 +132,24 @@ function FoodFields({ field, shows, unit }: { field: FieldFn; shows: ShowsFn; un
   );
 }
 
-export function AddFoodForm({ unit, defaultDay }: { unit: EnergyUnit; defaultDay: string }) {
+export function AddFoodForm({
+  unit,
+  defaultDay,
+  onLogged,
+}: {
+  unit: EnergyUnit;
+  defaultDay: string;
+  onLogged?: (entry: LoggedEntry) => void;
+}) {
   return (
-    <EntryForm key={defaultDay} label="Add food" action={addFood} initial={{ day: defaultDay }} submitLabel="Add food">
+    <EntryForm
+      key={defaultDay}
+      label="Add food"
+      action={addFood}
+      initial={{ day: defaultDay }}
+      submitLabel="Log food"
+      onDone={(state) => state.logged && onLogged?.(state.logged)}
+    >
       {(field, shows) => <FoodFields field={field} shows={shows} unit={unit} />}
     </EntryForm>
   );
