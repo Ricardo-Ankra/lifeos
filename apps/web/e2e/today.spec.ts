@@ -387,6 +387,14 @@ test('the day arrows say which day they open', async ({ page }) => {
   await expect(h1).toHaveText('Wednesday');
   const h1Box = (await h1.boundingBox())!;
   const gearBox = (await page.getByRole('link', { name: 'Settings', exact: true }).boundingBox())!;
-  expect(Math.abs(h1Box.y + h1Box.height / 2 - (gearBox.y + gearBox.height / 2))).toBeLessThan(40);
-  expect(gearBox.y).toBeLessThan(h1Box.y + h1Box.height);
+  expect(h1Box.x + h1Box.width).toBeLessThanOrEqual(gearBox.x);
+  expect(await h1.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  // Both arrows share one row and stay on screen.
+  const viewportWidth = page.viewportSize()!.width;
+  const backBox = (await days.getByRole('link', { name: /^Previous day/ }).boundingBox())!;
+  const forwardBox = (await days.getByRole('link', { name: /^Next day/ }).boundingBox())!;
+  expect(Math.abs(backBox.y + backBox.height / 2 - (forwardBox.y + forwardBox.height / 2))).toBeLessThanOrEqual(2);
+  expect(forwardBox.x + forwardBox.width).toBeLessThanOrEqual(viewportWidth);
+  expect(backBox.x).toBeGreaterThanOrEqual(0);
 });
