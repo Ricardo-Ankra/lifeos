@@ -73,7 +73,8 @@ describe('forecastStripLines', () => {
     const f = specWeek({ now: new Date('2026-12-20T18:00:00Z'), foodKcal: [2075, 2075] });
     const lines = forecastStripLines(f, 'kcal', 6);
     expect(lines[0].text).toBe('Target deficit 7,700 kcal   Day 7 of 7');
-    expect(lines[2]).toEqual({ label: 'To finish', text: 'The week closes tonight.' });
+    // Six days at 975, and today at the 1,600 minimum: 7,300 of 7,700.
+    expect(lines[2]).toEqual({ label: 'To finish', text: 'The week closes tonight, 400 kcal short.' });
   });
 
   it('shows the final figure for a past week', () => {
@@ -148,6 +149,28 @@ describe('forecastStripLines', () => {
     expect(forecastStripLines(after, 'kcal', 3)[2].text).toBe(
       'eat 1,900 kcal a day (your minimum). That leaves 180 kcal short this week.',
     );
+  });
+
+  it('says the week closes tonight, with what it is short of', () => {
+    const lastAfternoon = computeWeekForecast({
+      weekStart: '2026-12-14',
+      now: new Date('2026-12-20T13:00:00Z'), // Sun 15:00
+      baselineKcal: 3050,
+      floorKcal: 1900,
+      goalDeficitKcal: 7700,
+      carryInKcal: 0,
+      days: weekDays('2026-12-14').map((day, i) => ({
+        day,
+        food: [{ kcal: i < 6 ? 2000 : 500 }],
+        planned: [],
+        exercise: [],
+      })),
+    });
+    expect(forecastStripLines(lastAfternoon, 'kcal', 6)[2].text).toBe('The week closes tonight, 250 kcal short.');
+    expect(weekStatus(lastAfternoon, 'kcal', 6).text).toBe('250 short this week');
+    expect(carryOffer(lastAfternoon, 0, 'kcal')).toEqual({ label: '250', carriedKcal: 250 });
+    const onTarget = { ...lastAfternoon, shortfall: 0 };
+    expect(forecastStripLines(onTarget, 'kcal', 6)[2].text).toBe('The week closes tonight.');
   });
 
   it('reassures when the owner is ahead and needs no more deficit', () => {

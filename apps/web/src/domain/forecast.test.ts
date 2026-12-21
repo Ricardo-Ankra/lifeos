@@ -401,6 +401,17 @@ describe('the shortfall and the To finish figures', () => {
     expect(f.shortfall).toBeCloseTo(175 - net, 6);
   });
 
+  it('counts a meal planned for later today, so the figure does not move when its time comes', () => {
+    const planned = { '2026-12-17': [['lunch', 1500]] as [Slot, number][] };
+    const at = (now: Date) =>
+      computeWeekForecast(
+        week({ now, floorKcal: 1900, food: { ...pastFood, '2026-12-17': [600] }, planned }),
+      );
+    // Today at 2,100: 950 deficit. Fri to Sun at 1,900. 2,925 + 950 + 3,450 = 7,325.
+    expect(at(THU_MORNING).shortfall).toBeCloseTo(375, 6);
+    expect(at(THU_EVENING).shortfall).toBeCloseTo(375, 6);
+  });
+
   it('needs no minimum when the rest of the week can reach the target', () => {
     const f = computeWeekForecast(week({ now: THU_MORNING, food: { ...pastFood, '2026-12-17': [269] } }));
     // Floor 1,600: the four days need 4,775, about 1,194 a day, eating 1,856 a day.
@@ -409,5 +420,45 @@ describe('the shortfall and the To finish figures', () => {
     expect(f.daysToFinish).toBe(4);
     expect(f.perDayNeeded).toBeCloseTo(1193.75, 6);
     expect(f.recommendedIntake).toBeCloseTo(1856.25, 6);
+  });
+});
+
+describe('the last day of the week', () => {
+  const SUN_MORNING = new Date('2026-12-20T06:00:00Z'); // 08:00 local
+  const SUN_AFTERNOON = new Date('2026-12-20T13:00:00Z'); // 15:00 local, under half a day left
+  const sunday = (now: Date, eachDay: number, today: number[], floorKcal: number) =>
+    computeWeekForecast(
+      week({
+        now,
+        floorKcal,
+        food: Object.fromEntries(
+          weekDays('2026-12-14').map((d, i) => [d, i < 6 ? [eachDay] : today]),
+        ),
+      }),
+    );
+
+  it('reports the shortfall once today has had more than the week allowed, and advises nothing', () => {
+    // Mon to Sat: 6 x 1,100. Today 2,400: 650. 7,250 of 7,700.
+    const f = sunday(SUN_MORNING, 1950, [2400], 1600);
+    expect(f.shortfall).toBeCloseTo(450, 6);
+    expect(f.daysToFinish).toBe(0);
+    expect(f.perDayNeeded).toBeNull();
+    expect(f.recommendedIntake).toBeNull();
+  });
+
+  it('does not ask for the minimum when today is already past it', () => {
+    // Mon to Sat: 6 x 1,050. Today 2,400: 650. 6,950 of 7,700.
+    const f = sunday(SUN_MORNING, 2000, [2400], 1900);
+    expect(f.shortfall).toBeCloseTo(750, 6);
+    expect(f.floorBinds).toBe(false);
+    expect(f.recommendedIntake).toBeNull();
+  });
+
+  it('keeps the shortfall once under half a day is left', () => {
+    // Mon to Sat: 6 x 1,050. Today counts at the 1,900 minimum: 1,150. 7,450 of 7,700.
+    const f = sunday(SUN_AFTERNOON, 2000, [500], 1900);
+    expect(f.remainingDays).toBeLessThan(0.5);
+    expect(f.perDayNeeded).toBeNull();
+    expect(f.shortfall).toBeCloseTo(250, 6);
   });
 });
