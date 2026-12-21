@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BackIcon } from '@/components/icons';
+import { settingsBack } from '@/components/nav-links';
 import { pagePad, pageTitle } from '@/components/ui';
 import { formatLogDay, localDay, localMinutes, logDayFor, weekStartOf } from '@/domain/dates';
 import { currentWeight, defaultMacros, minOwnerFloor } from '@/domain/targets';
@@ -40,8 +41,13 @@ async function loadDefaults(userId: string, now: Date): Promise<SettingsDefaults
   };
 }
 
-export default async function SettingsPage() {
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string | string[] }>;
+}) {
   const { userId } = await requireOwner();
+  const back = settingsBack((await searchParams).from);
   const profile = await getProfile(getDb(), userId);
   const defaults = await loadDefaults(userId, new Date());
   const eaters = await listEaters(getDb(), userId);
@@ -64,8 +70,8 @@ export default async function SettingsPage() {
     <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
       <header className="flex items-center gap-2">
         <Link
-          href="/today"
-          aria-label="Back to Today"
+          href={back.href}
+          aria-label={back.label}
           className="-ml-2 grid size-11 place-items-center rounded-full text-ink hover:bg-sunken"
         >
           <BackIcon size={22} />

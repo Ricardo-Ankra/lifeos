@@ -4,6 +4,7 @@ import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { EnergyText } from '@/components/energy-text';
 import { ChevronIcon, PlusIcon } from '@/components/icons';
+import { SettingsLink } from '@/components/settings-link';
 import { errorText, input, noteText, pagePad, pageTitle, panel, primaryButton, secondaryButton } from '@/components/ui';
 import { getProfile } from '@/server/profile';
 import { listRecipes } from '@/server/recipes';
@@ -34,6 +35,7 @@ export default async function MealsPage({ searchParams }: { searchParams: Promis
               <PlusIcon size={18} />
               New meal
             </Link>
+            <SettingsLink from="meals" />
           </div>
         </header>
 

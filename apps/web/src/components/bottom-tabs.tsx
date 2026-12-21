@@ -1,15 +1,16 @@
 import Link from 'next/link';
 import { BagIcon, BowlIcon, CalendarIcon, ChartIcon, HomeIcon } from './icons';
+import { TABS, type TabId } from './nav-links';
 
-export type TabId = 'today' | 'week' | 'shop' | 'meals' | 'progress';
+export type { TabId };
 
-const TABS: { id: TabId; href: string; label: string; Icon: typeof HomeIcon }[] = [
-  { id: 'today', href: '/today', label: 'Today', Icon: HomeIcon },
-  { id: 'week', href: '/week', label: 'Week', Icon: CalendarIcon },
-  { id: 'shop', href: '/shop', label: 'Shop', Icon: BagIcon },
-  { id: 'meals', href: '/meals', label: 'Meals', Icon: BowlIcon },
-  { id: 'progress', href: '/progress', label: 'Progress', Icon: ChartIcon },
-];
+const ICONS: Record<TabId, typeof HomeIcon> = {
+  today: HomeIcon,
+  week: CalendarIcon,
+  shop: BagIcon,
+  meals: BowlIcon,
+  progress: ChartIcon,
+};
 
 export function BottomTabs({ active }: { active: TabId }) {
   return (
@@ -18,7 +19,8 @@ export function BottomTabs({ active }: { active: TabId }) {
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]"
     >
       <ul className="mx-auto flex max-w-md justify-around px-4">
-        {TABS.map(({ id, href, label, Icon }) => {
+        {TABS.map(({ id, href, label }) => {
+          const Icon = ICONS[id];
           const current = id === active;
           return (
             <li key={id} className="flex-1">

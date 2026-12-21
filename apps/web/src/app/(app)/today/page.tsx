@@ -16,7 +16,8 @@ import {
   pastDayNote,
   WeekPill,
 } from '@/components/forecast-strip';
-import { BackIcon, ChevronIcon, SettingsIcon } from '@/components/icons';
+import { BackIcon, ChevronIcon } from '@/components/icons';
+import { SettingsLink } from '@/components/settings-link';
 import { PlannedMeals } from '@/components/planned-meals';
 import { ProfileGate } from '@/components/profile-gate';
 import { QuickAdd } from '@/components/quick-add';
@@ -59,9 +60,7 @@ function Header({ day, today }: { day: Day; today: Day }) {
             <ChevronIcon size={22} />
           </Link>
         )}
-        <Link href="/settings" aria-label="Settings" className={round}>
-          <SettingsIcon size={22} />
-        </Link>
+        <SettingsLink from="today" />
       </nav>
     </header>
   );

@@ -5,6 +5,7 @@ import { DayWatch } from '@/components/day-watch';
 import { CarryButton, CarryToggle, WeighInForm } from '@/components/entry-forms';
 import { carryOffer, DayNoteLine, dayFlagNotes, ForecastStrip, pastWeekText } from '@/components/forecast-strip';
 import { TrashIcon } from '@/components/icons';
+import { SettingsLink } from '@/components/settings-link';
 import { ProfileGate } from '@/components/profile-gate';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { addDays, logDayFor, weekStartOf } from '@/domain/dates';
@@ -29,12 +30,17 @@ export default async function ProgressPage() {
   const weekStart = weekStartOf(today);
   const week = await loadWeekForecast(db, userId, weekStart, now);
 
-  const heading = <h1 className={pageTitle}>Progress</h1>;
+  const header = (
+    <header className="flex min-h-11 items-center justify-between gap-3">
+      <h1 className={pageTitle}>Progress</h1>
+      <SettingsLink from="progress" />
+    </header>
+  );
   if (week.status !== 'ok') {
     return (
       <>
         <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
-          {heading}
+          {header}
           <ProfileGate />
         </main>
         <DayWatch renderedDay={today} />
@@ -70,7 +76,7 @@ export default async function ProgressPage() {
   return (
     <>
       <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
-        <header className="flex min-h-11 items-center">{heading}</header>
+        {header}
 
         <ForecastStrip forecast={forecast} unit={unit} todayIndex={todayIndex} showStatus />
 

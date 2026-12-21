@@ -5,6 +5,7 @@ import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
 import { BackIcon, ChevronIcon } from '@/components/icons';
+import { SettingsLink } from '@/components/settings-link';
 import { NotOnListRow, ShopLine } from '@/components/shop/shop-line';
 import { priceAgeNote, totalText } from '@/components/shop/shop-text';
 import { pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
@@ -49,6 +50,7 @@ function Header({ weekStart, now, lastRefresh }: { weekStart: Day; now: Date; la
         <div className="flex gap-2">
           {link(addDays(weekStart, -7), 'Previous week', <BackIcon size={22} />)}
           {link(addDays(weekStart, 7), 'Next week', <ChevronIcon size={22} />)}
+          <SettingsLink from="shop" />
         </div>
       </div>
       {note && <p className={`text-sm font-semibold ${note.warn ? 'text-coral-ink' : 'text-muted'}`}>{note.text}</p>}
