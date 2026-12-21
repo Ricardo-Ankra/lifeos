@@ -409,9 +409,12 @@ test('Add food opens with its main buttons in view', async ({ page }) => {
   const photo = page.getByRole('button', { name: 'Snap a photo' });
   await expect(work).toBeVisible();
   await expect(photo).toBeVisible();
-  const a = (await work.boundingBox())!;
-  const b = (await photo.boundingBox())!;
-  expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(2);
+  // The sheet scrolls into view as it opens, so measure until it settles.
+  await expect(async () => {
+    const a = (await work.boundingBox())!;
+    const b = (await photo.boundingBox())!;
+    expect(Math.abs(a.y + a.height / 2 - (b.y + b.height / 2))).toBeLessThanOrEqual(2);
+  }).toPass();
   await expect(async () => {
     const w = (await work.boundingBox())!;
     const nav = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!;
