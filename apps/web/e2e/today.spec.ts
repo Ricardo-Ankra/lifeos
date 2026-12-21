@@ -484,8 +484,20 @@ test('a saved meal and manual kcal confirm too', async ({ page }) => {
   const meal = saved.getByRole('combobox');
   const name = ((await meal.locator('option').first().textContent()) ?? '').replace(/ \(.*\)$/, '');
   await saved.getByLabel('Portions', { exact: true }).fill('1');
+  // Scroll past the panel top, so the note would land off screen unless it brings itself into view.
+  await page.evaluate(() => window.scrollBy(0, 400));
   await saved.getByRole('button', { name: 'Log meal' }).click();
   await expect(status).toContainText(/^Logged [\d,]+ kcal: .+\./);
+  await expect(async () => {
+    const box = await status.boundingBox();
+    const tabs = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
+    const viewport = page.viewportSize();
+    expect(box).not.toBeNull();
+    expect(tabs).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(tabs!.y);
+  }).toPass();
   await expect(status).toContainText(name);
   await status.getByRole('button', { name: 'Undo' }).click();
   await expect(status).toContainText(/^Removed .+\./);

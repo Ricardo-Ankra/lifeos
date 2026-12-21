@@ -2,7 +2,7 @@
 
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
-import { initialEntryState, type EntryState } from '@/components/entry-state';
+import { initialEntryState, UNDO_FAILED, type EntryState } from '@/components/entry-state';
 import type { NutritionSource } from '@/db/schema';
 import type { Per100g } from '@/domain/nutrition';
 import { logUnexpected, NotFoundError, ValidationError } from '@/server/errors';
@@ -50,7 +50,7 @@ function workoutInput(values: Record<string, string>) {
 export async function addFood(previous: EntryState, form: FormData): Promise<EntryState> {
   const { userId } = await requireOwner();
   const values = readValues(form, FOOD_FIELDS);
-  let entry: { id: string; name: string; kcal: number };
+  let entry: { id: string; day: string; name: string; kcal: number };
   try {
     const input = await foodInput(userId, values);
     entry = await addFoodEntry(getDb(), userId, { ...input, day: values.day || undefined }, new Date());
@@ -58,7 +58,7 @@ export async function addFood(previous: EntryState, form: FormData): Promise<Ent
     return failed(previous, err, values);
   }
   revalidateScreens();
-  return succeeded(previous, { id: entry.id, name: entry.name, kcal: entry.kcal });
+  return succeeded(previous, { id: entry.id, day: entry.day, name: entry.name, kcal: entry.kcal });
 }
 
 export async function updateFood(previous: EntryState, form: FormData): Promise<EntryState> {
@@ -126,7 +126,7 @@ export async function logRecipeAction(previous: EntryState, form: FormData): Pro
   const values = readValues(form, RECIPE_FIELDS);
   // A filter that matches nothing leaves no meal to send.
   if (values.recipeId === '') return { errors: { form: 'Choose a meal.' }, values, saved: previous.saved };
-  let entry: { id: string; name: string; kcal: number };
+  let entry: { id: string; day: string; name: string; kcal: number };
   try {
     entry = await logRecipe(
       getDb(),
@@ -138,7 +138,7 @@ export async function logRecipeAction(previous: EntryState, form: FormData): Pro
     return failed(previous, err, values);
   }
   revalidateScreens();
-  return succeeded(previous, { id: entry.id, name: entry.name, kcal: entry.kcal });
+  return succeeded(previous, { id: entry.id, day: entry.day, name: entry.name, kcal: entry.kcal });
 }
 
 /** Works typed food out into lines. The typed text always stays in the field, so errors carry no values. */
@@ -183,7 +183,7 @@ export async function labelTypedLineAction(target: LineTarget, input: LabelInput
 
 export async function logTypedAction(input: { text: string; lines: TypedLineInput[]; day?: string }): Promise<EntryState> {
   const { userId } = await requireOwner();
-  let entry: { id: string; name: string; kcal: number };
+  let entry: { id: string; day: string; name: string; kcal: number };
   try {
     entry = await logTyped(getDb(), userId, input, new Date());
   } catch (err) {
@@ -192,7 +192,7 @@ export async function logTypedAction(input: { text: string; lines: TypedLineInpu
     return { errors: { form: TRY_AGAIN }, values: null, saved: 0 };
   }
   revalidateScreens();
-  return { ...initialEntryState, saved: 1, logged: { id: entry.id, name: entry.name, kcal: entry.kcal } };
+  return { ...initialEntryState, saved: 1, logged: { id: entry.id, day: entry.day, name: entry.name, kcal: entry.kcal } };
 }
 
 export type PhotoActionResult = PhotoResult | { error: string };
@@ -217,7 +217,7 @@ export async function workOutPhotoAction(form: FormData): Promise<PhotoActionRes
 
 export async function logLabelAction(input: { name: string; label: LabelInput; grams: number; day?: string; serving?: ServingInput }): Promise<EntryState> {
   const { userId } = await requireOwner();
-  let entry: { id: string; name: string; kcal: number };
+  let entry: { id: string; day: string; name: string; kcal: number };
   try {
     entry = await logLabel(getDb(), userId, input, new Date());
   } catch (err) {
@@ -226,10 +226,8 @@ export async function logLabelAction(input: { name: string; label: LabelInput; g
     return { errors: { form: TRY_AGAIN }, values: null, saved: 0 };
   }
   revalidateScreens();
-  return { ...initialEntryState, saved: 1, logged: { id: entry.id, name: entry.name, kcal: entry.kcal } };
+  return { ...initialEntryState, saved: 1, logged: { id: entry.id, day: entry.day, name: entry.name, kcal: entry.kcal } };
 }
-
-const UNDO_FAILED = "Couldn't undo that right now. Delete it from today's entries instead.";
 
 /** Takes back an entry the panel just logged. An entry already gone (a double tap) still reads as done. */
 export async function undoLogAction(id: string): Promise<{ ok: true } | { error: string }> {

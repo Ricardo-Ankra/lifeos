@@ -156,7 +156,7 @@ describe('photo actions', () => {
     logLabel.mockResolvedValueOnce({ id: 'e1', day: '2026-12-16', name: 'Test muesli, 50 g', kcal: 195 });
     const result = await logLabelAction(labelInput);
     expect(result.saved).toBe(1);
-    expect(result.logged).toEqual({ id: 'e1', name: 'Test muesli, 50 g', kcal: 195 });
+    expect(result.logged).toEqual({ id: 'e1', day: '2026-12-16', name: 'Test muesli, 50 g', kcal: 195 });
     expect(result.errors).toEqual({});
     expect(revalidatePath).toHaveBeenCalledWith('/today');
   });
@@ -175,7 +175,7 @@ describe('logTypedAction on success', () => {
     logTyped.mockResolvedValueOnce({ id: 'e2', day: '2026-12-16', name: '2 eggs', kcal: 269 });
     const result = await logTypedAction({ text: '2 eggs', lines: [] });
     expect(result.saved).toBe(1);
-    expect(result.logged).toEqual({ id: 'e2', name: '2 eggs', kcal: 269 });
+    expect(result.logged).toEqual({ id: 'e2', day: '2026-12-16', name: '2 eggs', kcal: 269 });
   });
 });
 
@@ -196,7 +196,7 @@ describe('undoLogAction', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     deleteFoodEntry.mockRejectedValueOnce(dbError('secret meal'));
     expect(await undoLogAction('e1')).toEqual({
-      error: "Couldn't undo that right now. Delete it from today's entries instead.",
+      error: "Couldn't undo that right now. Try again, or delete it from the entries below.",
     });
     expect(String(log.mock.calls[0][0])).not.toContain('secret meal');
   });

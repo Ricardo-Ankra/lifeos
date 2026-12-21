@@ -1,7 +1,10 @@
 import { kcalToKj, type EnergyUnit } from '@/domain/energy';
 
 /** What a food log just stored, so the panel can say so and offer an undo. */
-export type LoggedEntry = { id: string; name: string; kcal: number };
+export type LoggedEntry = { id: string; day: string; name: string; kcal: number };
+
+/** Shown when Undo fails, here and from the server action. */
+export const UNDO_FAILED = "Couldn't undo that right now. Try again, or delete it from the entries below.";
 
 export type EntryState = {
   errors: Record<string, string>;

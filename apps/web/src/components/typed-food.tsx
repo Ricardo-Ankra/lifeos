@@ -18,6 +18,7 @@ import type { LabelDraft } from '@/server/photo';
 import type { WorkedLine } from '@/server/work-out';
 import type { IngredientState } from '@/db/schema';
 import type { EntryState, LoggedEntry } from './entry-state';
+import { scrollBehavior } from './scroll-behavior';
 import { labelOf, LineList, type DisplayLine, type LineHandlers } from './meals/line-list';
 import { NutritionSummary } from './meals/nutrition-summary';
 import { attempt, TRY_AGAIN } from './attempt';
@@ -71,7 +72,7 @@ export function TypedFood({ unit, day, onLogged }: { unit: EnergyUnit; day: stri
   // When a result appears, bring "Log it" above the fixed tab bar.
   const hasResult = lines !== null;
   useEffect(() => {
-    if (hasResult) actions.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (hasResult) actions.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
   }, [hasResult]);
 
   const workOutText = (e: FormEvent) => {
