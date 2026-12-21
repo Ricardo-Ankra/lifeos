@@ -72,7 +72,7 @@ test('opens from Today and suggests three dishes', async ({ page }) => {
   await page.goto('/today');
   await page.getByRole('link', { name: 'Eating out' }).click();
   await expect(page).toHaveURL(/\/eat-out$/);
-  await expect(page.getByRole('heading', { name: 'Eating out', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Restaurants', exact: true })).toHaveAttribute('aria-current', 'page');
 
   await field(page).fill('steers');
   await findButton(page).click();

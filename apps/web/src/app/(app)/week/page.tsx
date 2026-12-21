@@ -8,6 +8,7 @@ import { EnergyText } from '@/components/energy-text';
 import { ForecastStrip } from '@/components/forecast-strip';
 import { BackIcon, ChevronIcon } from '@/components/icons';
 import type { RecipeOption } from '@/components/meal-picker';
+import { SettingsLink } from '@/components/settings-link';
 import { ProfileGate } from '@/components/profile-gate';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { WeekDays } from '@/components/week/day-strip';
@@ -54,6 +55,7 @@ function Header({ weekStart, now }: { weekStart: Day; now: Date }) {
       <div className="flex gap-2">
         {link(previous, 'Previous week', <BackIcon size={22} />)}
         {link(next, 'Next week', <ChevronIcon size={22} />)}
+        <SettingsLink from="week" />
       </div>
     </header>
   );
