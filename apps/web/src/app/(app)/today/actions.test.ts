@@ -5,6 +5,7 @@ const logTyped = vi.fn();
 const applyLabel = vi.fn();
 const workOutPhoto = vi.fn();
 const logLabel = vi.fn();
+const deleteFoodEntry = vi.fn();
 
 /** Shaped like Drizzle's query error: its message carries the query's parameters, owner text included. */
 function dbError(ownerText: string): Error {
@@ -23,6 +24,7 @@ vi.mock('@/server/food-log', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/food-log')>()),
   logTyped: (...args: unknown[]) => logTyped(...args),
   logLabel: (...args: unknown[]) => logLabel(...args),
+  deleteFoodEntry: (...args: unknown[]) => deleteFoodEntry(...args),
 }));
 vi.mock('@/server/photo', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/photo')>()),
@@ -36,12 +38,12 @@ const revalidatePath = vi.fn();
 vi.mock('next/cache', () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
 
 import { MealAiUnavailableError } from '@/server/meal-ai';
-import { ValidationError } from '@/server/errors';
+import { NotFoundError, ValidationError } from '@/server/errors';
 import { NothingInPhotoError } from '@/server/photo';
-import { labelTypedLineAction, logLabelAction, logTypedAction, workOutPhotoAction, workOutTypedAction } from './actions';
+import { labelTypedLineAction, logLabelAction, logTypedAction, undoLogAction, workOutPhotoAction, workOutTypedAction } from './actions';
 
 beforeEach(() => {
-  for (const m of [workOut, logTyped, applyLabel, workOutPhoto, logLabel, revalidatePath]) m.mockReset();
+  for (const m of [workOut, logTyped, applyLabel, workOutPhoto, logLabel, deleteFoodEntry, revalidatePath]) m.mockReset();
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -151,9 +153,10 @@ describe('photo actions', () => {
   };
 
   it('logLabelAction reports saved and revalidates on success', async () => {
-    logLabel.mockResolvedValueOnce({ id: 'e1', day: '2026-12-16' });
+    logLabel.mockResolvedValueOnce({ id: 'e1', day: '2026-12-16', name: 'Test muesli, 50 g', kcal: 195 });
     const result = await logLabelAction(labelInput);
     expect(result.saved).toBe(1);
+    expect(result.logged).toEqual({ id: 'e1', name: 'Test muesli, 50 g', kcal: 195 });
     expect(result.errors).toEqual({});
     expect(revalidatePath).toHaveBeenCalledWith('/today');
   });
@@ -164,5 +167,37 @@ describe('photo actions', () => {
     expect(result.errors).toEqual({ grams: 'Enter an amount above 0, up to 5,000 g.' });
     expect(result.saved).toBe(0);
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe('logTypedAction on success', () => {
+  it('returns what was logged', async () => {
+    logTyped.mockResolvedValueOnce({ id: 'e2', day: '2026-12-16', name: '2 eggs', kcal: 269 });
+    const result = await logTypedAction({ text: '2 eggs', lines: [] });
+    expect(result.saved).toBe(1);
+    expect(result.logged).toEqual({ id: 'e2', name: '2 eggs', kcal: 269 });
+  });
+});
+
+describe('undoLogAction', () => {
+  it('deletes the entry and revalidates', async () => {
+    deleteFoodEntry.mockResolvedValueOnce(undefined);
+    expect(await undoLogAction('e1')).toEqual({ ok: true });
+    expect(deleteFoodEntry).toHaveBeenCalledWith({}, 'u1', 'e1');
+    expect(revalidatePath).toHaveBeenCalledWith('/today');
+  });
+
+  it('reads as done when the entry is already gone', async () => {
+    deleteFoodEntry.mockRejectedValueOnce(new NotFoundError('Food entry'));
+    expect(await undoLogAction('e1')).toEqual({ ok: true });
+  });
+
+  it('returns a plain message on any other error', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    deleteFoodEntry.mockRejectedValueOnce(dbError('secret meal'));
+    expect(await undoLogAction('e1')).toEqual({
+      error: "Couldn't undo that right now. Delete it from today's entries instead.",
+    });
+    expect(String(log.mock.calls[0][0])).not.toContain('secret meal');
   });
 });

@@ -1,11 +1,16 @@
 import { kcalToKj, type EnergyUnit } from '@/domain/energy';
 
+/** What a food log just stored, so the panel can say so and offer an undo. */
+export type LoggedEntry = { id: string; name: string; kcal: number };
+
 export type EntryState = {
   errors: Record<string, string>;
   /** What the owner typed when the save failed, so the form is not wiped. */
   values: Record<string, string> | null;
   /** Counts successful saves; a change tells the form to reset itself. */
   saved: number;
+  /** Set by the food loggers on success. */
+  logged?: LoggedEntry;
 };
 
 export const initialEntryState: EntryState = { errors: {}, values: null, saved: 0 };

@@ -1,5 +1,5 @@
 import { revalidatePath } from 'next/cache';
-import { initialEntryState, type EntryState } from '@/components/entry-state';
+import { initialEntryState, type EntryState, type LoggedEntry } from '@/components/entry-state';
 import { NotFoundError, ValidationError } from '@/server/errors';
 
 /** Plain helpers shared by the Today and Progress server actions (not a 'use server' file). */
@@ -31,8 +31,8 @@ export function revalidateScreens(): void {
   revalidatePath('/eat-out');
 }
 
-export function succeeded(previous: EntryState): EntryState {
-  return { ...initialEntryState, saved: previous.saved + 1 };
+export function succeeded(previous: EntryState, logged?: LoggedEntry): EntryState {
+  return { ...initialEntryState, saved: previous.saved + 1, ...(logged ? { logged } : {}) };
 }
 
 /**
