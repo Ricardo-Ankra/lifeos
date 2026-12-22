@@ -15,12 +15,18 @@ export function LoggedNote({
   room,
   unit,
   defaultDay,
+  undo: undoCall,
+  extra = null,
 }: {
   entry: LoggedEntry;
   /** The room line Today shows; only said when the log landed on the panel's own day. */
   room: string | null;
   defaultDay: string;
   unit: EnergyUnit;
+  /** What Undo calls; defaults to deleting the entry. */
+  undo?: () => Promise<{ ok: true } | { error: string }>;
+  /** A line after what was logged, such as which planned meal it replaced. */
+  extra?: string | null;
 }) {
   const [removed, setRemoved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +45,7 @@ export function LoggedNote({
 
   const undo = () => {
     start(async () => {
-      const result = await attempt(() => undoLogAction(entry.id), { error: UNDO_FAILED });
+      const result = await attempt(undoCall ?? (() => undoLogAction(entry.id)), { error: UNDO_FAILED });
       if ('error' in result) {
         setError(result.error);
         return;
@@ -56,6 +62,7 @@ export function LoggedNote({
       ) : (
         <>
           <p className="text-[0.9375rem] font-bold">{loggedText(entry, unit, defaultDay)}</p>
+          {extra && <p className="text-sm font-medium text-muted">{extra}</p>}
           {room !== null && entry.day === defaultDay && <p className="text-sm font-medium text-muted">{room}</p>}
           {error && <p className={errorText}>{error}</p>}
           <button type="button" onClick={undo} disabled={pending} className={`${secondaryButton} min-h-11 self-start`}>
