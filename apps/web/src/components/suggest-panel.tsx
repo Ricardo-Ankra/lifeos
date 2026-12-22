@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { logSuggestionAction, suggestAction, undoSuggestionAction } from '@/app/(app)/today/suggest-actions';
+import { logSuggestionAction, suggestAction, suggestAiAction, undoSuggestionAction } from '@/app/(app)/today/suggest-actions';
 import type { Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import type { InsteadChoice, SuggestionCard, SuggestAim } from '@/server/suggest';
@@ -47,6 +47,7 @@ export function SuggestPanel({
   const [done, setDone] = useState<Done | null>(null);
   const [pending, start] = useTransition();
   const [logging, startLog] = useTransition();
+  const [asking, startAsk] = useTransition();
   const seen = useRef(aimKey);
 
   // A log anywhere on the page changes what is left, so the cards no longer fit. A note stays.
@@ -73,10 +74,33 @@ export function SuggestPanel({
     });
   };
 
+  // What the cards were made for. Logging and asking again use this, so they match the cards on screen.
+  const shownInstead = shown && shown.status !== 'incomplete' ? (shown.aim.instead?.planItemId ?? null) : null;
+
+  const askAi = () => {
+    setError(null);
+    startAsk(async () => {
+      const result = await attempt<Shown | { error: string }>(() => suggestAiAction(shownInstead), { error: TRY_AGAIN });
+      if ('error' in result) {
+        setError(result.error);
+        return;
+      }
+      if (result.status !== 'ok') {
+        setShown(result);
+        return;
+      }
+      setShown((now) => ({
+        status: 'ok',
+        aim: result.aim,
+        cards: [...(now?.status === 'ok' ? now.cards.filter((c) => !c.ai) : []), ...result.cards],
+      }));
+    });
+  };
+
   const log = (card: SuggestionCard) => {
     setError(null);
     startLog(async () => {
-      const result = await attempt(() => logSuggestionAction({ pick: card.pick, insteadOf }), { error: TRY_AGAIN });
+      const result = await attempt(() => logSuggestionAction({ pick: card.pick, insteadOf: shownInstead }), { error: TRY_AGAIN });
       if ('error' in result) {
         setError(result.error);
         return;
@@ -88,7 +112,7 @@ export function SuggestPanel({
     });
   };
 
-  const busy = pending || logging;
+  const busy = pending || logging || asking;
 
   return (
     <div className="flex flex-col gap-3">
@@ -148,6 +172,7 @@ export function SuggestPanel({
             <ul className="flex flex-col gap-2">
               {shown.cards.map((card) => (
                 <li key={card.key} className="flex flex-col gap-1 rounded-2xl bg-sunken px-4 py-3">
+                  {card.ai && <p className="text-xs font-bold uppercase tracking-wide text-muted">AI idea</p>}
                   <p className="text-[0.9375rem] font-bold">{card.title}</p>
                   {card.lines.length > 0 && (
                     <ul className="text-sm font-medium text-muted">
@@ -170,6 +195,12 @@ export function SuggestPanel({
               ))}
             </ul>
           )}
+          {shown?.status === 'ok' && (
+            <button type="button" onClick={askAi} disabled={!online || busy} className={`${secondaryButton} min-h-11 self-start`}>
+              Ask AI for something else
+            </button>
+          )}
+          {asking && <p className={noteText}>Asking the AI…</p>}
           {pending && shown === null && !error && <p className={noteText}>Finding meals…</p>}
           {error && (
             <p role="alert" className={errorText}>

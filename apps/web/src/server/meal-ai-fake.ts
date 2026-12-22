@@ -1,5 +1,5 @@
 import { normaliseName } from '@/domain/nutrition';
-import type { LabelReading, MealAi, ParsedLine } from './meal-ai';
+import type { LabelReading, MealAi, MealIdea, ParsedLine } from './meal-ai';
 
 const WITH_UNIT = /^(\d+(?:\.\d+)?)\s*(g|ml)\s+(.+)$/;
 const WITH_COUNT = /^(\d+(?:\.\d+)?)\s+(.+)$/;
@@ -14,6 +14,39 @@ const TEST_LABEL: LabelReading = {
   servingG: 45,
   servingName: '1 bowl',
 };
+
+function ideaLine(name: string, grams: number, estimate: NonNullable<ParsedLine['estimate']>, state: ParsedLine['state'] = 'cooked'): ParsedLine {
+  return {
+    text: `${grams} g ${name}`,
+    name,
+    state,
+    quantity: grams,
+    unit: 'g',
+    grams,
+    amountGuessed: false,
+    estimate,
+    kind: 'generic',
+    savedId: null,
+    search: name,
+  };
+}
+
+const FAKE_IDEAS: MealIdea[] = [
+  {
+    name: 'Chicken and rice',
+    lines: [
+      ideaLine('chicken breast', 150, { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6 }),
+      ideaLine('basmati rice', 150, { kcal: 130, proteinG: 2.7, carbsG: 28, fatG: 0.3 }),
+    ],
+  },
+  {
+    name: 'Eggs on toast',
+    lines: [
+      ideaLine('egg', 100, { kcal: 143, proteinG: 12.6, carbsG: 0.7, fatG: 9.5 }, 'raw'),
+      ideaLine('wholewheat toast', 60, { kcal: 250, proteinG: 12, carbsG: 43, fatG: 3.5 }),
+    ],
+  },
+];
 
 /** Deterministic stand-in for the Gateway AI, used in development and tests. */
 export function createFakeMealAi(): MealAi {
@@ -67,6 +100,9 @@ export function createFakeMealAi(): MealAi {
           ? { key: item.key, fdcId: first.fdcId, estimate: null }
           : { key: item.key, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 } };
       });
+    },
+    async suggest() {
+      return structuredClone(FAKE_IDEAS);
     },
     async readPhoto(_photo, note, saved, purpose = 'log') {
       const text = note?.trim() ?? '';

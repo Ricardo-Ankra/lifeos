@@ -11,7 +11,11 @@ import { PLAN_CHANGED, skipPlanItem } from './plan-log';
 import { saveProfile } from './profile';
 import { saveRecipe } from './recipes';
 import { addTestRecipe, setup } from './test-helpers';
-import { cardFor, loadSuggestAim, suggestFromSaved } from './suggest';
+import { cardFor, loadSuggestAim, suggestFromAi, suggestFromSaved } from './suggest';
+import { ingredient } from '@/db/schema';
+import { MealAiUnavailableError } from './meal-ai';
+import { logSuggestion } from './suggest-log';
+import { eq } from 'drizzle-orm';
 import { suggestMeals } from '@/domain/suggest';
 import { createFakeUsdaClient } from './usda-fake';
 import { loadWeekForecast } from './week';
@@ -175,5 +179,109 @@ describe('cardFor', () => {
     if (!s || s.kind !== 'mix') throw new Error('expected a mix');
     const lines = [{ ingredientId: 'x', name: 'Other', grams: 1 }];
     expect(cardFor(s, true, lines).pick).toEqual({ kind: 'mix', name: 'Chicken breast', lines });
+  });
+});
+
+describe('suggestFromAi', () => {
+  function counted() {
+    const ai = createFakeMealAi();
+    const calls = { suggest: 0, resolve: 0, parse: 0 };
+    const services: MealServices = {
+      usda: fake.usda,
+      ai: {
+        ...ai,
+        suggest: async (...a) => (calls.suggest++, ai.suggest(...a)),
+        resolve: async (...a) => (calls.resolve++, ai.resolve(...a)),
+        parse: async (...a) => (calls.parse++, ai.parse(...a)),
+      },
+    };
+    return { services, calls };
+  }
+  const owned = (db: Awaited<ReturnType<typeof world>>['db'], userId: string) =>
+    db.select().from(ingredient).where(eq(ingredient.userId, userId));
+
+  it('gives AI cards under the ceiling and leaves no new foods behind', async () => {
+    const { db, userId } = await world();
+    const { services, calls } = counted();
+    const out = await suggestFromAi(db, userId, NOW, null, services);
+    if (out.status !== 'ok') throw new Error('expected ok');
+    expect(out.cards.length).toBeGreaterThan(0);
+    for (const c of out.cards) {
+      expect(c.ai).toBe(true);
+      expect(c.total.kcal).toBeLessThanOrEqual(out.aim.aim.kcalCeiling);
+      expect(c.pick).toMatchObject({ kind: 'mix', name: c.title });
+      if (c.pick.kind === 'mix') expect(c.pick.lines.every((l) => l.ingredientId === null)).toBe(true);
+    }
+    expect(out.cards.map((c) => c.title)).toContain('Chicken and rice');
+    expect(await owned(db, userId)).toHaveLength(0);
+    expect(calls.suggest).toBe(1);
+    expect(calls.resolve).toBeLessThanOrEqual(1);
+    expect(calls.parse).toBe(0);
+  });
+
+  it('notes estimated foods on the card', async () => {
+    const { db, userId } = await world();
+    const out = await suggestFromAi(db, userId, NOW, null, { ai: fake.ai, usda: null });
+    if (out.status !== 'ok') throw new Error('expected ok');
+    expect(out.cards[0].estimateNote).toMatch(/^Estimated: /);
+  });
+
+  it('keeps a saved food as a saved line and does not delete it', async () => {
+    const { db, userId } = await world();
+    const rice = await createIngredient(db, userId, { ...food('basmati rice', 130, 2.7, 28, 0.3) });
+    const out = await suggestFromAi(db, userId, NOW, null, fake);
+    if (out.status !== 'ok') throw new Error('expected ok');
+    const card = out.cards.find((c) => c.title === 'Chicken and rice');
+    if (!card || card.pick.kind !== 'mix') throw new Error('expected the rice card');
+    expect(card.pick.lines.find((l) => l.name === 'basmati rice')).toMatchObject({ ingredientId: rice.id });
+    expect(card.pick.lines.find((l) => l.name === 'chicken breast')).toMatchObject({ ingredientId: null, state: 'cooked' });
+    expect(await owned(db, userId)).toHaveLength(1);
+  });
+
+  it('a card can be logged, which saves its foods then', async () => {
+    const { db, userId } = await world();
+    const out = await suggestFromAi(db, userId, NOW, null, fake);
+    if (out.status !== 'ok') throw new Error('expected ok');
+    await logSuggestion(db, userId, { pick: out.cards[0].pick, insteadOf: null }, NOW);
+    expect((await owned(db, userId)).length).toBeGreaterThan(0);
+  });
+
+  it('makes no AI call when there is no room', async () => {
+    const { db, userId } = await world();
+    await addFoodEntry(db, userId, { name: 'Feast', value: 6000, unit: 'kcal', day: TODAY }, NOW);
+    const { services, calls } = counted();
+    expect((await suggestFromAi(db, userId, NOW, null, services)).status).toBe('no-room');
+    expect(calls).toEqual({ suggest: 0, resolve: 0, parse: 0 });
+  });
+
+  it('drops an idea with a line that cannot be worked out, and an idea that does not fit', async () => {
+    const { db, userId } = await world();
+    const base = await createFakeMealAi().suggest({ kcalCeiling: 1, proteinG: 1, fatG: 1, carbsG: 1 }, []);
+    const bad = { name: 'Mystery', lines: [{ ...base[1].lines[0], name: 'salt', estimate: null, search: null }] };
+    const huge = { name: 'Huge', lines: [{ ...base[1].lines[0], name: 'sugar', grams: 1000, estimate: { kcal: 400, proteinG: 0, carbsG: 100, fatG: 0 } }] };
+    const services: MealServices = {
+      usda: null,
+      ai: { ...fake.ai, suggest: async () => [bad, base[0], huge], resolve: async (items) => items.map((i) => ({ key: i.key, fdcId: null, estimate: null })) },
+    };
+    const out = await suggestFromAi(db, userId, NOW, null, services);
+    if (out.status !== 'ok') throw new Error('expected ok');
+    expect(out.cards.map((c) => c.title)).not.toContain('Mystery');
+    expect(out.cards.map((c) => c.title)).not.toContain('Huge');
+    expect(out.cards.length).toBeGreaterThan(0);
+    expect(await owned(db, userId)).toHaveLength(0);
+  });
+
+  it('cleans up and rethrows when the AI is down', async () => {
+    const { db, userId } = await world();
+    const services: MealServices = { usda: fake.usda, ai: { ...fake.ai, suggest: async () => { throw new MealAiUnavailableError(); } } };
+    await expect(suggestFromAi(db, userId, NOW, null, services)).rejects.toBeInstanceOf(MealAiUnavailableError);
+    expect(await owned(db, userId)).toHaveLength(0);
+  });
+
+  it('says the profile is incomplete without calling the AI', async () => {
+    const { db, userId } = await world(false);
+    const { services, calls } = counted();
+    expect(await suggestFromAi(db, userId, NOW, null, services)).toEqual({ status: 'incomplete' });
+    expect(calls.suggest).toBe(0);
   });
 });

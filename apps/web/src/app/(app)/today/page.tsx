@@ -263,7 +263,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // A past day never suggests, and its week may not hold today at all.
   const todayCommitted = past ? null : week.macroDays[todayIndex].committed;
   const aimKey = todayCommitted
-    ? [forecast.days[todayIndex].intake, todayCommitted.proteinG, todayCommitted.fatG, todayCommitted.carbsG]
+    ? [forecast.days[todayIndex].committed, todayCommitted.proteinG, todayCommitted.fatG, todayCommitted.carbsG]
         .map((n) => Math.round(n * 10) / 10)
         .join('|')
     : '';

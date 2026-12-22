@@ -31,7 +31,7 @@ function line(over: Partial<ParsedLine>): ParsedLine {
 }
 
 function stubAi(lines: ParsedLine[], resolve: MealAi['resolve'] = async () => []): MealServices {
-  return { ai: { parse: async () => lines, resolve, readPhoto: async () => ({ kind: 'none' }) }, usda: createFakeUsdaClient() };
+  return { ai: { parse: async () => lines, resolve, readPhoto: async () => ({ kind: 'none' }), suggest: async () => [] }, usda: createFakeUsdaClient() };
 }
 
 describe('workOut', () => {
@@ -76,6 +76,7 @@ describe('workOut', () => {
       ai: {
         parse: fake.ai.parse,
         readPhoto: async () => ({ kind: 'none' }),
+        suggest: async () => [],
         resolve: async () => {
           throw new Error('resolve must not be called');
         },
@@ -131,6 +132,7 @@ describe('workOut', () => {
       },
       readPhoto: async () => ({ kind: 'none' }),
       resolve: async () => [],
+      suggest: async () => [],
     };
     await expect(workOut(db, userId, '100 g rice', { ai, usda: fake.usda })).rejects.toBeInstanceOf(
       MealAiUnavailableError,
@@ -253,6 +255,7 @@ describe('workOut', () => {
       ai: {
         parse: async () => [line({ name: 'salt', search: 'salt' })],
         readPhoto: async () => ({ kind: 'none' }),
+        suggest: async () => [],
         resolve: async (items) => {
           seen = items[0].candidates.map((c) => c.fdcId);
           return [{ key: items[0].key, fdcId: 1, estimate: null }];
@@ -335,7 +338,7 @@ describe('workOut', () => {
 
   it('tells the AI what the text is for, and marks a guessed amount', async () => {
     const parse = vi.fn(async () => [line({ name: 'milk', grams: 40, amountGuessed: true }), line({ name: 'egg', grams: 100 })]);
-    const services: MealServices = { ai: { parse, resolve: async () => [], readPhoto: async () => ({ kind: 'none' }) }, usda: null };
+    const services: MealServices = { ai: { parse, resolve: async () => [], readPhoto: async () => ({ kind: 'none' }), suggest: async () => [] }, usda: null };
     const out = await workOut(db, userId, 'milk, 2 egg', services, undefined, 'eaten');
     expect(parse).toHaveBeenLastCalledWith('milk, 2 egg', [], 'eaten');
     expect(out.map((l) => l.amountGuessed)).toEqual([true, false]);

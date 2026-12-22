@@ -3,13 +3,17 @@ import { weekDays, weekStartOf, logDayFor } from '@/domain/dates';
 import { dayOutlook, type Slot } from '@/domain/forecast';
 import { MACRO_KEYS } from '@/domain/macros';
 import type { Nutrition } from '@/domain/nutrition';
-import { suggestMeals, type Aim, type FoodOption, type Part, type Suggestion } from '@/domain/suggest';
+import { fitParts, stepsAround, suggestMeals, type Aim, type FoodOption, type Part, type Suggestion } from '@/domain/suggest';
 import { ValidationError } from './errors';
+import { estimateNote } from './food-log';
+import { deleteIfUnused, getIngredients, listSavedRefs, per100gOf, type IngredientRow } from './ingredients';
+import type { MealServices } from './meal-services';
 import { listFoods } from './my-foods';
+import { workOutLines } from './work-out';
 import { loadWeekPlan, type DayPlan } from './plan';
 import { PLAN_CHANGED } from './plan-log';
 import { listMealOptions } from './recipes';
-import { mixName, type MixLine, type SavedLine, type SuggestionPick } from './suggest-log';
+import { mixName, type MixLine, type NewLine, type SavedLine, type SuggestionPick } from './suggest-log';
 import { loadWeekForecast } from './week';
 
 export type InsteadChoice = { planItemId: string; slot: Slot; name: string; nutrition: Nutrition };
@@ -124,4 +128,83 @@ export async function suggestFromSaved(
   const meals = (await listMealOptions(db, userId)).filter((m) => m.needsFixing === 0);
   const found = suggestMeals(aim.aim, foods, meals);
   return { status: 'ok', aim, cards: found.map((s) => cardFor(s, false)) };
+}
+
+type AiPart = { row: IngredientRow; grams: number };
+
+/**
+ * Meal ideas from the AI: it picks the foods, lookups give the figures and the app sets the grams.
+ * One call asks the AI for ideas and at most one more matches their new foods. Foods the lookups
+ * created are deleted again, so an idea reaches My foods only when it is logged.
+ */
+export async function suggestFromAi(
+  db: Db,
+  userId: string,
+  now: Date,
+  insteadOf: string | null,
+  services: MealServices,
+): Promise<SuggestOutcome> {
+  const aim = await loadSuggestAim(db, userId, now, insteadOf);
+  if (aim === null) return { status: 'incomplete' };
+  if (aim.aim.kcalCeiling <= 0) return { status: 'no-room', aim };
+  const refs = await listSavedRefs(db, userId);
+  const refIds = new Set(refs.map((r) => r.id));
+  try {
+    const ideas = (await services.ai.suggest(aim.aim, refs)).slice(0, 3);
+    const parsed = ideas.flatMap((i) => i.lines);
+    const worked = parsed.length === 0 ? [] : await workOutLines(db, userId, parsed, services, refIds);
+    const rows = await getIngredients(db, userId, [...new Set(worked.flatMap((w) => (w.ingredient ? [w.ingredient.id] : [])))]);
+    const cards: SuggestionCard[] = [];
+    let at = 0;
+    for (const idea of ideas) {
+      const mine = worked.slice(at, at + idea.lines.length);
+      at += idea.lines.length;
+      const parts: AiPart[] = [];
+      for (const w of mine) {
+        const row = w.ingredient ? rows.get(w.ingredient.id) : undefined;
+        if (!row || w.grams === null) break;
+        parts.push({ row, grams: w.grams });
+      }
+      if (parts.length === 0 || parts.length < mine.length) continue;
+      const options: FoodOption[] = parts.map(({ row }) => ({
+        id: row.id,
+        name: row.name,
+        state: row.state,
+        per100g: per100gOf(row),
+        servingG: null,
+        servingName: null,
+      }));
+      const fit = fitParts(
+        aim.aim,
+        options.map((food, i) => ({ food, steps: stepsAround(food, parts[i].grams) })),
+      );
+      if (fit === null) continue;
+      const lines = fit.parts.map((p, i): MixLine => {
+        const row = parts[i].row;
+        if (refIds.has(row.id)) return { ingredientId: row.id, name: row.name, grams: p.grams } satisfies SavedLine;
+        return {
+          ingredientId: null,
+          name: row.name,
+          state: row.state,
+          kind: row.kind,
+          grams: p.grams,
+          per100g: per100gOf(row),
+          source: row.source,
+          usdaFdcId: row.usdaFdcId,
+        } satisfies NewLine;
+      });
+      const card = cardFor({ kind: 'mix', ...fit }, true, lines);
+      const name = idea.name.trim() || card.title;
+      cards.push({
+        ...card,
+        title: name,
+        estimateNote: estimateNote(parts.map(({ row }) => ({ name: row.name, source: row.source }))),
+        pick: { kind: 'mix', name, lines },
+      });
+    }
+    return { status: 'ok', aim, cards };
+  } finally {
+    const after = await listSavedRefs(db, userId);
+    for (const r of after) if (!refIds.has(r.id)) await deleteIfUnused(db, userId, r.id);
+  }
 }

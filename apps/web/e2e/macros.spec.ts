@@ -215,3 +215,45 @@ test('suggesting on top of what is planned leaves less room than instead of it',
     await tearDown(page);
   }
 });
+
+test('Ask AI shows ideas and logging one saves its foods', async ({ page }) => {
+  const meal = 'Chicken and rice';
+  const foods = ['chicken breast', 'basmati rice'];
+  const listed = (name: string) =>
+    page.getByRole('list', { name: 'Foods' }).getByRole('link', { name: new RegExp(name, 'i') });
+  try {
+    await setProfile(page);
+    // Other tests leave these foods behind, and this one needs them absent.
+    for (const food of foods) await deleteFood(page, food);
+    await page.goto('/meals/foods');
+    await expect(page.getByText(/chicken breast/i)).toHaveCount(0);
+
+    await page.goto('/today');
+    const macros = page.getByRole('region', { name: 'Macros' });
+    await macros.getByRole('button', { name: 'Suggest a meal' }).click();
+    await macros.getByRole('button', { name: 'Ask AI for something else' }).click();
+    const card = macros.getByRole('listitem').filter({ hasText: meal });
+    await expect(card.getByText('AI idea')).toBeVisible();
+
+    await page.goto('/meals/foods');
+    await expect(page.getByText(/chicken breast/i)).toHaveCount(0);
+
+    await page.goto('/today');
+    await macros.getByRole('button', { name: 'Suggest a meal' }).click();
+    await macros.getByRole('button', { name: 'Ask AI for something else' }).click();
+    await card.getByRole('button', { name: 'Log this' }).click();
+    await expect(macros.getByText(/^Logged /)).toBeVisible();
+
+    await page.goto('/meals/foods');
+    await expect(listed('chicken breast')).toHaveCount(1);
+  } finally {
+    await page.goto('/today');
+    const edit = page.getByRole('button', { name: new RegExp(`^Edit ${meal}`) });
+    if (await edit.count()) {
+      await edit.first().click();
+      await page.getByRole('button', { name: `Delete ${meal}` }).click();
+      await expect(page.getByRole('button', { name: `Delete ${meal}` })).toHaveCount(0);
+    }
+    for (const food of foods) await deleteFood(page, food);
+  }
+});

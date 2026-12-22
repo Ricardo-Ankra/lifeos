@@ -2,6 +2,7 @@ import { generateText, Output, type LanguageModel } from 'ai';
 import { z } from 'zod';
 import { describeError } from './errors';
 import type { Per100g } from '@/domain/nutrition';
+import type { Aim } from '@/domain/suggest';
 import type { IngredientKind, IngredientState } from '@/db/schema';
 
 // On the AI Gateway free tier; anthropic/claude-haiku-5.5 needs paid credit.
@@ -72,10 +73,14 @@ export type PhotoReading =
   | { kind: 'label'; label: LabelReading }
   | { kind: 'none' };
 
+/** A meal the AI proposed: a name and its foods. The app, not the AI, sets the amounts. */
+export type MealIdea = { name: string; lines: ParsedLine[] };
+
 export interface MealAi {
   parse(text: string, saved: SavedRef[], purpose?: ParsePurpose): Promise<ParsedLine[]>;
   resolve(items: ResolveItem[]): Promise<Resolution[]>;
   readPhoto(photo: Photo, note: string | null, saved: SavedRef[], purpose?: PhotoPurpose): Promise<PhotoReading>;
+  suggest(aim: Aim, saved: SavedRef[]): Promise<MealIdea[]>;
 }
 
 /** The AI could not be reached or gave an answer that could not be used. */
@@ -106,6 +111,15 @@ const lineSchema = z.object({
 });
 
 const parseSchema = z.object({ lines: z.array(lineSchema) });
+
+const MAX_IDEAS = 3;
+const MAX_IDEA_LINES = 6;
+
+const suggestSchema = z.object({
+  ideas: z
+    .array(z.object({ name: z.string(), lines: z.array(lineSchema).max(MAX_IDEA_LINES) }))
+    .max(MAX_IDEAS),
+});
 
 // Flat on purpose: Gemini structured output handles unions poorly.
 const photoSchema = z.object({
@@ -225,6 +239,19 @@ export const PHOTO_SYSTEM_PROMPT = [
   '- Set "kind" to "none" when neither food nor a label is visible. Fill nothing else.',
 ].join('\n');
 
+export const SUGGEST_SYSTEM_PROMPT = [
+  `You suggest up to ${MAX_IDEAS} simple meals for one person that fit the figures given.`,
+  'Rules:',
+  `- Each meal has a short "name" and at most ${MAX_IDEA_LINES} lines, one per food.`,
+  '- Favour the saved ingredients listed, and otherwise foods sold in South African supermarkets.',
+  '- Do not exceed the calories. Get close to the protein, and keep fat and carbs near what is asked.',
+  '- "grams" is the weight of that food as eaten, and is never null. Set "amountGuessed" to false.',
+  '- "text" is the food with its grams, such as "150 g chicken breast".',
+  '- Use state "cooked" for food served cooked, such as meat, rice and pasta.',
+  SERVING_RULE,
+  ...FIELD_RULES,
+].join('\n');
+
 function formatSaved(saved: SavedRef[]): string {
   if (saved.length === 0) return '(none)';
   return saved
@@ -242,6 +269,13 @@ function formatSaved(saved: SavedRef[]): string {
 export function parsePrompt(text: string, saved: SavedRef[]): string {
   const savedList = formatSaved(saved);
   return `Saved ingredients:\n${savedList}\n\nIngredient list:\n${text}`;
+}
+
+const gramsOf = (n: number) => Math.round(Math.max(0, n) * 10) / 10;
+
+export function suggestPrompt(aim: Aim, saved: SavedRef[]): string {
+  const figures = `${Math.round(aim.kcalCeiling)} kcal at most, ${gramsOf(aim.proteinG)} g protein, ${gramsOf(aim.fatG)} g fat and ${gramsOf(aim.carbsG)} g carbs`;
+  return `What is left to eat: ${figures}.\n\nSaved ingredients:\n${formatSaved(saved)}`;
 }
 
 export function photoNotePrompt(note: string | null, saved: SavedRef[], purpose: PhotoPurpose = 'log'): string {
@@ -276,7 +310,7 @@ export function isAiBusy(err: unknown): boolean {
   return status(cause) === 429 || status(cause?.cause) === 429;
 }
 
-function fail(call: 'parse' | 'resolve' | 'readPhoto', err: unknown): MealAiUnavailableError {
+function fail(call: 'parse' | 'resolve' | 'readPhoto' | 'suggest', err: unknown): MealAiUnavailableError {
   console.error(`meal AI ${call} failed: ${describeError(err)}`);
   return new MealAiUnavailableError(undefined, { cause: err });
 }
@@ -313,6 +347,20 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
         return output.resolutions;
       } catch (err) {
         throw fail('resolve', err);
+      }
+    },
+    async suggest(aim, saved) {
+      try {
+        const { output } = await generateText({
+          model,
+          system: SUGGEST_SYSTEM_PROMPT,
+          prompt: suggestPrompt(aim, saved),
+          output: Output.object({ schema: suggestSchema }),
+          abortSignal: AbortSignal.timeout(timeoutMs),
+        });
+        return output.ideas;
+      } catch (err) {
+        throw fail('suggest', err);
       }
     },
     async readPhoto(photo, note, saved, purpose = 'log') {
