@@ -19,7 +19,7 @@ import { logDish, type LogDishInput } from '@/server/eat-out/log-dish';
 import { AI_BUSY, AI_DOWN } from '@/server/eat-out/messages';
 import { acceptMenu, lookupMenu, refreshMenu, type LookupResult } from '@/server/eat-out/menus';
 import { RestaurantAiBusyError, RestaurantAiUnavailableError, type RestaurantAi } from '@/server/eat-out/restaurant-ai';
-import { getRestaurantAi } from '@/server/eat-out/services';
+import { getOfficialMenuReader, getRestaurantAi } from '@/server/eat-out/services';
 import { revalidateScreens } from '../form-fields';
 
 export type LookupAnswer = LookupResult | { status: 'error'; error: string };
@@ -55,7 +55,9 @@ async function lookup(what: string, run: Lookup): Promise<LookupAnswer> {
 
 /** Opens a saved restaurant by what was typed, or searches for its menu. */
 export async function findMenuAction(name: string): Promise<LookupAnswer> {
-  return lookup('Finding a menu', (userId, ai, signal, now) => lookupMenu(getDb(), userId, ai, name, signal, now));
+  return lookup('Finding a menu', (userId, ai, signal, now) =>
+    lookupMenu(getDb(), userId, ai, name, signal, now, getOfficialMenuReader()),
+  );
 }
 
 /** Saves a menu the owner said Yes to. With a restaurant, it replaces that restaurant's menu. */
@@ -68,7 +70,7 @@ export async function acceptMenuAction(draft: unknown, restaurantId: string | nu
 /** Reads a saved restaurant's menu again. */
 export async function refreshMenuAction(restaurantId: string): Promise<LookupAnswer> {
   return lookup('Refreshing a menu', (userId, ai, signal, now) =>
-    refreshMenu(getDb(), userId, ai, restaurantId, signal, now),
+    refreshMenu(getDb(), userId, ai, restaurantId, signal, now, getOfficialMenuReader()),
   );
 }
 
