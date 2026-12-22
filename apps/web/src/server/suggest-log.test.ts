@@ -201,6 +201,14 @@ describe('suggestionInputSchema', () => {
     expect(suggestionInputSchema.safeParse(mix([saved, made])).success).toBe(true);
   });
 
+  it('cuts a long mix or line name to 200 characters instead of refusing it', () => {
+    const parsed = suggestionInputSchema.safeParse(mix([{ ...made, name: 'y'.repeat(250) }], 'x'.repeat(250)));
+    expect(parsed.success).toBe(true);
+    if (!parsed.success || parsed.data.pick.kind !== 'mix') throw new Error('expected a mix');
+    expect(parsed.data.pick.name).toBe('x'.repeat(200));
+    expect(parsed.data.pick.lines[0].name).toBe('y'.repeat(200));
+  });
+
   it('refuses malformed bodies', () => {
     for (const bad of [
       null,
@@ -212,8 +220,8 @@ describe('suggestionInputSchema', () => {
       mix([{ ...made, source: 'guess' }]),
       mix([{ ...made, per100g: { kcal: 1 } }]),
       mix([{ ...saved, ingredientId: 'nope' }]),
-      mix([{ ...saved, name: 'x'.repeat(201) }]),
-      mix([saved], 'x'.repeat(201)),
+      mix([{ ...saved, name: 'x'.repeat(2001) }]),
+      mix([saved], 'x'.repeat(2001)),
       { pick: { kind: 'meal', recipeId: id, portions: 0 }, insteadOf: null },
       { pick: { kind: 'meal', recipeId: id, portions: 1 }, insteadOf: 'nope' },
     ]) {
