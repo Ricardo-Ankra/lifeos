@@ -57,6 +57,13 @@
       "when": 1797540982588,
       "tag": "0007_food_serving",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797921178707,
+      "tag": "0008_food_log_lines",
+      "breakpoints": true
     }
   ]
 }

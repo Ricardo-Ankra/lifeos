@@ -341,6 +341,31 @@ export const foodLog = pgTable(
   (t) => [index('food_log_user_day_idx').on(t.userId, t.day), unique('food_log_plan_item_unique').on(t.planItemId)],
 );
 
+/**
+ * The foods a worked-out entry was made from, so their amounts can be changed after logging.
+ * Each keeps its own figures per 100 g, so later changes to the saved food never move a logged entry.
+ */
+export const foodLogLine = pgTable(
+  'food_log_line',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    foodLogId: uuid('food_log_id')
+      .notNull()
+      .references(() => foodLog.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    name: text('name').notNull(),
+    grams: doublePrecision('grams').notNull(),
+    kcalPer100g: doublePrecision('kcal_per_100g').notNull(),
+    proteinPer100g: doublePrecision('protein_per_100g').notNull(),
+    carbsPer100g: doublePrecision('carbs_per_100g').notNull(),
+    fatPer100g: doublePrecision('fat_per_100g').notNull(),
+    source: nutritionSourceEnum('source').notNull(),
+    /** No amount was typed, so `grams` was a typical serving. Cleared once the owner sets it. */
+    amountGuessed: boolean('amount_guessed').notNull().default(false),
+  },
+  (t) => [index('food_log_line_entry_idx').on(t.foodLogId)],
+);
+
 export const manualWorkout = pgTable(
   'manual_workout',
   {
@@ -421,6 +446,7 @@ export const schema = {
   planItem,
   planItemEater,
   foodLog,
+  foodLogLine,
   manualWorkout,
   restaurant,
   restaurantDish,

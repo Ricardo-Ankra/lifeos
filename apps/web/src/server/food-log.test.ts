@@ -3,7 +3,7 @@ import type { Db } from '@/db/client';
 import { closeTestDbs } from '@/db/test-db';
 import { logDayFor } from '@/domain/dates';
 import { typedValue } from '@/components/entry-state';
-import { ingredient } from '@/db/schema';
+import { foodLogLine, ingredient } from '@/db/schema';
 import { createIngredient } from './ingredients';
 import { createFakeMealAi } from './meal-ai-fake';
 import type { MealServices } from './meal-services';
@@ -19,6 +19,7 @@ import {
   logTyped,
   NotFoundError,
   updateFoodEntry,
+  updateFoodLines,
   ValidationError,
 } from './food-log';
 import { addOtherUser, setup } from './test-helpers';
@@ -431,6 +432,135 @@ describe('logging from recipes and typed food', () => {
           (e) => e instanceof ValidationError && 'grams' in e.fields,
         );
       }
+    });
+  });
+  describe('changing amounts after logging', () => {
+    const yoghurtAndBerries = async () => {
+      const yoghurt = await food('greek yoghurt', 60);
+      const berries = await food('blueberries', 57);
+      const { id, day } = await logTyped(
+        db,
+        userId,
+        {
+          text: 'Greek yoghurt with blueberries',
+          lines: [
+            { name: 'greek yoghurt', grams: 150, ingredientId: yoghurt.id },
+            { name: 'blueberries', grams: 50, ingredientId: berries.id, amountGuessed: true },
+          ],
+        },
+        now,
+      );
+      const entry = (await listFood(db, userId, day)).find((r) => r.id === id);
+      if (!entry) throw new Error('not logged');
+      return entry;
+    };
+
+    it('keeps each food and its grams with a typed entry', async () => {
+      const entry = await yoghurtAndBerries();
+      expect(entry.lines.map((l) => [l.name, l.grams, l.amountGuessed])).toEqual([
+        ['greek yoghurt', 150, false],
+        ['blueberries', 50, true],
+      ]);
+      expect(entry.lines[1].per100g).toEqual({ kcal: 57, proteinG: 10, carbsG: 20, fatG: 5 });
+      expect(entry.lines[0].source).toBe('usda');
+    });
+
+    it('works the total out again when an amount changes', async () => {
+      const entry = await yoghurtAndBerries();
+      const [yoghurt, berries] = entry.lines;
+      await updateFoodLines(
+        db,
+        userId,
+        entry.id,
+        { name: entry.name, day: entry.day, lines: [{ id: yoghurt.id, grams: 150 }, { id: berries.id, grams: 100 }] },
+        now,
+      );
+      const row = (await listFood(db, userId, entry.day)).find((r) => r.id === entry.id);
+      expect(row?.kcal).toBeCloseTo(90 + 57, 5);
+      expect(row?.proteinG).toBeCloseTo(25, 5);
+      expect(row?.enteredValue).toBe(147);
+      expect(row?.lines.map((l) => l.grams)).toEqual([150, 100]);
+      // The guessed amount was set by the owner, so nothing is an estimate any more.
+      expect(row?.lines[1].amountGuessed).toBe(false);
+      expect(row?.isEstimate).toBe(false);
+      expect(row?.sourceNote).toBeNull();
+    });
+
+    it('keeps a guessed amount a guess when it is left alone', async () => {
+      const entry = await yoghurtAndBerries();
+      const [yoghurt, berries] = entry.lines;
+      await updateFoodLines(
+        db,
+        userId,
+        entry.id,
+        { name: 'Breakfast bowl', day: entry.day, lines: [{ id: yoghurt.id, grams: 200 }, { id: berries.id, grams: 50 }] },
+        now,
+      );
+      const row = (await listFood(db, userId, entry.day)).find((r) => r.id === entry.id);
+      expect(row?.name).toBe('Breakfast bowl');
+      expect(row?.isEstimate).toBe(true);
+      expect(row?.sourceNote).toBe('Estimated: blueberries.');
+    });
+
+    it('removes a food left out, and can move the entry to another day', async () => {
+      const entry = await yoghurtAndBerries();
+      const [yoghurt] = entry.lines;
+      await updateFoodLines(db, userId, entry.id, { name: entry.name, day: '2026-12-15', lines: [{ id: yoghurt.id, grams: 150 }] }, now);
+      expect(await listFood(db, userId, entry.day)).toHaveLength(0);
+      const [row] = await listFood(db, userId, '2026-12-15');
+      expect(row.kcal).toBeCloseTo(90, 5);
+      expect(row.lines.map((l) => l.name)).toEqual(['greek yoghurt']);
+      expect(await db.select().from(foodLogLine)).toHaveLength(1);
+    });
+
+    it('refuses no foods, bad grams, and a line from another entry', async () => {
+      const entry = await yoghurtAndBerries();
+      const other = await yoghurtAndBerries();
+      const [yoghurt, berries] = entry.lines;
+      const base = { name: entry.name, day: entry.day };
+      const fails = (lines: { id: string; grams: number }[]) => updateFoodLines(db, userId, entry.id, { ...base, lines }, now).catch((e) => e);
+      expect((await fails([])).fields.form).toMatch(/at least one food/);
+      const bad = await fails([{ id: yoghurt.id, grams: 0 }, { id: berries.id, grams: 5001 }]);
+      expect(bad.fields).toEqual({
+        [`grams-${yoghurt.id}`]: 'Enter grams above 0, up to 5,000.',
+        [`grams-${berries.id}`]: 'Enter grams above 0, up to 5,000.',
+      });
+      expect((await fails([{ id: other.lines[0].id, grams: 10 }])).fields.form).toMatch(/changed elsewhere/);
+      expect((await fails([{ id: yoghurt.id, grams: 10 }, { id: yoghurt.id, grams: 10 }])).fields.form).toMatch(/changed elsewhere/);
+      const row = (await listFood(db, userId, entry.day)).find((r) => r.id === entry.id);
+      expect(row?.lines.map((l) => l.grams)).toEqual([150, 50]);
+    });
+
+    it("cannot change another owner's entry", async () => {
+      const entry = await yoghurtAndBerries();
+      const other = await addOtherUser(db);
+      const lines = entry.lines.map((l) => ({ id: l.id, grams: 10 }));
+      await expect(updateFoodLines(db, other, entry.id, { name: 'x', day: entry.day, lines }, now)).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    it('drops the foods when the total is typed by hand', async () => {
+      const entry = await yoghurtAndBerries();
+      await updateFoodEntry(db, userId, entry.id, { name: entry.name, value: 200, unit: 'kcal', day: entry.day }, now);
+      const row = (await listFood(db, userId, entry.day)).find((r) => r.id === entry.id);
+      expect(row?.kcal).toBe(200);
+      expect(row?.lines).toEqual([]);
+    });
+
+    it('deletes the foods with their entry', async () => {
+      const entry = await yoghurtAndBerries();
+      await deleteFoodEntry(db, userId, entry.id);
+      expect(await db.select().from(foodLogLine)).toHaveLength(0);
+    });
+
+    it('keeps the grams of a label entry, and renames it to the new amount', async () => {
+      const label = { value: 400, unit: 'kcal' as const, proteinG: 10, carbsG: 60, fatG: 8 };
+      const { id, day } = await logLabel(db, userId, { name: 'Test muesli', label, grams: 90 }, now);
+      const [row] = (await listFood(db, userId, day)).filter((e) => e.id === id);
+      expect(row.lines).toMatchObject([{ name: 'Test muesli', grams: 90, source: 'label' }]);
+      await updateFoodLines(db, userId, id, { name: row.name, day, lines: [{ id: row.lines[0].id, grams: 45 }] }, now);
+      const [after] = await listFood(db, userId, day);
+      expect(after.name).toBe('Test muesli, 45 g');
+      expect(after.kcal).toBeCloseTo(180, 5);
     });
   });
 });

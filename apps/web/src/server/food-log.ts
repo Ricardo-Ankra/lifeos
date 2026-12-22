@@ -1,10 +1,10 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db/client';
-import { foodLog, type NutritionSource } from '@/db/schema';
+import { foodLog, foodLogLine, type NutritionSource } from '@/db/schema';
 import { logDayFor, type Day } from '@/domain/dates';
 import { kjToKcal, type EnergyUnit } from '@/domain/energy';
-import { addUp, forGrams, times } from '@/domain/nutrition';
+import { addUp, forGrams, times, type Per100g } from '@/domain/nutrition';
 import { NotFoundError, ValidationError, zodFields } from './errors';
 import { checkLabel, checkServing, getIngredients, per100gOf, saveLabelFood, type LabelInput, type ServingInput } from './ingredients';
 import { getRecipe } from './recipes';
@@ -88,12 +88,16 @@ export async function updateFoodEntry(
 ): Promise<void> {
   checkId(id, 'Food entry');
   const { day, ...data } = prepare(input, now);
-  const rows = await db
-    .update(foodLog)
-    .set({ ...data, day, updatedAt: new Date() })
-    .where(and(eq(foodLog.id, id), eq(foodLog.userId, userId)))
-    .returning({ id: foodLog.id });
-  if (rows.length === 0) throw new NotFoundError('Food entry');
+  await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(foodLog)
+      .set({ ...data, day, updatedAt: new Date() })
+      .where(and(eq(foodLog.id, id), eq(foodLog.userId, userId)))
+      .returning({ id: foodLog.id });
+    if (rows.length === 0) throw new NotFoundError('Food entry');
+    // Totals typed by hand win, so the foods behind the old total no longer apply.
+    await tx.delete(foodLogLine).where(eq(foodLogLine.foodLogId, id));
+  });
 }
 
 export async function deleteFoodEntry(db: Db, userId: string, id: string): Promise<void> {
@@ -105,13 +109,58 @@ export async function deleteFoodEntry(db: Db, userId: string, id: string): Promi
   if (rows.length === 0) throw new NotFoundError('Food entry');
 }
 
+/** One food in a worked-out entry, with its own figures per 100 g. */
+export type EntryLine = {
+  id: string;
+  name: string;
+  grams: number;
+  per100g: Per100g;
+  source: NutritionSource;
+  amountGuessed: boolean;
+};
+
+type LineRow = typeof foodLogLine.$inferSelect;
+
+const toEntryLine = (r: LineRow): EntryLine => ({
+  id: r.id,
+  name: r.name,
+  grams: r.grams,
+  per100g: { kcal: r.kcalPer100g, proteinG: r.proteinPer100g, carbsG: r.carbsPer100g, fatG: r.fatPer100g },
+  source: r.source,
+  amountGuessed: r.amountGuessed,
+});
+
+type NewLine = { name: string; grams: number; per100g: Per100g; source: NutritionSource; amountGuessed: boolean };
+
+const lineValues = (foodLogId: string) => (l: NewLine, position: number) => ({
+  foodLogId,
+  position,
+  name: l.name.slice(0, 200),
+  grams: l.grams,
+  kcalPer100g: l.per100g.kcal,
+  proteinPer100g: l.per100g.proteinG,
+  carbsPer100g: l.per100g.carbsG,
+  fatPer100g: l.per100g.fatG,
+  source: l.source,
+  amountGuessed: l.amountGuessed,
+});
+
+/** A day's entries, each with the foods it was worked out from (none for one typed as a total). */
 export async function listFood(db: Db, userId: string, day: Day) {
   checkDay(day);
-  return db
+  const entries = await db
     .select()
     .from(foodLog)
     .where(and(eq(foodLog.userId, userId), eq(foodLog.day, day)))
     .orderBy(asc(foodLog.loggedAt));
+  const ids = entries.map((e) => e.id);
+  const lines =
+    ids.length === 0
+      ? []
+      : await db.select().from(foodLogLine).where(inArray(foodLogLine.foodLogId, ids)).orderBy(asc(foodLogLine.position));
+  const byEntry = new Map<string, EntryLine[]>();
+  for (const l of lines) byEntry.set(l.foodLogId, [...(byEntry.get(l.foodLogId) ?? []), toEntryLine(l)]);
+  return entries.map((e) => ({ ...e, lines: byEntry.get(e.id) ?? [] }));
 }
 
 export function estimateNote(items: { name: string; source: NutritionSource | null }[]): string | null {
@@ -222,25 +271,35 @@ export async function logTyped(
   if (tooBigToEdit(total)) throw new ValidationError({ form: TOO_BIG_TYPED_MESSAGE });
   // A guessed amount makes the line an estimate, however good the food's own figures are.
   const items = rows.map((r) => ({ name: r.name, source: r.amountGuessed ? ('estimate' as const) : r.row.source }));
-  const [entry] = await db
-    .insert(foodLog)
-    .values({
-      userId,
-      day,
-      loggedAt: now,
-      source: 'text',
-      name: text.slice(0, 200),
-      kcal: total.kcal,
-      proteinG: total.proteinG,
-      carbsG: total.carbsG,
-      fatG: total.fatG,
-      enteredUnit: 'kcal',
-      enteredValue: oneDecimal(total.kcal),
-      isEstimate: items.some((i) => i.source === 'estimate'),
-      sourceNote: estimateNote(items),
-    })
-    .returning({ id: foodLog.id, name: foodLog.name, kcal: foodLog.kcal });
-  return { id: entry.id, day, name: entry.name, kcal: entry.kcal };
+  const kept: NewLine[] = rows.map((r) => ({
+    name: r.name,
+    grams: r.grams,
+    per100g: per100gOf(r.row),
+    source: r.row.source,
+    amountGuessed: r.amountGuessed === true,
+  }));
+  return db.transaction(async (tx) => {
+    const [entry] = await tx
+      .insert(foodLog)
+      .values({
+        userId,
+        day,
+        loggedAt: now,
+        source: 'text',
+        name: text.slice(0, 200),
+        kcal: total.kcal,
+        proteinG: total.proteinG,
+        carbsG: total.carbsG,
+        fatG: total.fatG,
+        enteredUnit: 'kcal',
+        enteredValue: oneDecimal(total.kcal),
+        isEstimate: items.some((i) => i.source === 'estimate'),
+        sourceNote: estimateNote(items),
+      })
+      .returning({ id: foodLog.id, name: foodLog.name, kcal: foodLog.kcal });
+    await tx.insert(foodLogLine).values(kept.map(lineValues(entry.id)));
+    return { id: entry.id, day, name: entry.name, kcal: entry.kcal };
+  });
 }
 
 /** Saves a food read off a pack, then logs an amount of it. The label's figures are checked and scaled to the grams eaten. */
@@ -255,28 +314,124 @@ export async function logLabel(
     throw new ValidationError({ grams: 'Enter an amount above 0, up to 5,000 g.' });
   }
   const day = resolveDay(input.day, now);
-  const eaten = forGrams(checkLabel(input.label), grams);
+  const per100g = checkLabel(input.label);
+  const eaten = forGrams(per100g, grams);
   const serving = input.serving ? checkServing(input.serving) : undefined;
   if (tooBigToEdit(eaten)) throw new ValidationError({ form: TOO_BIG_TYPED_MESSAGE });
   // Every check above runs before any write. The product is saved so it can be logged again.
   await saveLabelFood(db, userId, input.name, input.label, serving);
-  const [entry] = await db
-    .insert(foodLog)
-    .values({
-      userId,
-      day,
-      loggedAt: now,
-      source: 'text',
-      name: `${input.name.trim()}, ${Math.round(grams)} g`.slice(0, 200),
-      kcal: eaten.kcal,
-      proteinG: eaten.proteinG,
-      carbsG: eaten.carbsG,
-      fatG: eaten.fatG,
-      enteredUnit: 'kcal',
-      enteredValue: oneDecimal(eaten.kcal),
-      isEstimate: false,
-      sourceNote: null,
-    })
-    .returning({ id: foodLog.id, name: foodLog.name, kcal: foodLog.kcal });
-  return { id: entry.id, day, name: entry.name, kcal: entry.kcal };
+  const name = input.name.trim();
+  return db.transaction(async (tx) => {
+    const [entry] = await tx
+      .insert(foodLog)
+      .values({
+        userId,
+        day,
+        loggedAt: now,
+        source: 'text',
+        name: gramsName(name, grams),
+        kcal: eaten.kcal,
+        proteinG: eaten.proteinG,
+        carbsG: eaten.carbsG,
+        fatG: eaten.fatG,
+        enteredUnit: 'kcal',
+        enteredValue: oneDecimal(eaten.kcal),
+        isEstimate: false,
+        sourceNote: null,
+      })
+      .returning({ id: foodLog.id, name: foodLog.name, kcal: foodLog.kcal });
+    await tx.insert(foodLogLine).values([lineValues(entry.id)({ name, grams, per100g, source: 'label', amountGuessed: false }, 0)]);
+    return { id: entry.id, day, name: entry.name, kcal: entry.kcal };
+  });
+}
+
+/** The name a label entry gets: the food and the grams eaten. */
+const gramsName = (name: string, grams: number) => `${name}, ${Math.round(grams)} g`.slice(0, 200);
+
+export type LineEdit = { id: string; grams: number };
+
+const LINE_GRAMS_MESSAGE = 'Enter grams above 0, up to 5,000.';
+const LINES_CHANGED_MESSAGE = 'This entry changed elsewhere. Close it and open it again.';
+
+/** The field a line's grams error is reported under. */
+export const gramsField = (lineId: string) => `grams-${lineId}`;
+
+/**
+ * Changes the amounts in a worked-out entry and works its total out again from each food's
+ * figures per 100 g. Lines left out are removed; at least one must stay.
+ */
+export async function updateFoodLines(
+  db: Db,
+  userId: string,
+  id: string,
+  input: { name: string; day: Day; lines: LineEdit[] },
+  now: Date = new Date(),
+): Promise<void> {
+  checkId(id, 'Food entry');
+  const fields: Record<string, string> = {};
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  if (name === '') fields.name = 'Enter a name.';
+  else if (name.length > 200) fields.name = 'Keep the name to 200 characters.';
+  const day = dayString.safeParse(input.day);
+  if (!day.success) fields.day = day.error.issues[0].message;
+  else if (dayTooFarAhead(day.data, now)) fields.day = FUTURE_DAY_MESSAGE;
+  const lines = Array.isArray(input.lines) ? input.lines : [];
+  if (lines.length === 0) fields.form = 'Keep at least one food. To remove the whole entry, delete it.';
+  for (const l of lines) {
+    if (!(typeof l.grams === 'number' && Number.isFinite(l.grams) && l.grams > 0 && l.grams <= 5000)) {
+      fields[gramsField(String(l.id))] = LINE_GRAMS_MESSAGE;
+    }
+  }
+  if (Object.keys(fields).length > 0 || !day.success) throw new ValidationError(fields);
+
+  await db.transaction(async (tx) => {
+    const [entry] = await tx
+      .select({ id: foodLog.id, name: foodLog.name })
+      .from(foodLog)
+      .where(and(eq(foodLog.id, id), eq(foodLog.userId, userId)));
+    if (!entry) throw new NotFoundError('Food entry');
+    const stored = await tx.select().from(foodLogLine).where(eq(foodLogLine.foodLogId, id)).orderBy(asc(foodLogLine.position));
+    const byId = new Map(stored.map((r) => [r.id, toEntryLine(r)]));
+    if (new Set(lines.map((l) => l.id)).size !== lines.length || lines.some((l) => !byId.has(l.id))) {
+      throw new ValidationError({ form: LINES_CHANGED_MESSAGE });
+    }
+    const kept = lines.flatMap((l) => {
+      const was = byId.get(l.id);
+      // An amount the owner sets is no longer a guess.
+      return was ? [{ ...was, grams: l.grams, amountGuessed: was.amountGuessed && was.grams === l.grams }] : [];
+    });
+    const total = addUp(kept.map((k) => forGrams(k.per100g, k.grams)));
+    if (tooBigToEdit(total)) throw new ValidationError({ form: TOO_BIG_TYPED_MESSAGE });
+
+    // A label entry is named for its grams, so the name follows a new amount unless it was changed.
+    const only = stored.length === 1 && kept.length === 1 ? stored[0] : null;
+    const finalName = only && name === gramsName(only.name, only.grams) ? gramsName(only.name, kept[0].grams) : name;
+
+    const keptIds = kept.map((k) => k.id);
+    const removed = stored.filter((r) => !keptIds.includes(r.id)).map((r) => r.id);
+    if (removed.length > 0) await tx.delete(foodLogLine).where(inArray(foodLogLine.id, removed));
+    for (const [position, k] of kept.entries()) {
+      await tx
+        .update(foodLogLine)
+        .set({ grams: k.grams, amountGuessed: k.amountGuessed, position })
+        .where(eq(foodLogLine.id, k.id));
+    }
+    const items = kept.map((k) => ({ name: k.name, source: k.amountGuessed ? ('estimate' as const) : k.source }));
+    await tx
+      .update(foodLog)
+      .set({
+        name: finalName,
+        day: day.data,
+        kcal: total.kcal,
+        proteinG: total.proteinG,
+        carbsG: total.carbsG,
+        fatG: total.fatG,
+        enteredUnit: 'kcal',
+        enteredValue: oneDecimal(total.kcal),
+        isEstimate: items.some((i) => i.source === 'estimate'),
+        sourceNote: estimateNote(items),
+        updatedAt: new Date(),
+      })
+      .where(eq(foodLog.id, id));
+  });
 }
