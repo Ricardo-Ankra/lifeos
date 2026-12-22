@@ -53,7 +53,7 @@ export function isMostlyFat(food: FoodOption): boolean {
 function capFat(food: FoodOption, steps: Step[]): Step[] {
   if (!isMostlyFat(food)) return steps;
   const kept = steps.filter((s) => s.grams <= FAT_CAP_G);
-  return kept.length > 0 ? kept : steps.slice(0, 1);
+  return kept.length > 0 ? kept : gramSteps(5, FAT_CAP_G);
 }
 
 function gramSteps(from: number, to: number): Step[] {
@@ -77,8 +77,9 @@ const round5 = (n: number) => Math.round(n / 5) * 5;
 
 /** Steps for a food the AI proposed: 0.5x to 1.5x of its grams, in 5 g steps. */
 export function stepsAround(food: FoodOption, grams: number): Step[] {
-  const steps = gramSteps(Math.max(5, round5(0.5 * grams)), Math.max(5, round5(1.5 * grams)));
-  return capFat(food, steps);
+  const from = Math.max(5, round5(0.5 * grams));
+  const to = Math.max(5, round5(1.5 * grams));
+  return capFat(food, gramSteps(from, to));
 }
 
 /** Coordinate descent over each food's steps: the best combination it finds, or null when none fits under the ceiling. */

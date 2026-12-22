@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scoreTotal, suggestMeals, type Aim, type FoodOption, type MealOption } from './suggest';
+import { foodSteps, scoreTotal, stepsAround, suggestMeals, type Aim, type FoodOption, type MealOption } from './suggest';
 
 function food(id: string, name: string, kcal: number, proteinG: number, carbsG: number, fatG: number, serving?: [number, string]): FoodOption {
   return {
@@ -129,5 +129,12 @@ describe('suggestMeals', () => {
     const start = performance.now();
     suggestMeals(owners, many, meals);
     expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it('keeps every step of a mostly-fat food at 15 g or less', () => {
+    const ghee = food('ghee', 'Ghee', 900, 0, 0, 99.5, [40, '1 tbsp']);
+    for (const s of foodSteps(ghee)) expect(s.grams).toBeLessThanOrEqual(15);
+    for (const s of stepsAround(oil, 40)) expect(s.grams).toBeLessThanOrEqual(15);
+    expect(stepsAround(oil, 40).length).toBeGreaterThan(0);
   });
 });
