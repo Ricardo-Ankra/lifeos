@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foodSteps, scoreTotal, stepsAround, suggestMeals, type Aim, type FoodOption, type MealOption } from './suggest';
+import { defaultInsteadOf, foodSteps, scoreTotal, stepsAround, suggestMeals, type Aim, type FoodOption, type MealOption } from './suggest';
 
 function food(id: string, name: string, kcal: number, proteinG: number, carbsG: number, fatG: number, serving?: [number, string]): FoodOption {
   return {
@@ -136,5 +136,28 @@ describe('suggestMeals', () => {
     for (const s of foodSteps(ghee)) expect(s.grams).toBeLessThanOrEqual(15);
     for (const s of stepsAround(oil, 40)) expect(s.grams).toBeLessThanOrEqual(15);
     expect(stepsAround(oil, 40).length).toBeGreaterThan(0);
+  });
+});
+
+describe('defaultInsteadOf', () => {
+  const lunchDinner = [
+    { planItemId: 'd', slot: 'dinner' as const },
+    { planItemId: 'l', slot: 'lunch' as const },
+  ];
+  it('picks the first meal not yet eaten', () => {
+    expect(defaultInsteadOf(lunchDinner, new Date('2026-12-15T08:00:00Z'))).toBe('l'); // 10:00
+  });
+  it('picks the last meal when all have passed', () => {
+    expect(defaultInsteadOf(lunchDinner, new Date('2026-12-15T19:00:00Z'))).toBe('d'); // 21:00
+  });
+  it('treats a snack as not passed until the day is over', () => {
+    const choices = [
+      { planItemId: 'd', slot: 'dinner' as const },
+      { planItemId: 's', slot: 'snack' as const },
+    ];
+    expect(defaultInsteadOf(choices, new Date('2026-12-15T19:00:00Z'))).toBe('s');
+  });
+  it('is null with no choices', () => {
+    expect(defaultInsteadOf([], new Date('2026-12-15T08:00:00Z'))).toBeNull();
   });
 });

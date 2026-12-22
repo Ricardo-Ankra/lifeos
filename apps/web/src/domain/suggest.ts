@@ -1,5 +1,6 @@
 import type { IngredientState } from '../db/schema';
 import { addUp, forGrams, times, type Nutrition, type Per100g } from './nutrition';
+import { slotHasPassed, type Slot } from './forecast';
 
 /** What is left of today: a calorie ceiling and the grams still wanted. */
 export type Aim = { kcalCeiling: number; proteinG: number; fatG: number; carbsG: number };
@@ -193,4 +194,14 @@ export function suggestMeals(aim: Aim, foods: FoodOption[], meals: MealOption[],
     taken.push(r);
   }
   return taken;
+}
+
+const SLOT_ORDER: Slot[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+
+/** Which planned meal a suggestion most likely replaces: the first not yet eaten, else the last of the day. */
+export function defaultInsteadOf(choices: { planItemId: string; slot: Slot }[], now: Date): string | null {
+  if (choices.length === 0) return null;
+  const ordered = [...choices].sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+  const next = ordered.find((c) => !slotHasPassed(c.slot, now));
+  return (next ?? ordered[ordered.length - 1]).planItemId;
 }
