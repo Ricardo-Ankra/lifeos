@@ -8,7 +8,7 @@ import type { InsteadChoice, SuggestionCard, SuggestAim } from '@/server/suggest
 import { attempt, TRY_AGAIN } from './attempt';
 import type { LoggedEntry } from './entry-state';
 import { LoggedNote } from './logged-note';
-import { aimText, insteadLabel, insteadNote, totalsText } from './suggest-text';
+import { aimText, insteadLabel, insteadNote, noFitNotes, totalsText } from './suggest-text';
 import { errorText, noteText, primaryButton, secondaryButton } from './ui';
 import { useOnline } from './use-online';
 
@@ -45,6 +45,7 @@ export function SuggestPanel({
   const [shown, setShown] = useState<Shown | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
+  const [aiAsked, setAiAsked] = useState(false);
   const [pending, start] = useTransition();
   const [logging, startLog] = useTransition();
   const [asking, startAsk] = useTransition();
@@ -55,13 +56,14 @@ export function SuggestPanel({
     if (seen.current === aimKey) return;
     seen.current = aimKey;
     setShown(null);
+    setAiAsked(false);
     setOpen(false);
   }, [aimKey]);
 
   const run = (choice: string | null) => {
     setInsteadOf(choice);
     setError(null);
-    setDone(null);
+    setAiAsked(false);
     setOpen(true);
     start(async () => {
       const result = await attempt<Shown | { error: string }>(() => suggestAction(choice), { error: TRY_AGAIN });
@@ -89,6 +91,7 @@ export function SuggestPanel({
         setShown(result);
         return;
       }
+      setAiAsked(true);
       setShown((now) => ({
         status: 'ok',
         aim: result.aim,
@@ -165,9 +168,12 @@ export function SuggestPanel({
           ) : null}
           {shown?.status === 'no-room' && <p className={noteText}>No room left today</p>}
           {shown?.status === 'incomplete' && <p className={noteText}>Finish your profile in Settings to get suggestions.</p>}
-          {shown?.status === 'ok' && shown.cards.length === 0 && (
-            <p className={noteText}>None of your saved food fits what’s left.</p>
-          )}
+          {shown?.status === 'ok' &&
+            noFitNotes(shown.cards, aiAsked).map((note) => (
+              <p key={note} className={noteText}>
+                {note}
+              </p>
+            ))}
           {shown?.status === 'ok' && shown.cards.length > 0 && (
             <ul className="flex flex-col gap-2">
               {shown.cards.map((card) => (

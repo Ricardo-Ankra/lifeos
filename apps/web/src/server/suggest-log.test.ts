@@ -7,7 +7,7 @@ import { addEater, listEaters } from './eaters';
 import { ValidationError } from './errors';
 import { addPlanItems, loadWeekPlan } from './plan';
 import { PLAN_CHANGED } from './plan-log';
-import { logSuggestion, MEAL_GONE, mixName, undoSuggestion } from './suggest-log';
+import { FOOD_GONE, logSuggestion, MEAL_GONE, mixName, suggestionInputSchema, undoSuggestion } from './suggest-log';
 import { addTestRecipe, setup } from './test-helpers';
 
 afterEach(closeTestDbs);
@@ -167,5 +167,57 @@ describe('undoSuggestion', () => {
     await undoSuggestion(db, userId, { logId: s1.id, replaced: s1.replaced });
     expect((await planned(id)).skipped).toBe(true);
     expect((await logs()).map((r) => r.id)).toEqual([s2.id]);
+  });
+});
+
+describe('logSuggestion with a saved food that is gone', () => {
+  it('says the food is gone, not that something changed', async () => {
+    const { db, userId, logs } = await world();
+    const pick = { kind: 'mix' as const, name: 'Rice', lines: [{ ingredientId: crypto.randomUUID(), name: 'Rice', grams: 100 }] };
+    const err = await logSuggestion(db, userId, { pick, insteadOf: null }, NOW).catch((e) => e);
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).fields.form).toBe(FOOD_GONE);
+    expect(await logs()).toHaveLength(0);
+  });
+});
+
+describe('suggestionInputSchema', () => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const mix = (lines: unknown[], name = 'Rice') => ({ pick: { kind: 'mix', name, lines }, insteadOf: null });
+  const saved = { ingredientId: id, name: 'Rice', grams: 100 };
+  const made = {
+    ingredientId: null,
+    name: 'Yoghurt',
+    state: 'raw',
+    kind: 'generic',
+    grams: 200,
+    per100g: { kcal: 60, proteinG: 10, carbsG: 4, fatG: 0.4 },
+    source: 'estimate',
+    usdaFdcId: null,
+  };
+
+  it('accepts a meal, a saved line and a new line', () => {
+    expect(suggestionInputSchema.safeParse({ pick: { kind: 'meal', recipeId: id, portions: 1.25 }, insteadOf: id }).success).toBe(true);
+    expect(suggestionInputSchema.safeParse(mix([saved, made])).success).toBe(true);
+  });
+
+  it('refuses malformed bodies', () => {
+    for (const bad of [
+      null,
+      {},
+      { pick: { kind: 'mix', name: 'x' }, insteadOf: null },
+      mix([]),
+      mix([{ ...saved, grams: -5 }]),
+      mix([{ ...saved, grams: 5001 }]),
+      mix([{ ...made, source: 'guess' }]),
+      mix([{ ...made, per100g: { kcal: 1 } }]),
+      mix([{ ...saved, ingredientId: 'nope' }]),
+      mix([{ ...saved, name: 'x'.repeat(201) }]),
+      mix([saved], 'x'.repeat(201)),
+      { pick: { kind: 'meal', recipeId: id, portions: 0 }, insteadOf: null },
+      { pick: { kind: 'meal', recipeId: id, portions: 1 }, insteadOf: 'nope' },
+    ]) {
+      expect(suggestionInputSchema.safeParse(bad).success).toBe(false);
+    }
   });
 });

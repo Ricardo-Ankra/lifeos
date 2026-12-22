@@ -1,9 +1,10 @@
+import { z } from 'zod';
 import type { Db } from '@/db/client';
 import type { IngredientKind, IngredientState, NutritionSource } from '@/db/schema';
 import { logDayFor, type Day } from '@/domain/dates';
 import { per100gProblem, type Per100g } from '@/domain/nutrition';
 import { NotFoundError, ValidationError } from './errors';
-import { deleteFoodEntry, logRecipe, logTyped, type TypedLineInput } from './food-log';
+import { deleteFoodEntry, logRecipe, logTyped, STALE_MESSAGE, type TypedLineInput } from './food-log';
 import { createIngredient } from './ingredients';
 import { replacePlanItems, restoreReplacedPlanItem } from './plan-log';
 
@@ -24,6 +25,37 @@ export type SuggestionPick =
   | { kind: 'meal'; recipeId: string; portions: number }
   | { kind: 'mix'; name: string; lines: MixLine[] };
 
+const gramsSchema = z.number().finite().gt(0).max(5000);
+const nameSchema = z.string().min(1).max(200);
+const per100gSchema = z.object({
+  kcal: z.number().finite(),
+  proteinG: z.number().finite(),
+  carbsG: z.number().finite(),
+  fatG: z.number().finite(),
+});
+const lineSchema = z.union([
+  z.object({ ingredientId: z.uuid(), name: nameSchema, grams: gramsSchema }),
+  z.object({
+    ingredientId: z.null(),
+    name: nameSchema,
+    state: z.enum(['raw', 'cooked', 'na']),
+    kind: z.enum(['generic', 'packaged']),
+    grams: gramsSchema,
+    per100g: per100gSchema,
+    source: z.enum(['usda', 'estimate', 'label', 'product']),
+    usdaFdcId: z.number().int().nullable(),
+  }),
+]);
+
+/** What the client may send to log a suggestion. Checked at the action boundary, so a bad body is refused before anything runs. */
+export const suggestionInputSchema = z.object({
+  pick: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('meal'), recipeId: z.uuid(), portions: z.number().finite().gt(0).max(100) }),
+    z.object({ kind: z.literal('mix'), name: nameSchema, lines: z.array(lineSchema).min(1).max(40) }),
+  ]),
+  insteadOf: z.uuid().nullable(),
+});
+
 /** "A", "A and B", "A, B and C". */
 export function mixName(names: string[]): string {
   if (names.length <= 1) return names.join('');
@@ -31,6 +63,7 @@ export function mixName(names: string[]): string {
 }
 
 export const MEAL_GONE = 'That meal is gone. Suggest again.';
+export const FOOD_GONE = 'That food is gone. Suggest again.';
 const UNUSABLE_LINE = 'That suggestion has figures that cannot be right. Suggest again.';
 
 /**
@@ -72,7 +105,13 @@ export async function logSuggestion(
         });
         lines.push({ name: line.name, grams: line.grams, ingredientId: made.id });
       }
-      logged = await logTyped(tx, userId, { text: pick.name, lines }, now);
+      try {
+        logged = await logTyped(tx, userId, { text: pick.name, lines }, now);
+      } catch (err) {
+        // A saved food deleted while the panel was open: there is nothing to work out again here.
+        if (err instanceof ValidationError && err.fields.form === STALE_MESSAGE) throw new ValidationError({ form: FOOD_GONE });
+        throw err;
+      }
     }
     return { ...logged, replaced: insteadOf };
   });

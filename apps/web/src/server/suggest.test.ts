@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeTestDbs } from '@/db/test-db';
 import { listEaters } from './eaters';
 import { ValidationError } from './errors';
 import { addFoodEntry } from './food-log';
-import { createIngredient } from './ingredients';
+import { createIngredient, listSavedRefs } from './ingredients';
 import { createFakeMealAi } from './meal-ai-fake';
 import type { MealServices } from './meal-services';
 import { addPlanItems } from './plan';
@@ -20,7 +20,15 @@ import { suggestMeals } from '@/domain/suggest';
 import { createFakeUsdaClient } from './usda-fake';
 import { loadWeekForecast } from './week';
 
-afterEach(closeTestDbs);
+vi.mock('./ingredients', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./ingredients')>();
+  return { ...real, listSavedRefs: vi.fn(real.listSavedRefs) };
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await closeTestDbs();
+});
 
 // Tuesday 15 Dec 2026, 10:00 in Johannesburg.
 const NOW = new Date('2026-12-15T08:00:00Z');
@@ -174,6 +182,14 @@ describe('cardFor', () => {
     expect(card.pick).toMatchObject({ kind: 'mix', lines: s.parts.map((p) => ({ ingredientId: p.food.id, name: p.food.name, grams: p.grams })) });
   });
 
+  it('shows one bracket for a cooked food with a serving', () => {
+    const rice = { id: 'r', name: 'Rice', state: 'cooked' as const, per100g: { kcal: 130, proteinG: 2.7, carbsG: 28, fatG: 0.3 }, servingG: 62, servingName: '1 cup' };
+    const total = { kcal: 121, proteinG: 2.5, carbsG: 26, fatG: 0.3 };
+    const part = (servings: number) => ({ kind: 'mix' as const, parts: [{ food: rice, grams: Math.round(62 * servings), servings }], total, score: 0 });
+    expect(cardFor(part(1.5), false).lines).toEqual(['93 g Rice (cooked, 1.5 servings)']);
+    expect(cardFor(part(1), false).lines).toEqual(['62 g Rice (cooked, 1 serving)']);
+  });
+
   it('uses supplied lines for the pick', () => {
     const s = suggestMeals(aim, [chicken], []).find((x) => x.kind === 'mix');
     if (!s || s.kind !== 'mix') throw new Error('expected a mix');
@@ -303,6 +319,51 @@ describe('suggestFromAi', () => {
     const out = await suggestFromAi(db, userId, NOW, null, services);
     if (out.status !== 'ok') throw new Error('expected ok');
     expect(out.cards.map((c) => c.title)).toEqual(['Chicken and rice']);
+  });
+
+  it('never offers two mostly-fat foods in one idea', async () => {
+    const { db, userId } = await world();
+    const base = await fake.ai.suggest({ kcalCeiling: 1, proteinG: 1, fatG: 1, carbsG: 1 }, []);
+    const fat = (name: string, grams: number) => ({
+      ...base[0].lines[0],
+      name,
+      grams,
+      state: 'na' as const,
+      estimate: { kcal: 800, proteinG: 0, carbsG: 0, fatG: 90 },
+    });
+    const fats = { name: 'Fats', lines: [fat('olive oil', 10), fat('butter', 10)] };
+    const services: MealServices = { usda: null, ai: { ...fake.ai, suggest: async () => [fats, base[0]] } };
+    const out = await suggestFromAi(db, userId, NOW, null, services);
+    if (out.status !== 'ok') throw new Error('expected ok');
+    expect(out.cards.map((c) => c.title)).toEqual(['Chicken and rice']);
+  });
+
+  it('prefixes AI card keys so they cannot meet a saved card key', async () => {
+    const { db, userId } = await world();
+    const out = await suggestFromAi(db, userId, NOW, null, fake);
+    if (out.status !== 'ok') throw new Error('expected ok');
+    expect(out.cards.length).toBeGreaterThan(0);
+    for (const c of out.cards) expect(c.key.startsWith('ai:')).toBe(true);
+    expect(new Set(out.cards.map((c) => c.key)).size).toBe(out.cards.length);
+  });
+
+  it('returns the cards even when the cleanup fails, and logs it', async () => {
+    const { db, userId } = await world();
+    const real = (await vi.importActual<typeof import('./ingredients')>('./ingredients')).listSavedRefs;
+    vi.mocked(listSavedRefs).mockImplementationOnce(real).mockRejectedValueOnce(new Error('cleanup broke'));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await suggestFromAi(db, userId, NOW, null, fake);
+    expect(out.status).toBe('ok');
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('Cleaning up after the AI meal ideas failed'));
+  });
+
+  it('keeps the AI error when the cleanup fails too', async () => {
+    const { db, userId } = await world();
+    const real = (await vi.importActual<typeof import('./ingredients')>('./ingredients')).listSavedRefs;
+    vi.mocked(listSavedRefs).mockImplementationOnce(real).mockRejectedValueOnce(new Error('cleanup broke'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const services: MealServices = { usda: fake.usda, ai: { ...fake.ai, suggest: async () => { throw new MealAiUnavailableError(); } } };
+    await expect(suggestFromAi(db, userId, NOW, null, services)).rejects.toBeInstanceOf(MealAiUnavailableError);
   });
 
   it('says the profile is incomplete without calling the AI', async () => {

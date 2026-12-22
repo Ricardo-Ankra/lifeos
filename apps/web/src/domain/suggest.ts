@@ -20,20 +20,24 @@ export type Suggestion =
   | { kind: 'meal'; meal: MealOption; portions: number; total: Nutrition; score: number }
   | ({ kind: 'mix' } & Fit);
 
-/** Protein first, then calories (never over the ceiling), then fat and carbs, which give way. Lower scores fit better. */
-// Tuned from the brief's starting proteinOver of 4: at 4 the owner's example (400 kcal, 30 g protein) came back with 36 g protein. 10 gave 33 g, 20 gives 31 g.
+/**
+ * Protein first, then calories (never over the ceiling), then fat and carbs, which give way. Lower scores fit better.
+ * Tuned from the brief's starting proteinOver of 4: at 4 the owner's example (400 kcal, 30 g protein) came back with 36 g protein. 10 gave 33 g, 20 gives 31 g.
+ */
 export const WEIGHTS = { proteinUnder: 100, proteinOver: 20, kcalUnder: 30, fat: 1, carbs: 1 };
 
 const FAT_CAP_G = 15;
-const CEILING_SLACK = 0.5;
+const PROTEIN_FLOOR_G = 20;
 const MAX_ROUNDS = 8;
 
 function score(kcal: number, proteinG: number, carbsG: number, fatG: number, aim: Aim): number {
-  if (kcal > aim.kcalCeiling + CEILING_SLACK) return Infinity;
+  if (kcal > aim.kcalCeiling) return Infinity;
   let sum = 0;
   if (aim.proteinG > 0) {
-    const under = Math.max(0, aim.proteinG - proteinG) / aim.proteinG;
-    const over = Math.max(0, proteinG - aim.proteinG) / aim.proteinG;
+    // Floored like fat and carbs, so a few grams left do not make any protein count as far too much.
+    const scale = Math.max(aim.proteinG, PROTEIN_FLOOR_G);
+    const under = Math.max(0, aim.proteinG - proteinG) / scale;
+    const over = Math.max(0, proteinG - aim.proteinG) / scale;
     sum += WEIGHTS.proteinUnder * under ** 2 + WEIGHTS.proteinOver * over ** 2;
   }
   sum += WEIGHTS.kcalUnder * ((aim.kcalCeiling - kcal) / aim.kcalCeiling) ** 2;
@@ -49,6 +53,11 @@ export function scoreTotal(total: Nutrition, aim: Aim): number {
 /** Oil, butter and the like: a spoonful, never the meal. */
 export function isMostlyFat(food: FoodOption): boolean {
   return food.per100g.fatG >= 80;
+}
+
+/** A mix worth offering: it has something besides fat, and at most one mostly-fat food. */
+export function isMealMix(foods: FoodOption[]): boolean {
+  return !foods.every(isMostlyFat) && foods.filter(isMostlyFat).length <= 1;
 }
 
 function capFat(food: FoodOption, steps: Step[]): Step[] {
@@ -159,11 +168,12 @@ export function suggestMeals(aim: Aim, foods: FoodOption[], meals: MealOption[],
   const stepsOf = new Map(usable.map((f) => [f.id, foodSteps(f)]));
   const item = (f: FoodOption) => ({ food: f, steps: stepsOf.get(f.id) as Step[] });
   const addMix = (group: FoodOption[]) => {
+    if (!isMealMix(group)) return;
     const fit = fitParts(aim, group.map(item));
     if (fit) results.push({ kind: 'mix', ...fit });
   };
 
-  for (const f of usable) if (!isMostlyFat(f)) addMix([f]);
+  for (const f of usable) addMix([f]);
 
   const pool = new Map<string, FoodOption>();
   for (const f of [

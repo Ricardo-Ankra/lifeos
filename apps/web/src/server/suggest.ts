@@ -3,8 +3,8 @@ import { weekDays, weekStartOf, logDayFor } from '@/domain/dates';
 import { dayOutlook, type Slot } from '@/domain/forecast';
 import { MACRO_KEYS } from '@/domain/macros';
 import { normaliseName, type Nutrition } from '@/domain/nutrition';
-import { fitParts, isMostlyFat, stepsAround, suggestMeals, type Aim, type FoodOption, type Part, type Suggestion } from '@/domain/suggest';
-import { ValidationError } from './errors';
+import { fitParts, isMealMix, stepsAround, suggestMeals, type Aim, type FoodOption, type Part, type Suggestion } from '@/domain/suggest';
+import { logUnexpected, ValidationError } from './errors';
 import { estimateNote } from './food-log';
 import { deleteIfUnused, getIngredients, listSavedRefs, per100gOf, type IngredientRow } from './ingredients';
 import type { MealServices } from './meal-services';
@@ -74,9 +74,11 @@ export async function loadSuggestAim(
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function partLine(p: Part): string {
-  const name = p.food.state === 'cooked' ? `${p.food.name} (cooked)` : p.food.name;
-  const servings = p.servings === null ? '' : ` (${plural(p.servings, 'serving', 'servings')})`;
-  return `${p.grams} g ${name}${servings}`;
+  const notes = [
+    ...(p.food.state === 'cooked' ? ['cooked'] : []),
+    ...(p.servings === null ? [] : [plural(p.servings, 'serving', 'servings')]),
+  ];
+  return `${p.grams} g ${p.food.name}${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`;
 }
 
 export function cardFor(s: Suggestion, ai: boolean, lines?: MixLine[]): SuggestionCard {
@@ -179,7 +181,7 @@ export async function suggestFromAi(
         aim.aim,
         options.map((food, i) => ({ food, steps: stepsAround(food, parts[i].grams) })),
       );
-      if (fit === null || (options.length === 1 && isMostlyFat(options[0]))) continue;
+      if (fit === null || !isMealMix(options)) continue;
       const lines = fit.parts.map((p, i): MixLine => {
         const row = parts[i].row;
         if (refIds.has(row.id)) return { ingredientId: row.id, name: row.name, grams: p.grams } satisfies SavedLine;
@@ -198,6 +200,8 @@ export async function suggestFromAi(
       const name = idea.name.trim() || card.title;
       cards.push({
         ...card,
+        // Prefixed so an idea made of saved foods never shares a key with a saved card.
+        key: `ai:${cards.length}:${card.key}`,
         title: name,
         estimateNote: estimateNote(parts.map(({ row }) => ({ name: row.name, source: row.source }))),
         pick: { kind: 'mix', name, lines },
@@ -205,11 +209,16 @@ export async function suggestFromAi(
     }
     return { status: 'ok', aim, cards };
   } finally {
-    // Only foods this call's lines could have made: the owner may save others while the AI is busy.
-    const mine = new Set(ideas.flatMap((i) => i.lines.map((l) => `${normaliseName(l.name)}|${l.state}`)));
-    const after = await listSavedRefs(db, userId);
-    for (const r of after) {
-      if (!refIds.has(r.id) && mine.has(`${normaliseName(r.name)}|${r.state}`)) await deleteIfUnused(db, userId, r.id);
+    // A failure here is logged and never replaces the real result (or the real error).
+    try {
+      // Only foods this call's lines could have made: the owner may save others while the AI is busy.
+      const mine = new Set(ideas.flatMap((i) => i.lines.map((l) => `${normaliseName(l.name)}|${l.state}`)));
+      const after = await listSavedRefs(db, userId);
+      for (const r of after) {
+        if (!refIds.has(r.id) && mine.has(`${normaliseName(r.name)}|${r.state}`)) await deleteIfUnused(db, userId, r.id);
+      }
+    } catch (err) {
+      logUnexpected('Cleaning up after the AI meal ideas', err);
     }
   }
 }

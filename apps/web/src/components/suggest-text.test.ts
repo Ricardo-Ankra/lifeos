@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatEnergy } from '@/domain/energy';
-import { aimText, insteadLabel, insteadNote, totalsText } from './suggest-text';
+import { aimText, insteadLabel, insteadNote, noFitNotes, totalsText } from './suggest-text';
 
 describe('suggest text', () => {
   const aim = { kcalCeiling: 400, proteinG: 30, fatG: 10, carbsG: 20 };
@@ -22,7 +22,25 @@ describe('suggest text', () => {
 
   it('names the planned meal a suggestion stands in for', () => {
     const dinner = { planItemId: 'p1', slot: 'dinner' as const, name: 'Beef stir-fry', nutrition: { kcal: 500, proteinG: 30, fatG: 15, carbsG: 40 } };
-    expect(insteadLabel(dinner)).toBe('Instead of dinner: Beef stir-fry');
-    expect(insteadNote(dinner)).toBe('Instead of dinner.');
+    expect(insteadLabel(dinner)).toBe('Instead of your dinner: Beef stir-fry');
+    expect(insteadNote(dinner)).toBe('Instead of your dinner.');
+  });
+
+  it('reads the same for every planned meal', () => {
+    const dinner = { planItemId: 'p1', slot: 'dinner' as const, name: 'Beef stir-fry', nutrition: { kcal: 500, proteinG: 30, fatG: 15, carbsG: 40 } };
+    for (const slot of ['breakfast', 'lunch', 'dinner', 'snack'] as const) {
+      expect(insteadLabel({ ...dinner, slot, name: 'Oats' })).toBe(`Instead of your ${slot}: Oats`);
+      expect(insteadNote({ ...dinner, slot })).toBe(`Instead of your ${slot}.`);
+    }
+  });
+
+  it('says whose answer is empty when a source gave no cards', () => {
+    const saved = { ai: false };
+    const ai = { ai: true };
+    expect(noFitNotes([], false)).toEqual(['None of your saved food fits what’s left.']);
+    expect(noFitNotes([], true)).toEqual(['None of your saved food fits what’s left.', 'The AI had no ideas that fit. Try again later.']);
+    expect(noFitNotes([saved], true)).toEqual(['The AI had no ideas that fit. Try again later.']);
+    expect(noFitNotes([saved], false)).toEqual([]);
+    expect(noFitNotes([ai], true)).toEqual(['None of your saved food fits what’s left.']);
   });
 });

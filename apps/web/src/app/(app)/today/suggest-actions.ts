@@ -7,7 +7,7 @@ import { logUnexpected, ValidationError } from '@/server/errors';
 import { isAiBusy, MealAiUnavailableError } from '@/server/meal-ai';
 import { getMealServices } from '@/server/meal-services';
 import { suggestFromAi, suggestFromSaved, type SuggestOutcome } from '@/server/suggest';
-import { logSuggestion, undoSuggestion, type SuggestionPick } from '@/server/suggest-log';
+import { logSuggestion, suggestionInputSchema, undoSuggestion, type SuggestionPick } from '@/server/suggest-log';
 import { revalidateScreens } from '../form-fields';
 
 const TRY_AGAIN = "Couldn't do that right now. Try again in a moment.";
@@ -45,9 +45,12 @@ export async function logSuggestionAction(input: {
   insteadOf: string | null;
 }): Promise<{ entry: LoggedEntry; replaced: string | null } | { error: string }> {
   const { userId } = await requireOwner();
+  // The body comes from the browser: a malformed one is refused, whatever the types say.
+  const parsed = suggestionInputSchema.safeParse(input);
+  if (!parsed.success) return { error: TRY_AGAIN };
   let done;
   try {
-    done = await logSuggestion(getDb(), userId, input, new Date());
+    done = await logSuggestion(getDb(), userId, parsed.data, new Date());
   } catch (err) {
     return messageOf(err, 'Logging a suggestion');
   }

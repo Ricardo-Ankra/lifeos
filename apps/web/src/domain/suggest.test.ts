@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultInsteadOf, foodSteps, scoreTotal, stepsAround, suggestMeals, type Aim, type FoodOption, type MealOption } from './suggest';
+import { defaultInsteadOf, foodSteps, isMostlyFat, scoreTotal, stepsAround, suggestMeals, type Aim, type FoodOption, type MealOption } from './suggest';
 
 function food(id: string, name: string, kcal: number, proteinG: number, carbsG: number, fatG: number, serving?: [number, string]): FoodOption {
   return {
@@ -21,6 +21,11 @@ const egg = food('egg', 'Egg', 143, 12.6, 0.7, 9.5);
 const wrap = food('wrap', 'Wholewheat wrap', 300, 9, 50, 7, [62, '1 wrap']);
 const water = food('water', 'Water', 0, 0, 0, 0);
 const foods = [chicken, rice, broccoli, oil, cheddar, egg, wrap, water];
+// A realistic My foods list: saved meals leave both oil and butter behind.
+const butter = food('butter', 'Butter', 717, 0.9, 0.1, 81);
+const onion = food('onion', 'Onion', 40, 1.1, 9.3, 0.1);
+const tomato = food('tomato', 'Tomato', 18, 0.9, 3.9, 0.2);
+const realistic = [...foods, butter, onion, tomato];
 
 const owners: Aim = { kcalCeiling: 400, proteinG: 30, fatG: 10, carbsG: 20 };
 const tight: Aim = { kcalCeiling: 150, proteinG: 60, fatG: 0, carbsG: 0 };
@@ -41,7 +46,7 @@ describe('suggestMeals', () => {
   it('never goes over the ceiling', () => {
     for (const aim of [owners, tight]) {
       for (const s of suggestMeals(aim, foods, [])) {
-        expect(s.total.kcal).toBeLessThanOrEqual(aim.kcalCeiling + 0.5);
+        expect(s.total.kcal).toBeLessThanOrEqual(aim.kcalCeiling);
       }
     }
   });
@@ -54,6 +59,42 @@ describe('suggestMeals', () => {
         for (const p of s.parts) if (p.food.id === 'oil') expect(p.grams).toBeLessThanOrEqual(15);
       }
     }
+  });
+
+  it('puts at most one mostly-fat food in a mix, and never a mix of fats alone', () => {
+    const aims: Aim[] = [
+      { kcalCeiling: 120, proteinG: 0, fatG: 15, carbsG: 0 },
+      { kcalCeiling: 250, proteinG: 2, fatG: 25, carbsG: 0 },
+      { kcalCeiling: 400, proteinG: 3, fatG: 10, carbsG: 40 },
+      owners,
+    ];
+    for (const aim of aims) {
+      for (const s of suggestMeals(aim, realistic, [], 10)) {
+        if (s.kind !== 'mix') continue;
+        expect(s.parts.filter((p) => isMostlyFat(p.food)).length).toBeLessThanOrEqual(1);
+        expect(s.parts.every((p) => isMostlyFat(p.food))).toBe(false);
+      }
+    }
+  });
+
+  it('gives a sensible meal when 0 g or only 3 g of protein is left', () => {
+    for (const proteinG of [0, 3]) {
+      const aim: Aim = { kcalCeiling: 400, proteinG, fatG: 10, carbsG: 40 };
+      for (const s of suggestMeals(aim, realistic, [])) {
+        // No card is mostly fat, and each uses the room.
+        expect(s.total.fatG * 9).toBeLessThan(s.total.kcal * 0.4);
+        expect(s.total.kcal).toBeGreaterThanOrEqual(300);
+        // A few grams of protein left is not a reason to ban protein: it stays modest, not near zero or huge.
+        expect(s.total.proteinG).toBeLessThanOrEqual(proteinG + 25);
+      }
+    }
+  });
+
+  it('shows no more kcal than the room, as the figures are shown', () => {
+    const aim: Aim = { kcalCeiling: 400.4, proteinG: 30, fatG: 10, carbsG: 20 };
+    expect(scoreTotal({ kcal: 400.6, proteinG: 30, carbsG: 20, fatG: 10 }, aim)).toBe(Infinity);
+    expect(Number.isFinite(scoreTotal({ kcal: 400.4, proteinG: 30, carbsG: 20, fatG: 10 }, aim))).toBe(true);
+    for (const s of suggestMeals(aim, realistic, [], 10)) expect(Math.round(s.total.kcal)).toBeLessThanOrEqual(Math.round(aim.kcalCeiling));
   });
 
   it('returns nothing when there is no room', () => {
@@ -70,10 +111,12 @@ describe('suggestMeals', () => {
   it('leaves out foods and meals with no energy', () => {
     const empty: MealOption = { id: 'empty', name: 'Nothing', perPortion: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 } };
     const results = suggestMeals(owners, foods, [empty], 10);
+    expect(results.length).toBeGreaterThan(0);
     for (const s of results) {
       if (s.kind === 'meal') expect(s.meal.id).not.toBe('empty');
       else for (const p of s.parts) expect(p.food.id).not.toBe('water');
     }
+    expect(results.some((s) => s.kind === 'mix' && s.parts.some((p) => p.food.id === 'chicken'))).toBe(true);
   });
 
   it('uses whole and half servings for foods with a serving', () => {

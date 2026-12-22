@@ -81,6 +81,16 @@ test('Week shows macros so far for this week', async ({ page }) => {
   }
 });
 
+test('a past day shows the macro bars without the Suggest button', async ({ page }) => {
+  await setProfile(page);
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() - 3);
+  await page.goto(`/today?day=${d.toISOString().slice(0, 10)}`);
+  const panel = page.getByRole('region', { name: 'Macros' });
+  await expect(panel.getByRole('meter', { name: /^Protein/ })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Suggest a meal' })).toHaveCount(0);
+});
+
 const SUGGEST_MEAL = 'Suggest test bowl';
 const SUGGEST_FOODS = ['Suggest test muesli', 'Suggest test crunch'];
 
@@ -182,13 +192,17 @@ test('suggests a meal from saved food, logs it instead of the planned dinner, an
     await expect(planned.getByRole('button', { name: 'Confirm' })).toBeVisible();
 
     await macros.getByRole('button', { name: 'Suggest a meal' }).click();
-    await expect(macros.getByRole('radio', { name: /^Instead of dinner:/ })).toBeChecked();
+    await expect(macros.getByRole('radio', { name: /^Instead of your dinner:/ })).toBeChecked();
     await expect(macros.getByText(/^For /)).toBeVisible();
     await macros.getByRole('button', { name: 'Log this' }).first().click();
 
     await expect(macros.getByText(/^Logged /)).toBeVisible();
-    await expect(macros.getByText('Instead of dinner.')).toBeVisible();
+    await expect(macros.getByText('Instead of your dinner.')).toBeVisible();
     await expect(planned.getByRole('button', { name: 'Confirm' })).toHaveCount(0);
+
+    // Suggesting again keeps the Undo for what was just logged.
+    await macros.getByRole('button', { name: 'Suggest a meal' }).click();
+    await expect(macros.getByRole('button', { name: 'Undo' })).toBeVisible();
 
     await macros.getByRole('button', { name: 'Undo' }).click();
     await expect(macros.getByText(/^Removed /)).toBeVisible();

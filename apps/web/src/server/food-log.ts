@@ -244,7 +244,7 @@ export async function logRecipe(
 export type TypedLineInput = { name: string; grams: number; ingredientId: string; amountGuessed?: boolean };
 
 const GRAMS_MESSAGE = 'Every line needs grams above 0, up to 5,000.';
-const STALE_MESSAGE = 'Something changed. Work it out again.';
+export const STALE_MESSAGE = 'Something changed. Work it out again.';
 
 export async function logTyped(
   db: Db,
