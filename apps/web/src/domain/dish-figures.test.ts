@@ -4,6 +4,7 @@ import {
   dishNote,
   extraWordsFound,
   lighterFigure,
+  macrosAgree,
   restaurantKey,
   safeSourceUrl,
   sameRestaurant,
@@ -127,6 +128,18 @@ describe('settleMenu', () => {
     ]);
     expect(only.basis).toBe('estimate');
     expect(bad.basis).toBe('menu');
+  });
+});
+
+describe('macrosAgree', () => {
+  it('is true when protein, carbs and fat come near the energy', () => {
+    expect(macrosAgree({ kcal: 653.7, proteinG: 30.99, carbsG: 76.68, fatG: 25.65 })).toBe(true);
+    expect(macrosAgree({ kcal: 100, proteinG: 0, carbsG: 0, fatG: 14.5 })).toBe(true);
+  });
+
+  it('is false when they are far from it', () => {
+    expect(macrosAgree({ kcal: 480, proteinG: 39, carbsG: 37, fatG: 39 })).toBe(false);
+    expect(macrosAgree({ kcal: 229.7, proteinG: 6.53, carbsG: 6.94, fatG: 7.72 })).toBe(false);
   });
 });
 

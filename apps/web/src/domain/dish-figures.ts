@@ -58,13 +58,18 @@ export function extraWordsFound(found: string, typed: string, resultsText: strin
   return extra.every((word) => resultWords.has(word));
 }
 
+/** True when 4 kcal a gram of protein and carbs and 9 of fat come within 35% of the energy given. */
+export function macrosAgree(figure: Nutrition): boolean {
+  const fromMacros = 4 * figure.proteinG + 4 * figure.carbsG + 9 * figure.fatG;
+  return Math.abs(fromMacros - figure.kcal) <= MACRO_TOLERANCE * figure.kcal;
+}
+
 function menuFigureFails(listed: ListedFigures, estimate: Nutrition): boolean {
   if (listed.kcal < MENU_MIN_KCAL || listed.kcal > MENU_MAX_KCAL) return true;
   if (listed.kcal < MIN_SHARE_OF_ESTIMATE * estimate.kcal) return true;
-  const { proteinG, carbsG, fatG } = listed;
+  const { kcal, proteinG, carbsG, fatG } = listed;
   if (proteinG !== null && carbsG !== null && fatG !== null) {
-    const fromMacros = 4 * proteinG + 4 * carbsG + 9 * fatG;
-    if (Math.abs(fromMacros - listed.kcal) > MACRO_TOLERANCE * listed.kcal) return true;
+    if (!macrosAgree({ kcal, proteinG, carbsG, fatG })) return true;
   }
   return false;
 }

@@ -17,7 +17,7 @@ import { kjToKcal } from '@/domain/energy';
 import { normaliseName, type Nutrition } from '@/domain/nutrition';
 import { describeError, NotFoundError, parseInput, ValidationError } from '../errors';
 import { checkId } from '../schemas';
-import { readOfficialMenu, type OfficialMenu, type OfficialMenuReader } from './official-menus';
+import { noOfficialMenu, type OfficialMenu, type OfficialMenuReader } from './official-menus';
 import {
   MalformedAnswerError,
   RestaurantAiUnavailableError,
@@ -399,9 +399,10 @@ async function saveOfficial(
 
 /**
  * Opens a saved restaurant without asking the AI, even one with no menu. Otherwise a chain with
- * its own published menu, such as Burger King, is read from it. Anything else is searched for and
- * read; a found name with a word that was not typed, or a typed word such as an area that the
- * results never mention, is asked about before anything is saved.
+ * its own published menu, such as Burger King or Steers, is read from it by `readOfficial`.
+ * Anything else is searched for and read; a found name with a word that was not typed, or a
+ * typed word such as an area that the results never mention, is asked about before anything is
+ * saved.
  */
 export async function lookupMenu(
   db: Db,
@@ -410,7 +411,7 @@ export async function lookupMenu(
   name: string,
   signal: AbortSignal,
   now: Date,
-  readOfficial: OfficialMenuReader = readOfficialMenu,
+  readOfficial: OfficialMenuReader = noOfficialMenu,
 ): Promise<LookupResult> {
   const typed = checkRestaurantName(name);
   const savedId = await findRestaurant(db, userId, typed);
@@ -504,7 +505,7 @@ export async function refreshMenu(
   restaurantId: string,
   signal: AbortSignal,
   now: Date,
-  readOfficial: OfficialMenuReader = readOfficialMenu,
+  readOfficial: OfficialMenuReader = noOfficialMenu,
 ): Promise<LookupResult> {
   const row = await ownedRestaurant(db, userId, restaurantId);
   const official = await officialMenu(readOfficial, row.name, signal);

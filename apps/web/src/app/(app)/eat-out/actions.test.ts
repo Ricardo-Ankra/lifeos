@@ -9,10 +9,11 @@ const checkDishes = vi.fn();
 const correctDish = vi.fn();
 const setDishHidden = vi.fn();
 const revalidatePath = vi.fn();
+const officialReader = async () => null;
 
 vi.mock('@/auth/session', () => ({ requireOwner: async () => ({ userId: 'u1' }) }));
 vi.mock('@/db/client', () => ({ getDb: () => ({}) }));
-vi.mock('@/server/eat-out/services', () => ({ getRestaurantAi: () => ({}) }));
+vi.mock('@/server/eat-out/services', () => ({ getRestaurantAi: () => ({}), getOfficialMenuReader: () => officialReader }));
 vi.mock('@/server/eat-out/menus', () => ({
   lookupMenu: (...args: unknown[]) => lookupMenu(...args),
   refreshMenu: (...args: unknown[]) => refreshMenu(...args),
@@ -53,12 +54,22 @@ describe('eating out actions', () => {
   it('pass one abort signal and one time to the lookup, and refresh the screens once a menu is saved', async () => {
     lookupMenu.mockResolvedValueOnce({ status: 'ready', restaurantId: 'r1' });
     expect(await findMenuAction('steers')).toEqual({ status: 'ready', restaurantId: 'r1' });
-    const [, userId, , name, signal, now] = lookupMenu.mock.calls[0];
+    const [, userId, , name, signal, now, reader] = lookupMenu.mock.calls[0];
     expect(userId).toBe('u1');
     expect(name).toBe('steers');
     expect(signal).toBeInstanceOf(AbortSignal);
     expect(now).toBeInstanceOf(Date);
+    expect(reader).toBe(officialReader);
     expect(revalidatePath).toHaveBeenCalledWith('/eat-out');
+  });
+
+  it("refresh a restaurant with the chains' own menus as the lookup has them", async () => {
+    refreshMenu.mockResolvedValueOnce({ status: 'ready', restaurantId: 'r1' });
+    expect(await refreshMenuAction('r1')).toEqual({ status: 'ready', restaurantId: 'r1' });
+    const [, userId, , restaurantId, , , reader] = refreshMenu.mock.calls[0];
+    expect(userId).toBe('u1');
+    expect(restaurantId).toBe('r1');
+    expect(reader).toBe(officialReader);
   });
 
   it('leave the screens alone when nothing was saved', async () => {

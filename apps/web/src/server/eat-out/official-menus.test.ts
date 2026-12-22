@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BURGER_KING_SOURCE,
   OfficialMenuError,
+  STEERS_SOURCE,
   burgerKingDishes,
   isBurgerKing,
+  isSteers,
   readOfficialMenu,
+  steersDishes,
 } from './official-menus';
 
 const figures = (calories: number | null, proteins = 10, carbohydrates = 20, fat = 5) => ({
@@ -63,6 +66,61 @@ const BODY = {
     ],
   },
 };
+
+const steersItem = (
+  h1copy: string | null,
+  kJ: string,
+  energy: string,
+  protein: string,
+  carb: string,
+  fat: string,
+  name = 'short name',
+) => ({
+  name,
+  h1copy,
+  kJ: [kJ, '', ''],
+  kJ_h: ['1', '', ''],
+  nutritional: [{ carb, protein, fat, energy, sodium: '100', dietary: '1' }],
+  nutritional_h: [{ carb: '1', protein: '1', fat: '1', energy: '1' }],
+});
+
+/** Cut down from the data in Steers South Africa's nutritional guide page on 2026-12-22. */
+const STEERS_PROPS = {
+  RealBreakfast: [
+    steersItem('Bacon, Cheese, Egg & Tomato Breakfast Bun', '2437', '2437.05', '27.01', '70.85', '21.03'),
+    // Its kJ says 1891, its figures are another bun's.
+    steersItem('Egg Breakfast Bun', '1891', '3108.49', '39.53', '71.95', '33.83'),
+    steersItem('Black Coffee', '71', '71', '-', '-', '-'),
+  ],
+  RealBurgers: [
+    steersItem('Classic Steers Burger', '2735', '2734.99', '30.99', '76.68', '25.65'),
+    steersItem('Mega Ribster Burger', '4319', '4658.4', '60.41', '84.07', '60.53'),
+    steersItem('Phanda Cheesy BBQ Triple Burger', '2010', '2010', '39', '37', '39'),
+    steersItem('Phanda Chicken Burger', '', '', '', '', ''),
+    steersItem('Big Bacon King Steer Burger', '', '4658.4', '60.41', '84.07', '60.53'),
+    steersItem('Classic  Steers Burger ', '2735', '2734.99', '30.99', '76.68', '25.65'),
+  ],
+  RealChicken: [steersItem('Half Flame-Grilled Chicken', '', '5184', '64.44', '34.82', '91.72')],
+  RealSharing: [steersItem('Mix It Up Family Meal for 4', '', '17639.93', '155.01', '330.32', '256.04')],
+  RealTreats: [
+    steersItem('Bar One® Milkshake', '', '1738.6', '7.6', '57.7', '17.5', ' Bar-One<sup>®</sup>'),
+    steersItem('Classic Ice Cream Cone', '', '728', '-', '-', '-'),
+  ],
+  RealSides: [
+    steersItem('Famous Hand-Cut Chips', '', '2598.87', '3.9', '26.25', '56'),
+    steersItem('Coleslaw', '961', '961', '6.53', '6.94', '7.72'),
+    steersItem(null, '', '1000', '8', '45', '3', 'Mini <b>Loaf</b>'),
+  ],
+  seo: { title: 'Nutritional Guide' },
+};
+
+const steersPage = (pageProps: unknown) =>
+  `<!DOCTYPE html><html><head><script type="application/ld+json">{"@type":"WebPage"}</script></head><body>` +
+  `<div id="__next"></div><script id="__NEXT_DATA__" type="application/json">` +
+  JSON.stringify({ props: { pageProps, __N_SSG: true }, page: '/nutritional-guide' }) +
+  `</script></body></html>`;
+
+const STEERS_PAGE = steersPage(STEERS_PROPS);
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -130,12 +188,71 @@ describe('burgerKingDishes', () => {
   });
 });
 
+describe('isSteers', () => {
+  it('is Steers typed any way, with or without an area', () => {
+    for (const typed of ['Steers', 'steers', 'STEERS', 'Steers Rosebank']) {
+      expect(isSteers(typed)).toBe(true);
+    }
+  });
+
+  it('is not another name that starts the same', () => {
+    for (const typed of ['Steersman', 'The Steer House', 'Burger King']) {
+      expect(isSteers(typed)).toBe(false);
+    }
+  });
+});
+
+describe('steersDishes', () => {
+  const dishes = steersDishes(STEERS_PAGE);
+  const byName = new Map(dishes.map((d) => [d.name, d]));
+
+  it('turns the published kJ into kcal and keeps the macros as published', () => {
+    expect(byName.get('Classic Steers Burger')).toEqual({
+      name: 'Classic Steers Burger',
+      type: 'main',
+      figure: { kcal: 653.7, proteinG: 30.99, carbsG: 76.68, fatG: 25.65 },
+    });
+    expect(byName.get('Half Flame-Grilled Chicken')?.figure.kcal).toBe(1239);
+  });
+
+  it('types each dish by its section', () => {
+    expect(byName.get('Bacon, Cheese, Egg & Tomato Breakfast Bun')?.type).toBe('main');
+    expect(byName.get('Bar One Milkshake')?.type).toBe('dessert');
+    expect(byName.get('Famous Hand-Cut Chips')?.type).toBe('side');
+  });
+
+  it('names a dish by its full heading, or its short name without markup when there is none', () => {
+    expect(byName.has('Bar One Milkshake')).toBe(true);
+    expect(byName.get('Mini Loaf')?.type).toBe('side');
+  });
+
+  it('leaves out figures that disagree with themselves, missing figures, and meals over 4000 kcal', () => {
+    expect(dishes.map((d) => d.name)).toEqual([
+      'Bacon, Cheese, Egg & Tomato Breakfast Bun',
+      'Classic Steers Burger',
+      'Big Bacon King Steer Burger',
+      'Half Flame-Grilled Chicken',
+      'Bar One Milkshake',
+      'Famous Hand-Cut Chips',
+      'Mini Loaf',
+    ]);
+  });
+
+  it('refuses a page without the menu data', () => {
+    expect(() => steersDishes('<html><body>Down for maintenance</body></html>')).toThrow(OfficialMenuError);
+    expect(() =>
+      steersDishes('<script id="__NEXT_DATA__" type="application/json">{not json</script>'),
+    ).toThrow(OfficialMenuError);
+    expect(() => steersDishes(steersPage(null))).toThrow(OfficialMenuError);
+  });
+});
+
 describe('readOfficialMenu', () => {
   const signal = () => new AbortController().signal;
 
   it('asks nothing for another restaurant', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    expect(await readOfficialMenu('Steers', signal())).toBeNull();
+    expect(await readOfficialMenu("Nando's", signal())).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -161,5 +278,22 @@ describe('readOfficialMenu', () => {
   it('fails when the request does', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
     await expect(readOfficialMenu('Burger King', signal())).rejects.toThrow(OfficialMenuError);
+  });
+  it("reads Steers' published nutritional guide", async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(STEERS_PAGE));
+    const menu = await readOfficialMenu('Steers Rosebank', signal());
+    expect(menu?.restaurant).toBe('Steers');
+    expect(menu?.sourceUrl).toBe(STEERS_SOURCE);
+    expect(menu?.dishes).toHaveLength(7);
+    expect(String(fetchSpy.mock.calls[0][0])).toBe('https://steers.co.za/nutritional-guide/');
+  });
+
+  it("fails when Steers' page is an error or holds no dishes", async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('down', { status: 503 }));
+    await expect(readOfficialMenu('Steers', signal())).rejects.toThrow(OfficialMenuError);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(steersPage({ RealBurgers: [] })));
+    await expect(readOfficialMenu('Steers', signal())).rejects.toThrow(OfficialMenuError);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('fetch failed'));
+    await expect(readOfficialMenu('Steers', signal())).rejects.toThrow(OfficialMenuError);
   });
 });
