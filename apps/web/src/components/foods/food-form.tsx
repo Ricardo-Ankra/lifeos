@@ -5,6 +5,7 @@ import { deleteFoodAction, updateFoodAction } from '@/app/(app)/meals/foods/acti
 import type { FoodView } from '@/server/my-foods';
 import { kjToKcal, type EnergyUnit } from '@/domain/energy';
 import { energyMismatch } from '@/domain/nutrition';
+import { typedNumber } from '@/domain/typed-number';
 import { initialEntryState } from '../entry-state';
 import { labelStart } from '../meals/line-list';
 import { dangerButton, errorText, fieldLabel, input, noteText, primaryButton, quietButton } from '../ui';
@@ -47,7 +48,7 @@ export function FoodForm({
     carbsG: values.carbsG,
     fatG: values.fatG,
   });
-  const figure = (s: string) => Number(s.replace(',', '.'));
+  const figure = typedNumber;
   const typedEnergy = figure(typed.value);
   const mismatch =
     [typed.value, typed.proteinG, typed.carbsG, typed.fatG].every((s) => s.trim() !== '' && Number.isFinite(figure(s))) &&

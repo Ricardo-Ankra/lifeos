@@ -5,6 +5,7 @@ import { saveScannedFoodAction } from '@/app/(app)/meals/foods/actions';
 import { logLabelAction } from '@/app/(app)/today/actions';
 import { formatEnergy, kjToKcal, type EnergyUnit } from '@/domain/energy';
 import { forGrams, labelProblem, type Per100g } from '@/domain/nutrition';
+import { typedNumber } from '@/domain/typed-number';
 import type { LabelDraft } from '@/server/photo';
 import { attempt, TRY_AGAIN } from './attempt';
 import type { EntryState, LoggedEntry } from './entry-state';
@@ -19,7 +20,7 @@ const CHECK_FIGURES = 'Check these figures against the label.';
 const GRAMS_RANGE = 'Enter an amount above 0, up to 5,000 g.';
 const SERVINGS_RANGE = `Choose ${MIN_SERVINGS} to ${MAX_SERVINGS} servings.`;
 
-const num = (raw: string) => (raw.trim() === '' ? Number.NaN : Number(raw));
+const num = typedNumber;
 
 /** A serving size from the server counts only when it is a real, positive number. */
 const validServing = (g: number | null): g is number => typeof g === 'number' && Number.isFinite(g) && g > 0;
@@ -102,7 +103,7 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
 
   const save = (m: SaveMode) => {
     startTransition(async () => {
-      const serving = { servingG: savedServingG.trim() === '' ? null : Number(savedServingG), servingName };
+      const serving = { servingG: savedServingG.trim() === '' ? null : typedNumber(savedServingG), servingName };
       const result = await attempt(() => saveScannedFoodAction({ name, label, serving }), { errors: { form: TRY_AGAIN } });
       if ('errors' in result) {
         setErrors(result.errors);
@@ -118,9 +119,9 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
       {caption}
       <input
         name={key}
-        type="number"
+        type="text"
         inputMode="decimal"
-        step="any"
+        autoComplete="off"
         value={text}
         onChange={(e) => {
           setEdited(true);
@@ -183,9 +184,9 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
               Servings
               <input
                 name="servings"
-                type="number"
+                type="text"
                 inputMode="decimal"
-                step="0.1"
+                autoComplete="off"
                 value={servings}
                 onChange={(e) => setServings(e.target.value)}
                 aria-invalid={servingsBad ? true : undefined}
@@ -204,9 +205,9 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
           or grams
           <input
             name="grams"
-            type="number"
+            type="text"
             inputMode="decimal"
-            step="any"
+            autoComplete="off"
             value={gramsText}
             onChange={(e) => setGramsText(e.target.value)}
             aria-invalid={errors.grams || gramsBad ? true : undefined}
@@ -233,9 +234,9 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
           Serving size (g)
           <input
             name="servingG"
-            type="number"
+            type="text"
             inputMode="decimal"
-            step="any"
+            autoComplete="off"
             value={savedServingG}
             onChange={(e) => setSavedServingG(e.target.value)}
             aria-invalid={errors.servingG ? true : undefined}

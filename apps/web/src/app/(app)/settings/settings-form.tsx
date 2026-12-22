@@ -31,8 +31,9 @@ export function SettingsForm({
         {label}
         <input
           name={name}
-          type="number"
+          type="text"
           inputMode="decimal"
+          autoComplete="off"
           defaultValue={values[name]}
           aria-invalid={errors[name] ? true : undefined}
           className={input}

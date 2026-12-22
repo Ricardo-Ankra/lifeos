@@ -80,11 +80,9 @@ function EaterForm({
         Portion
         <input
           name="factor"
-          type="number"
-          step="0.1"
-          min="0.1"
-          max="3"
+          type="text"
           inputMode="decimal"
+          autoComplete="off"
           defaultValue={values.factor}
           aria-invalid={state.errors.factor ? true : undefined}
           className={input}

@@ -12,7 +12,7 @@ import { deleteFood, updateFood } from '@/server/my-foods';
 import { NotALabelError, readLabel, type LabelDraft } from '@/server/photo';
 import { getProfile } from '@/server/profile';
 import { photoFromForm } from '../../photo-form';
-import { failed, readValues, required, revalidateScreens } from '../../form-fields';
+import { failed, optional, readValues, required, revalidateScreens } from '../../form-fields';
 
 const BAD_UPLOAD = "Couldn't use that photo. Try taking it again from the camera.";
 const NOT_A_LABEL = "Couldn't see a nutrition label in that photo. Try again closer to the label.";
@@ -73,7 +73,7 @@ export async function updateFoodAction(previous: EntryState, form: FormData): Pr
         fatG: required(values.fatG),
       },
       serving: {
-        servingG: values.servingG === '' ? null : Number(values.servingG),
+        servingG: optional(values.servingG) ?? null,
         servingName: values.servingName === '' ? null : values.servingName,
       },
     });

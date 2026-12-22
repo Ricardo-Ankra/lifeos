@@ -86,7 +86,7 @@ export function EntryForm({
   );
 }
 
-const numberProps = { type: 'number', inputMode: 'decimal', step: 'any' } as const;
+const numberProps = { type: 'text', inputMode: 'decimal', autoComplete: 'off' } as const;
 const dayProps = { type: 'date' } as const;
 
 export type FoodEntry = {

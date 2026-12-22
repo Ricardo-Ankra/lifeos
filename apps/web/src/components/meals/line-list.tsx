@@ -4,6 +4,7 @@ import { useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import type { NutritionSource } from '@/db/schema';
 import { formatEnergy, kcalToKj, type EnergyUnit } from '@/domain/energy';
 import { MAX_KCAL_PER_100G, normaliseName, type Per100g } from '@/domain/nutrition';
+import { typedNumber } from '@/domain/typed-number';
 import type { FoodChoice, LabelInput, MatchChoice } from '@/server/ingredients';
 import type { EntryState } from '../entry-state';
 import { MoreDetail } from '../more-detail';
@@ -85,7 +86,7 @@ function Badge({ source }: { source: NutritionSource | null }) {
   );
 }
 
-const num = (raw: string) => (raw.trim() === '' ? Number.NaN : Number(raw));
+const num = typedNumber;
 
 /** Fixes one line: its amount, which food it is, label values, or removing it. */
 export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, search: searchFoods }: LineFixProps) {
@@ -136,9 +137,9 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, 
           Amount (g)
           <input
             name="grams"
-            type="number"
+            type="text"
             inputMode="decimal"
-            step="any"
+            autoComplete="off"
             defaultValue={line.grams ?? ''}
             aria-invalid={errors.grams ? true : undefined}
             className={input}
@@ -210,7 +211,7 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, 
           </p>
           <label className={fieldLabel}>
             Energy per 100 g ({kj ? 'kJ' : 'kcal'})
-            <input name="value" type="number" inputMode="decimal" step="any" defaultValue={start.value} aria-invalid={errors.value ? true : undefined} className={input} />
+            <input name="value" type="text" inputMode="decimal" autoComplete="off" defaultValue={start.value} aria-invalid={errors.value ? true : undefined} className={input} />
             {error('value')}
           </label>
           <div className="grid grid-cols-3 gap-2">
@@ -223,7 +224,7 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, 
             ).map(([name, label]) => (
               <label key={name} className={fieldLabel}>
                 {label}
-                <input name={name} type="number" inputMode="decimal" step="any" defaultValue={start[name]} aria-invalid={errors[name] ? true : undefined} className={input} />
+                <input name={name} type="text" inputMode="decimal" autoComplete="off" defaultValue={start[name]} aria-invalid={errors[name] ? true : undefined} className={input} />
                 {error(name)}
               </label>
             ))}
