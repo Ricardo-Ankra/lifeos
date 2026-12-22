@@ -1,5 +1,11 @@
+import type { Db } from '@/db/client';
 import type { IngredientKind, IngredientState, NutritionSource } from '@/db/schema';
-import type { Per100g } from '@/domain/nutrition';
+import { logDayFor, type Day } from '@/domain/dates';
+import { per100gProblem, type Per100g } from '@/domain/nutrition';
+import { NotFoundError, ValidationError } from './errors';
+import { deleteFoodEntry, logRecipe, logTyped, type TypedLineInput } from './food-log';
+import { createIngredient } from './ingredients';
+import { replacePlanItems, restoreReplacedPlanItem } from './plan-log';
 
 export type SavedLine = { ingredientId: string; name: string; grams: number };
 export type NewLine = {
@@ -22,4 +28,68 @@ export type SuggestionPick =
 export function mixName(names: string[]): string {
   if (names.length <= 1) return names.join('');
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+export const MEAL_GONE = 'That meal is gone. Suggest again.';
+const UNUSABLE_LINE = 'That suggestion has figures that cannot be right. Suggest again.';
+
+/**
+ * Logs a suggestion for the current log day, in place of the planned meal `insteadOf` when
+ * given. One transaction: any failure leaves the plan as it was.
+ */
+export async function logSuggestion(
+  db: Db,
+  userId: string,
+  input: { pick: SuggestionPick; insteadOf: string | null },
+  now: Date,
+): Promise<{ id: string; day: Day; name: string; kcal: number; replaced: string | null }> {
+  const { pick, insteadOf } = input;
+  return db.transaction(async (tx) => {
+    await replacePlanItems(tx, userId, insteadOf ? [insteadOf] : [], logDayFor(now));
+    let logged: { id: string; day: Day; name: string; kcal: number };
+    if (pick.kind === 'meal') {
+      try {
+        logged = await logRecipe(tx, userId, { recipeId: pick.recipeId, portions: pick.portions }, now);
+      } catch (err) {
+        if (err instanceof NotFoundError) throw new ValidationError({ form: MEAL_GONE });
+        throw err;
+      }
+    } else {
+      const lines: TypedLineInput[] = [];
+      for (const line of pick.lines) {
+        if (line.ingredientId !== null) {
+          lines.push({ name: line.name, grams: line.grams, ingredientId: line.ingredientId });
+          continue;
+        }
+        if (per100gProblem(line.per100g) !== null) throw new ValidationError({ form: UNUSABLE_LINE });
+        const made = await createIngredient(tx, userId, {
+          name: line.name,
+          state: line.state,
+          kind: line.kind,
+          per100g: line.per100g,
+          source: line.source,
+          usdaFdcId: line.usdaFdcId,
+        });
+        lines.push({ name: line.name, grams: line.grams, ingredientId: made.id });
+      }
+      logged = await logTyped(tx, userId, { text: pick.name, lines }, now);
+    }
+    return { ...logged, replaced: insteadOf };
+  });
+}
+
+/** Removes the logged suggestion and puts back the meal it replaced. A missing entry is fine. */
+export async function undoSuggestion(
+  db: Db,
+  userId: string,
+  input: { logId: string; replaced: string | null },
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    try {
+      await deleteFoodEntry(tx, userId, input.logId);
+    } catch (err) {
+      if (!(err instanceof NotFoundError)) throw err;
+    }
+    if (input.replaced) await restoreReplacedPlanItem(tx, userId, input.replaced);
+  });
 }

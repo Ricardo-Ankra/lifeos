@@ -177,3 +177,32 @@ export async function replacePlanItems(tx: Db, userId: string, ids: string[], da
     }
   }
 }
+
+/**
+ * Undoes `replacePlanItems` for one meal: puts the owner back on a shared meal they were taken
+ * off, or un-skips a meal only the owner eats. Runs inside the caller's transaction.
+ */
+export async function restoreReplacedPlanItem(tx: Db, userId: string, id: string): Promise<void> {
+  checkId(id, 'Meal');
+  const [row] = await tx
+    .select()
+    .from(planItem)
+    .where(and(eq(planItem.id, id), eq(planItem.userId, userId)))
+    .for('update');
+  if (!row) return;
+  const owner = await ensureOwnerEater(tx, userId);
+  const [link] = await tx
+    .select({ id: planItemEater.eaterId })
+    .from(planItemEater)
+    .where(and(eq(planItemEater.planItemId, id), eq(planItemEater.eaterId, owner.id)));
+  const at = new Date();
+  if (!link) {
+    await tx.insert(planItemEater).values({ planItemId: id, eaterId: owner.id });
+    await tx.update(planItem).set({ updatedAt: at }).where(and(eq(planItem.id, id), eq(planItem.userId, userId)));
+  } else if (row.skipped) {
+    await tx
+      .update(planItem)
+      .set({ skipped: false, updatedAt: at })
+      .where(and(eq(planItem.id, id), eq(planItem.userId, userId)));
+  }
+}
