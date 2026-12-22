@@ -34,11 +34,11 @@ test('Today shows macros eaten against target and follows a log', async ({ page 
       if (await edit.count()) {
         await edit.first().click();
         await page.getByRole('button', { name: `Delete ${name}` }).click();
-        await expect(edit).toHaveCount(0);
-        // Let the delete settle on the server before the next one.
-        await page.reload();
-        await expect(edit).toHaveCount(0);
+        // The Edit button goes as soon as the panel opens, so wait on the Delete button instead.
+        await expect(page.getByRole('button', { name: `Delete ${name}` })).toHaveCount(0);
       }
     }
+    // The last delete has landed once the macros are back to nothing.
+    await expect(protein).toHaveAttribute('aria-valuenow', '0');
   }
 });
