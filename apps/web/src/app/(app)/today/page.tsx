@@ -19,6 +19,7 @@ import {
 } from '@/components/forecast-strip';
 import { BackIcon, ChevronIcon } from '@/components/icons';
 import { SettingsLink } from '@/components/settings-link';
+import { MacroPanel } from '@/components/macro-panel';
 import { PlannedMeals } from '@/components/planned-meals';
 import { ProfileGate } from '@/components/profile-gate';
 import { QuickAdd } from '@/components/quick-add';
@@ -292,6 +293,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <WeekPill forecast={forecast} unit={unit} todayIndex={todayIndex} />
           </div>
         )}
+
+        <MacroPanel
+          eaten={week.macroDays[past ? dayIndex : todayIndex].eaten}
+          target={week.macros}
+          kcalWithoutMacros={week.macroDays[past ? dayIndex : todayIndex].kcalWithoutMacros}
+          unit={unit}
+        />
 
         {/* Keyed by day, so an open form never carries one day's choice into another. */}
         <QuickAdd key={day} unit={unit} defaultDay={day} recipes={recipes} room={outlook === null ? null : dayHeadline(outlook, unit).room} eatOut={!past} />
