@@ -26,7 +26,12 @@ export type SuggestionPick =
   | { kind: 'mix'; name: string; lines: MixLine[] };
 
 const gramsSchema = z.number().finite().gt(0).max(5000);
-const nameSchema = z.string().min(1).max(200);
+/** Names are cut to 200 characters, as logTyped and workOutLines cut them, so three long-named foods still log. Only an absurd body is refused. */
+const nameSchema = z
+  .string()
+  .min(1)
+  .max(2000)
+  .transform((s) => s.slice(0, 200));
 const per100gSchema = z.object({
   kcal: z.number().finite(),
   proteinG: z.number().finite(),
