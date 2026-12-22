@@ -13,6 +13,7 @@ import {
   createGatewayMealAi,
   parsePrompt,
   photoNotePrompt,
+  suggestPrompt,
   type SavedRef,
 } from './meal-ai';
 import { createFakeMealAi } from './meal-ai-fake';
@@ -425,5 +426,67 @@ describe('isAiBusy', () => {
     expect(isAiBusy(new MealAiUnavailableError())).toBe(false);
     expect(isAiBusy(apiError(429))).toBe(false);
     expect(isAiBusy(null)).toBe(false);
+  });
+});
+
+describe('gateway suggest', () => {
+  const line = (name: string, grams: number) => ({
+    text: `${grams} g ${name}`,
+    name,
+    state: 'cooked',
+    quantity: grams,
+    unit: 'g',
+    grams,
+    amountGuessed: false,
+    estimate: { kcal: 150, proteinG: 20, carbsG: 10, fatG: 3 },
+    kind: 'generic',
+    savedId: null,
+    search: name,
+  });
+  const aim = { kcalCeiling: 400, proteinG: 30, fatG: 10, carbsG: 20 };
+
+  it('puts the owner’s figures and saved foods in the prompt', () => {
+    const prompt = suggestPrompt(aim, saved);
+    expect(prompt).toContain('400 kcal');
+    expect(prompt).toContain('30 g protein');
+    expect(prompt).toContain('10 g fat');
+    expect(prompt).toContain('20 g carbs');
+    expect(prompt).toContain('Basmati rice');
+  });
+
+  it('returns the ideas the model gives', async () => {
+    const seen: { prompt?: unknown } = {};
+    const ideas = [
+      { name: 'Chicken and rice', lines: [line('chicken breast', 150), line('basmati rice', 100)] },
+      { name: 'Eggs on toast', lines: [line('egg', 100)] },
+    ];
+    const ai = createGatewayMealAi({ model: modelReturning({ ideas }, seen) });
+    expect(await ai.suggest(aim, saved)).toEqual(ideas);
+    expect(JSON.stringify(seen.prompt)).toContain('400 kcal');
+  });
+
+  it('a malformed answer is unavailable', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const ai = createGatewayMealAi({ model: modelReturning({ ideas: 'nope' }) });
+    await expect(ai.suggest(aim, saved)).rejects.toBeInstanceOf(MealAiUnavailableError);
+    expect(String(spy.mock.calls[0][0])).toContain('suggest');
+    spy.mockRestore();
+  });
+
+  it('more than three ideas is unavailable', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const idea = { name: 'A', lines: [line('egg', 100)] };
+    const ai = createGatewayMealAi({ model: modelReturning({ ideas: [idea, idea, idea, idea] }) });
+    await expect(ai.suggest(aim, saved)).rejects.toBeInstanceOf(MealAiUnavailableError);
+    spy.mockRestore();
+  });
+});
+
+describe('fake suggest', () => {
+  it('gives two fixed ideas whose lines carry figures', async () => {
+    const ideas = await createFakeMealAi().suggest({ kcalCeiling: 400, proteinG: 30, fatG: 10, carbsG: 20 }, []);
+    expect(ideas.map((i) => i.name)).toEqual(['Chicken and rice', 'Eggs on toast']);
+    expect(ideas[0].lines.map((l) => [l.name, l.grams])).toEqual([['chicken breast', 150], ['basmati rice', 150]]);
+    expect(ideas.flatMap((i) => i.lines).every((l) => l.estimate)).toBe(true);
   });
 });

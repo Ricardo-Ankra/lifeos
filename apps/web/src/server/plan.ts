@@ -314,7 +314,7 @@ export async function ownerPlannedForForecast(
   db: Db,
   userId: string,
   weekStart: Day,
-): Promise<{ day: Day; slot: Slot; kcal: number; skipped: boolean }[]> {
+): Promise<{ day: Day; slot: Slot; kcal: number; nutrition: Nutrition; skipped: boolean }[]> {
   const days = weekDays(weekStart);
   const owner = await ensureOwnerEater(db, userId);
   const rows = await itemsInRange(db, userId, days[0], days[6]);
@@ -336,10 +336,8 @@ export async function ownerPlannedForForecast(
   const ownerItems = new Set(mine.map((m) => m.id));
   return rows
     .filter((r) => ownerItems.has(r.id) && !logs.has(r.id))
-    .map((r) => ({
-      day: r.day,
-      slot: r.slot,
-      kcal: (nutrition.get(r.recipeId)?.perPortion.kcal ?? 0) * owner.factor,
-      skipped: r.skipped,
-    }));
+    .map((r) => {
+      const eaten = times(nutrition.get(r.recipeId)?.perPortion ?? ZERO, owner.factor);
+      return { day: r.day, slot: r.slot, kcal: eaten.kcal, nutrition: eaten, skipped: r.skipped };
+    });
 }

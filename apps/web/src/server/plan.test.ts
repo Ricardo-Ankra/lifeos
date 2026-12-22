@@ -266,7 +266,7 @@ describe('forecast feed', () => {
     await addLog(db, userId, '2026-12-16', 250, confirmed);
     await db.update(planItem).set({ skipped: true }).where(eq(planItem.id, lunch));
     expect(await ownerPlannedForForecast(db, userId, WEEK)).toEqual([
-      { day: '2026-12-16', slot: 'lunch', kcal: 600, skipped: true },
+      { day: '2026-12-16', slot: 'lunch', kcal: 600, nutrition: expect.objectContaining({ kcal: 600 }), skipped: true },
     ]);
   });
 });

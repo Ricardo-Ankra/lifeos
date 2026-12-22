@@ -19,17 +19,21 @@ import {
 } from '@/components/forecast-strip';
 import { BackIcon, ChevronIcon } from '@/components/icons';
 import { SettingsLink } from '@/components/settings-link';
+import { MacroPanel } from '@/components/macro-panel';
 import { PlannedMeals } from '@/components/planned-meals';
 import { ProfileGate } from '@/components/profile-gate';
 import { QuickAdd } from '@/components/quick-add';
+import { SuggestPanel } from '@/components/suggest-panel';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { formatLogDay, formatShortDay, logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import { dayOutlook, type DayOutlook, type DayResult, type Slot, type WeekForecast } from '@/domain/forecast';
 import { joinSlots, todayPlanNotes } from '@/domain/plan';
+import { defaultInsteadOf } from '@/domain/suggest';
 import { listEaters } from '@/server/eaters';
 import { ValidationError } from '@/server/errors';
 import { loadWeekPlan, type DayPlan } from '@/server/plan';
+import { insteadChoices } from '@/server/suggest';
 import { dayString } from '@/server/schemas';
 import { listFood } from '@/server/food-log';
 import { listRecipes } from '@/server/recipes';
@@ -256,6 +260,15 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     plannedToday.map((i) => ({ slot: i.slot, kcal: i.owner?.kcal ?? 0, status: i.status })),
     now,
   );
+  // A past day never suggests, and its week may not hold today at all.
+  const todayCommitted = past ? null : week.macroDays[todayIndex].committed;
+  const aimKey = todayCommitted
+    ? [forecast.days[todayIndex].committed, todayCommitted.proteinG, todayCommitted.fatG, todayCommitted.carbsG]
+        .map((n) => Math.round(n * 10) / 10)
+        .join('|')
+    : '';
+  const todayPlan = plan.find((d) => d.day === today);
+  const suggestChoices = past || !todayPlan ? [] : insteadChoices(todayPlan);
   const notes = past ? [] : dayFlagNotes(forecast);
   const outlook = past ? null : dayOutlook(forecast, todayIndex);
 
@@ -292,6 +305,24 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             <WeekPill forecast={forecast} unit={unit} todayIndex={todayIndex} />
           </div>
         )}
+
+        <MacroPanel
+          eaten={week.macroDays[past ? dayIndex : todayIndex].eaten}
+          target={week.macros}
+          kcalWithoutMacros={week.macroDays[past ? dayIndex : todayIndex].kcalWithoutMacros}
+          unit={unit}
+        >
+          {outlook !== null && (
+            <SuggestPanel
+              choices={suggestChoices}
+              defaultInstead={defaultInsteadOf(suggestChoices, now)}
+              unit={unit}
+              room={dayHeadline(outlook, unit).room}
+              today={today}
+              aimKey={aimKey}
+            />
+          )}
+        </MacroPanel>
 
         {/* Keyed by day, so an open form never carries one day's choice into another. */}
         <QuickAdd key={day} unit={unit} defaultDay={day} recipes={recipes} room={outlook === null ? null : dayHeadline(outlook, unit).room} eatOut={!past} />

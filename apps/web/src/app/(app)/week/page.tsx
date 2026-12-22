@@ -12,9 +12,11 @@ import { SettingsLink } from '@/components/settings-link';
 import { ProfileGate } from '@/components/profile-gate';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { WeekDays } from '@/components/week/day-strip';
+import { WeekMacros } from '@/components/week/week-macros';
 import { CopyLastWeekButton, OfflineNote, PlanSlot } from '@/components/week/plan-slot';
 import { addDays, formatLongDay, formatWeekRange, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
+import { onTarget, weekMacroSummary } from '@/domain/macros';
 import { ZERO } from '@/domain/nutrition';
 import { SLOTS } from '@/domain/plan';
 import { listEaters, type EaterView } from '@/server/eaters';
@@ -72,6 +74,7 @@ function DayPanel({
   days,
   targetIntake,
   minimumKcal,
+  proteinOnTarget,
 }: {
   plan: DayPlan;
   eaters: EaterView[];
@@ -83,6 +86,8 @@ function DayPanel({
   targetIntake: number;
   /** Set only when the goal intake is below the minimum, so the day can say where the floor is. */
   minimumKcal: number | null;
+  /** A past day whose protein reached the target; false for today and days to come. */
+  proteinOnTarget: boolean;
 }) {
   const total = plan.total ?? ZERO;
   const titleId = `day-title-${plan.day}`;
@@ -106,6 +111,11 @@ function DayPanel({
         <p className="text-sm font-semibold text-muted">
           P {Math.round(total.proteinG)} g · C {Math.round(total.carbsG)} g · F {Math.round(total.fatG)} g
         </p>
+        {proteinOnTarget && (
+          <p className="text-sm font-semibold text-muted">
+            Protein on target <span aria-hidden="true">✓</span>
+          </p>
+        )}
       </section>
 
       {recipes.length === 0 ? (
@@ -176,7 +186,8 @@ export default async function WeekPage({
     );
   }
 
-  const { forecast, energyUnit: unit } = week;
+  const { forecast, energyUnit: unit, macros, macroDays } = week;
+  const macroSummary = weekMacroSummary(macroDays, macros);
   const [plan, eaters, recipes] = await Promise.all([
     loadWeekPlan(db, userId, weekStart, now),
     listEaters(db, userId),
@@ -193,13 +204,15 @@ export default async function WeekPage({
         <OfflineNote />
         {offerCopy && <CopyLastWeekButton weekStart={weekStart} />}
 
+        <WeekMacros summary={macroSummary} />
+
         <WeekDays
           key={weekStart}
           weekStart={weekStart}
           days={plan.map((d) => ({ day: d.day, kcal: d.total?.kcal ?? null }))}
           initial={selected}
           unit={unit}
-          panels={plan.map((d) => (
+          panels={plan.map((d, i) => (
             <DayPanel
               key={d.day}
               plan={d}
@@ -211,6 +224,11 @@ export default async function WeekPage({
               days={days}
               targetIntake={forecast.goalIntake}
               minimumKcal={forecast.goalIntake < forecast.minimumKcal ? forecast.minimumKcal : null}
+              proteinOnTarget={
+                macroDays[i].status === 'past' &&
+                macroDays[i].hasEntries &&
+                onTarget('proteinG', macroDays[i].eaten.proteinG, macros.proteinG)
+              }
             />
           ))}
         />

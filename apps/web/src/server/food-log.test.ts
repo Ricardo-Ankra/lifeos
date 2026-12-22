@@ -171,9 +171,15 @@ describe('logging from recipes and typed food', () => {
     }
   });
 
-  it('rejects 0.25, 0, 0.05 and 10.1 portions', async () => {
+  it('logs quarter portions', async () => {
     const recipeId = await makeRecipe();
-    for (const portions of [0.25, 0, 0.05, 10.1]) {
+    const { kcal } = await logRecipe(db, userId, { recipeId, portions: 1.25 }, now);
+    expect(kcal).toBeCloseTo(338.5 * 1.25, 5);
+  });
+
+  it('rejects 0.33, 0, 0.05 and 10.1 portions', async () => {
+    const recipeId = await makeRecipe();
+    for (const portions of [0.33, 0, 0.05, 10.1]) {
       const err = await logRecipe(db, userId, { recipeId, portions }, now).catch((e) => e);
       expect(err).toBeInstanceOf(ValidationError);
       expect(err.fields.portions).toBe('Choose 0.1 to 10 portions.');

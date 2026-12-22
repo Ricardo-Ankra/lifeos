@@ -15,6 +15,13 @@ export const SLOT_TIMES: Record<Slot, number | null> = {
   snack: null, // counts only once the day is over
 };
 
+/** Whether today's planned meal in this slot counts as eaten yet. */
+export function slotHasPassed(slot: Slot, now: Date): boolean {
+  if (localDay(now) !== logDayFor(now)) return true; // the 00:00 to 04:00 window: the log day is over
+  const t = SLOT_TIMES[slot];
+  return t !== null && t <= localMinutes(now);
+}
+
 export type DayInput = {
   day: Day;
   food: { kcal: number }[];
@@ -99,8 +106,6 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
   // The least a whole day can count at: nobody plans to eat below their minimum.
   const countedAtLeast = Math.max(goalIntake, floorKcal);
   const today = logDayFor(now);
-  const calendarDayOver = localDay(now) !== today; // the 00:00 to 04:00 window
-  const nowMinutes = localMinutes(now);
 
   const netExercise = (d: DayInput) => sum(d.exercise.map((a) => netExerciseKcal(a, baselineKcal)));
   const foodKcal = (d: DayInput) => sum(d.food.map((f) => f.kcal));
@@ -109,11 +114,7 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
   const todayPlannedKcal = (d: DayInput) =>
     sum(
       livePlanned(d)
-        .filter((p) => {
-          if (calendarDayOver) return true;
-          const t = SLOT_TIMES[p.slot];
-          return t !== null && t <= nowMinutes;
-        })
+        .filter((p) => slotHasPassed(p.slot, now))
         .map((p) => p.kcal),
     );
 

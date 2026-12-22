@@ -200,7 +200,7 @@ export async function logRecipe(
 ): Promise<{ id: string; day: Day; name: string; kcal: number }> {
   const { portions } = input;
   const fields: Record<string, string> = {};
-  if (!(Number.isFinite(portions) && portions >= 0.1 && portions <= 10 && Math.abs(portions * 10 - Math.round(portions * 10)) < 1e-9)) {
+  if (!(Number.isFinite(portions) && portions >= 0.1 && portions <= 10 && Math.abs(portions * 20 - Math.round(portions * 20)) < 1e-9)) {
     fields.portions = PORTIONS_MESSAGE;
   }
   if (input.day !== undefined) {
@@ -244,7 +244,7 @@ export async function logRecipe(
 export type TypedLineInput = { name: string; grams: number; ingredientId: string; amountGuessed?: boolean };
 
 const GRAMS_MESSAGE = 'Every line needs grams above 0, up to 5,000.';
-const STALE_MESSAGE = 'Something changed. Work it out again.';
+export const STALE_MESSAGE = 'Something changed. Work it out again.';
 
 export async function logTyped(
   db: Db,

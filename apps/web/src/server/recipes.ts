@@ -290,3 +290,13 @@ export async function recipeNutrition(
   }
   return out;
 }
+
+/** Saved meals as the suggester sees them. `needsFixing` counts lines with no figures yet. */
+export async function listMealOptions(
+  db: Db,
+  userId: string,
+): Promise<{ id: string; name: string; perPortion: Nutrition; needsFixing: number }[]> {
+  const rows = await db.select().from(recipe).where(eq(recipe.userId, userId)).orderBy(asc(recipe.name), asc(recipe.id));
+  const views = await viewsOf(db, userId, rows);
+  return views.map((v) => ({ id: v.id, name: v.name, perPortion: v.perPortion, needsFixing: v.needsFixing.length }));
+}
