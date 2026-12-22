@@ -19,6 +19,9 @@ export class OfficialMenuError extends Error {
 
 export const BURGER_KING_SOURCE = 'https://www.burgerking.co.za/nutrition-explorer';
 export const STEERS_SOURCE = 'https://steers.co.za/nutritional-guide/';
+export const NANDOS_SOURCE = 'https://www.nandos.co.za/eat/order/menu';
+/** The menu Nando's South Africa's ordering site reads, before a store is chosen. */
+export const NANDOS_MENU_URL = 'https://api.nandos.co.za/api/v2/pack/menu/default';
 
 /**
  * Burger King South Africa's website reads its menu from a public Sanity store. The Nutrition
@@ -29,8 +32,9 @@ const BURGER_KING_MENU_ID = '6327c22b-5eb4-439c-9d51-04b74c32ec14';
 const BURGER_KING_QUERY = `*[_id == "${BURGER_KING_MENU_ID}"][0]{"sections": options[]->{"name": name.en, "entries": options[]->{"name": name.en, nutrition, "chosen": options[default == true][0].option->{"name": name.en, nutrition}}}}`;
 
 const KJ_PER_KCAL = 4.184;
-/** How far a Steers item's kJ may sit from its nutrition block before the block is taken for another item's. */
+/** How far two energies a chain gives for one item may differ before neither is trusted. */
 const KJ_TOLERANCE = 0.03;
+const MAX_SERVING_G = 3000;
 
 const MIN_KCAL = 1;
 const MAX_KCAL = 4000;
@@ -237,6 +241,163 @@ async function readSteers(signal: AbortSignal): Promise<OfficialMenu> {
   return { restaurant: 'Steers', sourceUrl: STEERS_SOURCE, dishes };
 }
 
+/** "Nando's", in any case or spelling of the apostrophe, with or without an area after it. */
+export function isNandos(typed: string): boolean {
+  const key = restaurantKey(typed);
+  return key === 'nandos' || key.startsWith('nandos ');
+}
+
+const nandosValue = z.union([z.string(), z.number()]).nullish();
+const nandosLink = z.object({
+  destinationType: z.string(),
+  destinationId: z.string(),
+  displayOrder: z.number().nullish(),
+});
+
+const nandosBodySchema = z.object({
+  data: z.object({
+    menu: z.object({
+      products: z.array(z.object({ productDefinitionId: z.string(), productType: z.string().nullish() })),
+      productDefinitions: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string().nullish(),
+          servingSize: z.number().nullish(),
+          nutritionalComponents: z
+            .array(z.object({ destinationId: z.string(), weight: nandosValue, perServingWeight: nandosValue }))
+            .nullish(),
+        }),
+      ),
+      nutritionalComponents: z.array(z.object({ id: z.string(), name: z.string().nullish() })),
+      rootCategories: z.array(nandosLink),
+      categories: z.array(z.object({ id: z.string(), name: z.string().nullish(), children: z.array(nandosLink).nullish() })),
+    }),
+  }),
+});
+
+type NandosMenu = z.infer<typeof nandosBodySchema>['data']['menu'];
+type NandosItem = NandosMenu['productDefinitions'][number];
+
+const NANDOS_PARTS = { energy: 'energy', protein: 'protein', carbs: 'glycaemic carbohydrate', fat: 'total fat' } as const;
+
+function nandosNumber(value: z.infer<typeof nandosValue>): number | null {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+const oneDecimal = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * One serving of the item. Nando's gives energy in kJ per 100 g, though its unit says calories,
+ * and protein, carbs and fat in grams per 100 g, with the serving's weight or its energy. An item
+ * is left out when a figure is missing, when its macros weigh more than the 100 g they are in,
+ * when its two energies disagree, or when its macros are far from its energy.
+ */
+function nandosFigure(item: NandosItem, partIds: Record<keyof typeof NANDOS_PARTS, string | undefined>): Nutrition | null {
+  const parts = new Map((item.nutritionalComponents ?? []).map((c) => [c.destinationId, c]));
+  const per100 = (id: string | undefined) => (id === undefined ? null : nandosNumber(parts.get(id)?.weight));
+  const kJ = per100(partIds.energy);
+  const protein = per100(partIds.protein);
+  const carbs = per100(partIds.carbs);
+  const fat = per100(partIds.fat);
+  if (kJ === null || kJ === 0 || protein === null || carbs === null || fat === null) return null;
+  if (protein + carbs + fat > 100) return null;
+  const servingKJ = partIds.energy === undefined ? null : nandosNumber(parts.get(partIds.energy)?.perServingWeight);
+  const size = item.servingSize ?? null;
+  if (size !== null && servingKJ !== null && Math.abs((kJ * size) / 100 - servingKJ) > KJ_TOLERANCE * servingKJ) return null;
+  const grams = size ?? (servingKJ === null ? null : (servingKJ / kJ) * 100);
+  if (grams === null || !(grams > 0 && grams <= MAX_SERVING_G)) return null;
+  const share = grams / 100;
+  const figure = wholeFigure(
+    oneDecimal((kJ * share) / KJ_PER_KCAL),
+    oneDecimal(protein * share),
+    oneDecimal(carbs * share),
+    oneDecimal(fat * share),
+  );
+  return figure !== null && macrosAgree(figure) ? figure : null;
+}
+
+/**
+ * The dish type of a top-level section of Nando's menu, or null for one left out: the kids'
+ * menu, and the popular and promotion sections that repeat dishes from the others.
+ */
+function nandosSectionType(section: string): DishType | null {
+  const name = section.toLowerCase();
+  if (/nandino|kid|junior|popular|promo|featured/.test(name)) return null;
+  if (/drink|beverage/.test(name)) return 'drink';
+  if (/treat|dessert/.test(name)) return 'dessert';
+  if (/side|extra/.test(name)) return 'side';
+  return 'main';
+}
+
+/** A section of bottles or tubs sold to take home, such as "125g Nando's Sauces". */
+const RETAIL_SECTION = /^\s*\d+(?:\.\d+)?\s*(?:g|kg|ml|l)\b/i;
+
+/**
+ * The dishes on the menu Nando's ordering site reads, in its order. Only items sold on their own
+ * are kept: combos reuse their main's figures for the whole meal.
+ */
+export function nandosDishes(body: unknown): OfficialDish[] {
+  const parsed = nandosBodySchema.safeParse(body);
+  if (!parsed.success) throw new OfficialMenuError("Nando's gave a menu in another shape.");
+  const menu = parsed.data.data.menu;
+  const partIds = Object.fromEntries(
+    Object.entries(NANDOS_PARTS).map(([part, name]) => [
+      part,
+      menu.nutritionalComponents.find((c) => c.name?.trim().toLowerCase() === name)?.id,
+    ]),
+  ) as Record<keyof typeof NANDOS_PARTS, string | undefined>;
+  const soldAlone = new Set(menu.products.filter((p) => p.productType === 'SIMPLE').map((p) => p.productDefinitionId));
+  const items = new Map(menu.productDefinitions.map((d) => [d.id, d]));
+  const categories = new Map(menu.categories.map((c) => [c.id, c]));
+
+  const seen = new Set<string>();
+  const dishes: OfficialDish[] = [];
+  const walk = (categoryId: string, type: DishType, visited: Set<string>) => {
+    const section = categories.get(categoryId);
+    if (!section || visited.has(categoryId) || RETAIL_SECTION.test(section.name ?? '')) return;
+    visited.add(categoryId);
+    const children = [...(section.children ?? [])].sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
+    for (const child of children) {
+      if (child.destinationType === 'CATEGORY_DEFINITION') {
+        walk(child.destinationId, type, visited);
+        continue;
+      }
+      if (child.destinationType !== 'PRODUCT_DEFINITION' || !soldAlone.has(child.destinationId)) continue;
+      const item = items.get(child.destinationId);
+      if (!item) continue;
+      const name = cleanName(item.name ?? '');
+      const key = normaliseName(name);
+      if (key === '' || name.length > MAX_NAME || seen.has(key)) continue;
+      const figure = nandosFigure(item, partIds);
+      if (figure === null) continue;
+      seen.add(key);
+      dishes.push({ name, type, figure });
+    }
+  };
+  for (const root of menu.rootCategories) {
+    if (root.destinationType !== 'CATEGORY_DEFINITION') continue;
+    const type = nandosSectionType(categories.get(root.destinationId)?.name ?? '');
+    if (type !== null) walk(root.destinationId, type, new Set());
+  }
+  return dishes;
+}
+
+async function readNandos(signal: AbortSignal): Promise<OfficialMenu> {
+  let body: unknown;
+  try {
+    const response = await fetch(NANDOS_MENU_URL, { signal, headers: { accept: 'application/json' } });
+    if (!response.ok) throw new OfficialMenuError(`Nando's menu answered ${response.status}.`);
+    body = await response.json();
+  } catch (err) {
+    if (err instanceof OfficialMenuError) throw err;
+    throw new OfficialMenuError("Nando's menu could not be reached.", { cause: err });
+  }
+  const dishes = nandosDishes(body);
+  if (dishes.length === 0) throw new OfficialMenuError("Nando's menu held no dishes.");
+  return { restaurant: "Nando's", sourceUrl: NANDOS_SOURCE, dishes };
+}
+
 async function readBurgerKing(signal: AbortSignal): Promise<OfficialMenu> {
   const url = new URL(BURGER_KING_QUERY_URL);
   url.searchParams.set('query', BURGER_KING_QUERY);
@@ -257,9 +418,10 @@ async function readBurgerKing(signal: AbortSignal): Promise<OfficialMenu> {
 /** No chain's menu: what tests and the fake AI use, so they never read a live site. */
 export const noOfficialMenu: OfficialMenuReader = async () => null;
 
-/** The chain's own menu, for Burger King and Steers. */
+/** The chain's own menu, for Burger King, Steers and Nando's. */
 export const readOfficialMenu: OfficialMenuReader = async (typed, signal) => {
   if (isBurgerKing(typed)) return readBurgerKing(signal);
   if (isSteers(typed)) return readSteers(signal);
+  if (isNandos(typed)) return readNandos(signal);
   return null;
 };

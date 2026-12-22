@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BURGER_KING_SOURCE,
+  NANDOS_MENU_URL,
+  NANDOS_SOURCE,
   OfficialMenuError,
   STEERS_SOURCE,
   burgerKingDishes,
   isBurgerKing,
+  isNandos,
   isSteers,
+  nandosDishes,
   readOfficialMenu,
   steersDishes,
 } from './official-menus';
@@ -121,6 +125,113 @@ const steersPage = (pageProps: unknown) =>
   `</script></body></html>`;
 
 const STEERS_PAGE = steersPage(STEERS_PROPS);
+
+const ENERGY = 'b02c19db';
+const PROTEIN = 'e7d1087f';
+const CARBS = 'd79a253c';
+const SUGAR = '69181f3d';
+const FAT = '40032d16';
+
+/** Nando's figures are per 100 g, energy in kJ though its unit says calories. */
+const per100g = (
+  energy: number,
+  protein: number,
+  carbs: number,
+  fat: number,
+  servingEnergy?: number,
+) => [
+  { destinationType: 'PRODUCT_NUTRITIONAL_COMPONENT_DEFINITION', destinationId: ENERGY, weight: String(energy), perServingWeight: servingEnergy },
+  { destinationType: 'PRODUCT_NUTRITIONAL_COMPONENT_DEFINITION', destinationId: PROTEIN, displayOrder: 1, weight: String(protein) },
+  { destinationType: 'PRODUCT_NUTRITIONAL_COMPONENT_DEFINITION', destinationId: CARBS, displayOrder: 2, weight: String(carbs) },
+  { destinationType: 'PRODUCT_NUTRITIONAL_COMPONENT_DEFINITION', destinationId: SUGAR, displayOrder: 3, weight: '1' },
+  { destinationType: 'PRODUCT_NUTRITIONAL_COMPONENT_DEFINITION', destinationId: FAT, displayOrder: 4, weight: String(fat) },
+];
+
+type NandosItem = { id: string; name: string; servingSize?: number | null; nutritionalComponents?: unknown[] | null; combo?: boolean; unsold?: boolean };
+
+const nandosItem = (
+  id: string,
+  name: string,
+  servingSize: number | null,
+  figures: unknown[] | null,
+  more: Partial<NandosItem> = {},
+): NandosItem => ({ id, name, servingSize, nutritionalComponents: figures, ...more });
+
+const product = (id: string): { destinationType: string; destinationId: string } => ({
+  destinationType: 'PRODUCT_DEFINITION',
+  destinationId: id,
+});
+const category = (id: string): { destinationType: string; destinationId: string } => ({
+  destinationType: 'CATEGORY_DEFINITION',
+  destinationId: id,
+});
+
+/** Cut down from the menu Nando's South Africa's ordering site read on 2026-12-22. */
+function nandosBody(sections = true) {
+  const items: NandosItem[] = [
+    nandosItem('quarter', '1/4 Chicken (on its own)', 160, per100g(861, 27.7, 0, 10.5)),
+    nandosItem('quarter-side', '1/4 Chicken + any Single Side', 380, per100g(861, 27.7, 0, 10.5), { combo: true }),
+    nandosItem('garlic', 'Garlic Roll with Cheese', 70, per100g(2974, 28, 66, 40)),
+    nandosItem('caesar', 'Chicken Caesar Salad', 335, per100g(516, 12.1, 2, 7.4, 1729)),
+    nandosItem('veg-salad', 'The Grande Salad (Veg)', 430, per100g(43, 3, 6, 7)),
+    nandosItem('bowl', 'Roasted Corn & Red Pepper Boujee Bowl with Halloumi', null, per100g(829, 6.7, 17, 10.5, 2487)),
+    nandosItem('burger', ' Chicken Burger  (on its own)', 230, per100g(702, 15, 12, 5)),
+    nandosItem('rice', 'Spicy Rice (Single)', 150, per100g(628, 3, 26, 3.1, 942)),
+    nandosItem('corn', 'Corn Medley (Single)', 115, per100g(381, 3.7, 7, 4.7, 591)),
+    nandosItem('dip', 'PERinaise Dip', 60, per100g(972, 1, 14, 20)),
+    nandosItem('hot-sauce', 'Hot PERi-PERi Sauce', 20, per100g(314, 1, 10, 4)),
+    nandosItem('coke', 'Coke (Buddy)', null, null),
+    nandosItem('churros', 'Churros & Chocolate Sauce', null, per100g(1097, 6, 41, 8)),
+    nandosItem('shake', 'Bar.One® Shake', 300, per100g(558, 2, 13, 8.3)),
+    nandosItem('kids', 'Nandinos Strips & Chips', 145, per100g(744, 21, 1, 10), { combo: false }),
+    nandosItem('gone', 'Old Platter', 300, per100g(700, 10, 10, 10), { unsold: true }),
+  ];
+  const categories = [
+    { id: 'popular', name: 'Most Popular', children: [product('churros'), product('caesar')] },
+    { id: 'starters', name: 'Starters', children: [product('garlic')] },
+    { id: 'bowls', name: 'Bowls & Salads', children: [product('caesar'), product('veg-salad'), product('bowl')] },
+    { id: 'classics', name: 'The Classics', children: [product('quarter-side'), { ...product('quarter'), displayOrder: -1 }, product('gone')] },
+    { id: 'bpw', name: 'Burgers, Pitas and Wraps ', children: [category('burgers')] },
+    { id: 'burgers', name: 'Burgers', children: [product('burger'), category('bpw')] },
+    { id: 'sides', name: 'The Side Show', children: [category('rice-cat'), product('corn')] },
+    { id: 'rice-cat', name: 'Spicy Rice', children: [product('rice')] },
+    { id: 'extras', name: 'Extras', children: [product('dip'), category('sauces')] },
+    { id: 'sauces', name: "125g Nando's Sauces", children: [product('hot-sauce')] },
+    { id: 'drinks', name: 'Drinks', children: [product('coke')] },
+    { id: 'treats', name: 'Treats', children: [product('churros'), product('shake')] },
+    { id: 'nandinos', name: 'Nandinos', children: [product('kids')] },
+    { id: 'promos', name: 'Promos', children: [{ destinationType: 'PROMOTION_DEFINITION', destinationId: 'p1' }] },
+  ];
+  const roots = ['popular', 'promos', 'starters', 'bowls', 'classics', 'bpw', 'sides', 'extras', 'drinks', 'treats', 'nandinos', 'missing'];
+  return {
+    status: 'success',
+    data: {
+      menu: {
+        id: 'menu-1',
+        products: items
+          .filter((i) => !i.unsold)
+          .map((i) => ({ id: `p-${i.id}`, productDefinitionId: i.id, productType: i.combo ? 'COMBO' : 'SIMPLE', price: 1000 })),
+        productDefinitions: items.map((i) => ({
+          id: i.id,
+          name: i.name,
+          servingSize: i.servingSize,
+          nutritionalComponents: i.nutritionalComponents,
+        })),
+        nutritionalComponents: [
+          { id: ENERGY, name: 'Energy', unit: 'CALORIES' },
+          { id: PROTEIN, name: 'Protein', unit: 'GRAMS' },
+          { id: CARBS, name: 'Glycaemic Carbohydrate', unit: 'GRAMS' },
+          { id: SUGAR, name: 'Of which total sugar', unit: 'GRAMS', subComponent: true },
+          { id: FAT, name: 'Total Fat', unit: 'GRAMS' },
+        ],
+        rootCategories: sections ? roots.map((id) => category(id)) : [],
+        categories,
+      },
+    },
+  };
+}
+
+const NANDOS_BODY = nandosBody();
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -247,12 +358,77 @@ describe('steersDishes', () => {
   });
 });
 
+describe('isNandos', () => {
+  it("is Nando's typed any way, with or without an area", () => {
+    for (const typed of ["Nando's", 'nandos', 'NANDOS', 'Nando\u2019s Rosebank', "nando's sandton"]) {
+      expect(isNandos(typed)).toBe(true);
+    }
+  });
+
+  it('is not another name that starts the same', () => {
+    for (const typed of ['Nandoz', 'Fernandos', 'Steers']) {
+      expect(isNandos(typed)).toBe(false);
+    }
+  });
+});
+
+describe('nandosDishes', () => {
+  const dishes = nandosDishes(NANDOS_BODY);
+  const byName = new Map(dishes.map((d) => [d.name, d]));
+
+  it('turns the kJ per 100 g into one serving, in kcal', () => {
+    // 160 g of 861 kJ, 27.7 g protein and 10.5 g fat per 100 g.
+    expect(byName.get('1/4 Chicken (on its own)')).toEqual({
+      name: '1/4 Chicken (on its own)',
+      type: 'main',
+      figure: { kcal: 329.3, proteinG: 44.3, carbsG: 0, fatG: 16.8 },
+    });
+    expect(byName.get('PERinaise Dip')?.figure.kcal).toBe(139.4);
+  });
+
+  it('takes the serving from the energy per serving when no serving size is given', () => {
+    // 2487 kJ a serving at 829 kJ per 100 g is 300 g.
+    expect(byName.get('Roasted Corn & Red Pepper Boujee Bowl with Halloumi')?.figure).toEqual({
+      kcal: 594.4,
+      proteinG: 20.1,
+      carbsG: 51,
+      fatG: 31.5,
+    });
+  });
+
+  it('types each dish by its section, a section inside another by the outer one', () => {
+    expect(byName.get('Chicken Caesar Salad')?.type).toBe('main');
+    expect(byName.get('Chicken Burger (on its own)')?.type).toBe('main');
+    expect(byName.get('Spicy Rice (Single)')?.type).toBe('side');
+    expect(byName.get('PERinaise Dip')?.type).toBe('side');
+    expect(byName.get('Bar.One Shake')?.type).toBe('dessert');
+  });
+
+  it("leaves out combos, the kids' menu, sauce bottles, repeats, figures that disagree, and items without a serving", () => {
+    expect(dishes.map((d) => d.name)).toEqual([
+      'Chicken Caesar Salad',
+      'Roasted Corn & Red Pepper Boujee Bowl with Halloumi',
+      '1/4 Chicken (on its own)',
+      'Chicken Burger (on its own)',
+      'Spicy Rice (Single)',
+      'PERinaise Dip',
+      'Bar.One Shake',
+    ]);
+  });
+
+  it('refuses an answer in another shape, or one without sections', () => {
+    expect(() => nandosDishes({ status: 'error' })).toThrow(OfficialMenuError);
+    expect(() => nandosDishes({ data: { menu: { products: 'nope' } } })).toThrow(OfficialMenuError);
+    expect(nandosDishes(nandosBody(false))).toEqual([]);
+  });
+});
+
 describe('readOfficialMenu', () => {
   const signal = () => new AbortController().signal;
 
   it('asks nothing for another restaurant', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    expect(await readOfficialMenu("Nando's", signal())).toBeNull();
+    expect(await readOfficialMenu('Ocean Basket', signal())).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -295,5 +471,22 @@ describe('readOfficialMenu', () => {
     await expect(readOfficialMenu('Steers', signal())).rejects.toThrow(OfficialMenuError);
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('fetch failed'));
     await expect(readOfficialMenu('Steers', signal())).rejects.toThrow(OfficialMenuError);
+  });
+  it("reads the menu Nando's ordering site uses", async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(NANDOS_BODY));
+    const menu = await readOfficialMenu("Nando's Rosebank", signal());
+    expect(menu?.restaurant).toBe("Nando's");
+    expect(menu?.sourceUrl).toBe(NANDOS_SOURCE);
+    expect(menu?.dishes).toHaveLength(7);
+    expect(String(fetchSpy.mock.calls[0][0])).toBe(NANDOS_MENU_URL);
+  });
+
+  it("fails when Nando's menu is an error or holds no dishes", async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('down', { status: 503 }));
+    await expect(readOfficialMenu('Nandos', signal())).rejects.toThrow(OfficialMenuError);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(nandosBody(false)));
+    await expect(readOfficialMenu('Nandos', signal())).rejects.toThrow(OfficialMenuError);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('fetch failed'));
+    await expect(readOfficialMenu('Nandos', signal())).rejects.toThrow(OfficialMenuError);
   });
 });
