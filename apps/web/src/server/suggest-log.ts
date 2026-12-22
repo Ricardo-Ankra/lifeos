@@ -78,7 +78,10 @@ export async function logSuggestion(
   });
 }
 
-/** Removes the logged suggestion and puts back the meal it replaced. A missing entry is fine. */
+/**
+ * Removes the logged suggestion and puts back the meal it replaced. An entry that is already
+ * gone is fine, and then nothing is restored: a repeated undo must not undo a later change.
+ */
 export async function undoSuggestion(
   db: Db,
   userId: string,
@@ -88,7 +91,8 @@ export async function undoSuggestion(
     try {
       await deleteFoodEntry(tx, userId, input.logId);
     } catch (err) {
-      if (!(err instanceof NotFoundError)) throw err;
+      if (err instanceof NotFoundError) return;
+      throw err;
     }
     if (input.replaced) await restoreReplacedPlanItem(tx, userId, input.replaced);
   });

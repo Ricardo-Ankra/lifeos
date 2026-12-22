@@ -5,7 +5,7 @@ import { foodLog, ingredient, planItem, planItemEater, recipe } from '@/db/schem
 import { closeTestDbs } from '@/db/test-db';
 import { addEater, listEaters } from './eaters';
 import { ValidationError } from './errors';
-import { addPlanItems } from './plan';
+import { addPlanItems, loadWeekPlan } from './plan';
 import { PLAN_CHANGED } from './plan-log';
 import { logSuggestion, MEAL_GONE, mixName, undoSuggestion } from './suggest-log';
 import { addTestRecipe, setup } from './test-helpers';
@@ -80,6 +80,8 @@ describe('logSuggestion', () => {
     const res = await logSuggestion(db, userId, { pick: { kind: 'meal', recipeId, portions: 1 }, insteadOf: id }, NOW);
     expect((await planned(id)).skipped).toBe(true);
     expect(res.replaced).toBe(id);
+    const shown = (await loadWeekPlan(db, userId, '2026-12-14', NOW)).flatMap((d) => d.items).find((i) => i.id === id);
+    expect(shown?.status).toBe('skipped');
   });
 
   it('refuses a second log instead of the same meal', async () => {
@@ -153,5 +155,17 @@ describe('undoSuggestion', () => {
     await undoSuggestion(db, userId, { logId: res.id, replaced: res.replaced });
     expect((await links()).sort()).toEqual([owner.id, kid.id].sort());
     expect((await planned(id)).skipped).toBe(false);
+  });
+
+  it('a repeated undo does not unskip a meal replaced again since', async () => {
+    const { db, userId, recipeId, plan, planned, logs } = await world();
+    const id = await plan();
+    const pick = { kind: 'meal' as const, recipeId, portions: 1 };
+    const s1 = await logSuggestion(db, userId, { pick, insteadOf: id }, NOW);
+    await undoSuggestion(db, userId, { logId: s1.id, replaced: s1.replaced });
+    const s2 = await logSuggestion(db, userId, { pick, insteadOf: id }, NOW);
+    await undoSuggestion(db, userId, { logId: s1.id, replaced: s1.replaced });
+    expect((await planned(id)).skipped).toBe(true);
+    expect((await logs()).map((r) => r.id)).toEqual([s2.id]);
   });
 });
