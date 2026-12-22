@@ -1,0 +1,89 @@
+import { logDayFor, type Day } from './dates';
+import { slotHasPassed, type Slot } from './forecast';
+import type { Nutrition } from './nutrition';
+
+export type Macros = { proteinG: number; fatG: number; carbsG: number };
+export type MacroKey = keyof Macros;
+export const MACRO_KEYS: MacroKey[] = ['proteinG', 'fatG', 'carbsG'];
+
+export type MacroFood = { kcal: number; proteinG: number | null; carbsG: number | null; fatG: number | null };
+export type MacroPlanned = { slot: Slot; skipped: boolean; nutrition: Nutrition };
+export type MacroDayInput = { day: Day; food: MacroFood[]; planned: MacroPlanned[] };
+
+export type DayMacros = {
+  day: Day;
+  status: 'past' | 'today' | 'future';
+  /** Today: food plus planned meals whose slot time has passed. Other days: food plus every live planned meal. */
+  eaten: Macros;
+  /** Food logged plus every live planned meal, whatever its slot time. */
+  committed: Macros;
+  /** Calories from food rows that have no macros, so they cannot count towards any macro. */
+  kcalWithoutMacros: number;
+  hasEntries: boolean;
+};
+
+const zero = (): Macros => ({ proteinG: 0, fatG: 0, carbsG: 0 });
+
+function add(into: Macros, m: Macros): void {
+  for (const k of MACRO_KEYS) into[k] += m[k];
+}
+
+export function computeDayMacros(days: MacroDayInput[], now: Date): DayMacros[] {
+  const today = logDayFor(now);
+  return days.map((d) => {
+    const status: DayMacros['status'] = d.day < today ? 'past' : d.day === today ? 'today' : 'future';
+    const foodMacros = zero();
+    let kcalWithoutMacros = 0;
+    for (const f of d.food) {
+      if (f.proteinG === null || f.carbsG === null || f.fatG === null) {
+        kcalWithoutMacros += f.kcal;
+      } else {
+        add(foodMacros, { proteinG: f.proteinG, fatG: f.fatG, carbsG: f.carbsG });
+      }
+    }
+    const live = d.planned.filter((p) => !p.skipped);
+    const eaten = { ...foodMacros };
+    const committed = { ...foodMacros };
+    for (const p of live) {
+      const m = { proteinG: p.nutrition.proteinG, fatG: p.nutrition.fatG, carbsG: p.nutrition.carbsG };
+      add(committed, m);
+      if (status !== 'today' || slotHasPassed(p.slot, now)) add(eaten, m);
+    }
+    return {
+      day: d.day,
+      status,
+      eaten,
+      committed,
+      kcalWithoutMacros,
+      hasEntries: d.food.length > 0 || live.length > 0,
+    };
+  });
+}
+
+/** Protein counts from 90% of the target upwards; fat and carbs within 15% either side. */
+export function onTarget(key: MacroKey, eaten: number, target: number): boolean {
+  if (key === 'proteinG') return eaten >= target * 0.9;
+  return Math.abs(eaten - target) <= target * 0.15;
+}
+
+export type WeekMacroSummary = {
+  counted: Day[];
+  empty: Day[];
+  rows: { key: MacroKey; average: number; target: number; onTargetDays: number }[];
+};
+
+export function weekMacroSummary(days: DayMacros[], target: Macros): WeekMacroSummary {
+  const sofar = days.filter((d) => d.status !== 'future');
+  const counted = sofar.filter((d) => d.hasEntries);
+  const empty = sofar.filter((d) => !d.hasEntries);
+  return {
+    counted: counted.map((d) => d.day),
+    empty: empty.map((d) => d.day),
+    rows: MACRO_KEYS.map((key) => ({
+      key,
+      average: counted.length === 0 ? 0 : counted.reduce((a, d) => a + d.eaten[key], 0) / counted.length,
+      target: target[key],
+      onTargetDays: counted.filter((d) => onTarget(key, d.eaten[key], target[key])).length,
+    })),
+  };
+}
