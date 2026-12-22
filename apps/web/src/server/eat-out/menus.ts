@@ -12,6 +12,7 @@ import {
   type ListedFigures,
 } from '@/domain/dish-figures';
 import type { DishView, RestaurantView } from '@/domain/eating-out';
+import { rankSources, untrustedFigures } from '@/domain/menu-sources';
 import { kjToKcal } from '@/domain/energy';
 import { normaliseName, type Nutrition } from '@/domain/nutrition';
 import { NotFoundError, parseInput, ValidationError } from '../errors';
@@ -168,6 +169,12 @@ function dropSectionLabels(dishes: ReadDish[]): ReadDish[] {
   );
 }
 
+/** The menu's figure for a dish, unless it was read from a price list or an uploaded document. */
+function trustedFigures(raw: RawDish, results: SearchResult[]): ListedFigures | null {
+  const source = raw.source !== null && Number.isInteger(raw.source) ? results[raw.source] : undefined;
+  return source !== undefined && untrustedFigures(source) ? null : listedFigures(raw);
+}
+
 /** The dishes worth keeping from a read: named, typed, not repeated, at most 15, without section labels. */
 function readDishes(raw: RawDish[], results: SearchResult[]): ReadDish[] {
   const seen = new Set<string>();
@@ -183,7 +190,7 @@ function readDishes(raw: RawDish[], results: SearchResult[]): ReadDish[] {
       name,
       comesWith: keptComesWith(d.comesWith),
       type: type as DishType,
-      listed: listedFigures(d),
+      listed: trustedFigures(d, results),
       sourceUrl: sourceOf(d.source, results),
     });
   }
@@ -192,9 +199,12 @@ function readDishes(raw: RawDish[], results: SearchResult[]): ReadDish[] {
 
 type Menu = { kind: 'none' } | { kind: 'read'; foundName: string; dishes: ReadDish[]; resultsText: string };
 
-/** Search and read, with no write. No results, no usable name or no dishes left is no menu. */
+/**
+ * Search and read, with no write. The results are read in ranked order, most trusted first.
+ * No results, no usable name or no dishes left is no menu.
+ */
 async function searchAndRead(ai: RestaurantAi, query: string, signal: AbortSignal): Promise<Menu> {
-  const results = await askTwice(() => ai.search(query, signal));
+  const results = rankSources(query, await askTwice(() => ai.search(query, signal)));
   if (results.length === 0) return { kind: 'none' };
   const read = await askTwice(() => ai.readMenu(query, results, signal));
   const foundName = read.restaurant?.trim() ?? '';

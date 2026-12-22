@@ -493,6 +493,44 @@ describe('lookupMenu', () => {
     expect(draft.dishes[0].sourceUrl).toBeNull();
   });
 
+  // A live Burger King search put a menu price page first, and its rounded figures were saved.
+  it('reads the results ranked, and a figure from a price list is not taken as published', async () => {
+    const { db, userId } = await setup();
+    const fake = createFakeRestaurantAi();
+    const prices = {
+      url: 'https://menupricesza.org/moonlight-grill-menu/',
+      title: 'Moonlight Grill Menu Prices',
+      text: 'Grilled hake 900 kcal R120',
+    };
+    const nutrition = { url: 'https://glyco.co.za/eat-out/moonlight', title: 'Moonlight Grill', text: 'Calamari 610 kcal' };
+    let readFrom: string[] = [];
+    const dish = (name: string, energy: number, source: number): RawDish => ({
+      name,
+      comesWith: null,
+      type: 'main',
+      energy,
+      energyUnit: 'kcal',
+      proteinG: null,
+      carbsG: null,
+      fatG: null,
+      source,
+    });
+    const ai: RestaurantAi = {
+      ...fake,
+      async search() {
+        return [prices, nutrition];
+      },
+      async readMenu(_restaurant, results) {
+        readFrom = results.map((r) => r.url);
+        return { restaurant: 'Moonlight Grill', dishes: [dish('Calamari', 610, 0), dish('Grilled hake', 900, 1)] };
+      },
+    };
+    const draft = draftOf(await lookupMenu(db, userId, ai, 'Zanzibar Grill', signal(), NOW));
+    expect(readFrom).toEqual([nutrition.url, prices.url]);
+    expect(draft.dishes[0]).toMatchObject({ name: 'Calamari', listed: { kcal: 610 }, sourceUrl: nutrition.url });
+    expect(draft.dishes[1]).toMatchObject({ name: 'Grilled hake', listed: null, sourceUrl: prices.url });
+  });
+
   it('no menu saves nothing', async () => {
     const { db, userId } = await setup();
     const ai = createFakeRestaurantAi();

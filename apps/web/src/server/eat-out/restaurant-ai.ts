@@ -94,6 +94,8 @@ export const READ_SYSTEM_PROMPT = [
   '- List at most 15 dishes, mains and light meals first.',
   '- "restaurant" is the name the results give for the place whose menu this is, without a branch or country. When the results show no menu, "restaurant" is null and "dishes" is empty.',
   '- Never invent a dish. List only dishes the results name.',
+  '- The results come most trusted first. Take each dish\'s figures from the earliest result that gives figures for it.',
+  '- Skip a result that is about another restaurant.',
   '- Where a dish comes in sizes, list the smallest.',
   '- "energy", "proteinG", "carbsG" and "fatG" are the figures the results give for that dish, or null. "energyUnit" is "kcal" or "kJ" as printed. Do not convert.',
   '- "comesWith" is what the menu says comes with the dish, or null.',

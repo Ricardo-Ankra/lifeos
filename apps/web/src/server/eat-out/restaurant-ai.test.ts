@@ -6,6 +6,7 @@ import {
   ESTIMATE_AI_MODEL,
   ESTIMATE_SYSTEM_PROMPT,
   MalformedAnswerError,
+  READ_SYSTEM_PROMPT,
   RestaurantAiBusyError,
   RestaurantAiUnavailableError,
   createGatewayRestaurantAi,
@@ -418,6 +419,15 @@ describe('gateway restaurant AI', () => {
     for (const call of spy.mock.calls) {
       expect(String(call[0])).not.toMatch(/moonlight|burger/i);
     }
+  });
+});
+
+describe('read wording', () => {
+  // A live Burger King search mixed a price page, a calorie site and a KFC PDF.
+  it('reads figures from the most trusted result and skips other restaurants', () => {
+    expect(READ_SYSTEM_PROMPT).toContain('most trusted first');
+    expect(READ_SYSTEM_PROMPT).toContain('earliest result that gives figures');
+    expect(READ_SYSTEM_PROMPT).toContain('about another restaurant');
   });
 });
 
