@@ -6,7 +6,17 @@ import { initialEntryState, UNDO_FAILED, type EntryState } from '@/components/en
 import type { NutritionSource } from '@/db/schema';
 import type { Per100g } from '@/domain/nutrition';
 import { logUnexpected, NotFoundError, ValidationError } from '@/server/errors';
-import { addFoodEntry, deleteFoodEntry, logLabel, logRecipe, logTyped, updateFoodEntry, type TypedLineInput } from '@/server/food-log';
+import {
+  addFoodEntry,
+  deleteFoodEntry,
+  logLabel,
+  logRecipe,
+  logTyped,
+  updateFoodEntry,
+  updateFoodLines,
+  type LineEdit,
+  type TypedLineInput,
+} from '@/server/food-log';
 import { applyLabel, applyMatch, getIngredients, per100gOf, type LabelInput, type LineTarget, type MatchChoice, type ServingInput } from '@/server/ingredients';
 import { MealAiUnavailableError } from '@/server/meal-ai';
 import { getMealServices } from '@/server/meal-services';
@@ -72,6 +82,23 @@ export async function updateFood(previous: EntryState, form: FormData): Promise<
   }
   revalidateScreens();
   return succeeded(previous);
+}
+
+export type LinesResult = { ok: true } | { errors: Record<string, string> };
+
+/** Saves new amounts for the foods in a worked-out entry, which works its total out again. */
+export async function updateFoodLinesAction(input: { id: string; name: string; day: string; lines: LineEdit[] }): Promise<LinesResult> {
+  const { userId } = await requireOwner();
+  try {
+    await updateFoodLines(getDb(), userId, input.id, input, new Date());
+  } catch (err) {
+    if (err instanceof ValidationError) return { errors: err.fields };
+    if (err instanceof NotFoundError) return { errors: { form: 'That entry no longer exists.' } };
+    logUnexpected('Changing amounts in a food entry', err);
+    return { errors: { form: TRY_AGAIN } };
+  }
+  revalidateScreens();
+  return { ok: true };
 }
 
 export async function deleteFood(form: FormData): Promise<void> {

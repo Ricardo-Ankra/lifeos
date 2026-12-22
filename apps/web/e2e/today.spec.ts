@@ -144,6 +144,40 @@ test('logs typed food', async ({ page }) => {
   await expect(eaten).toHaveText('0 kcal');
 });
 
+test('changes the amount of one food in a typed entry, and takes one out', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/today');
+  const eaten = page.locator('dt:has-text("Eaten") + dd');
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  const typed = page.getByRole('form', { name: 'What did you eat?' });
+  await typed.getByLabel('What did you eat?').fill('2 egg, 50 g bread');
+  await typed.getByRole('button', { name: 'Work it out' }).click();
+  await page.getByRole('button', { name: 'Log it' }).click();
+  await expect(eaten).toHaveText('269 kcal');
+
+  await page.getByRole('button', { name: /^Edit 2 egg, 50 g bread/ }).click();
+  const edit = page.getByRole('form', { name: 'Edit 2 egg, 50 g bread' });
+  await expect(edit.getByLabel('Grams of egg')).toHaveValue('100');
+  await expect(edit.getByLabel('Grams of bread')).toHaveValue('50');
+  await edit.getByLabel('Grams of bread').fill('100');
+  await expect(edit.getByText('Total 395 kcal')).toBeVisible();
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(eaten).toHaveText('395 kcal');
+
+  await page.getByRole('button', { name: /^Edit 2 egg, 50 g bread/ }).click();
+  await expect(edit.getByLabel('Grams of bread')).toHaveValue('100');
+  await edit.getByRole('button', { name: 'Remove egg' }).click();
+  await expect(edit.getByText('Total 252 kcal')).toBeVisible();
+  // The last food cannot be taken out: deleting the entry does that.
+  await expect(edit.getByRole('button', { name: 'Remove bread' })).toBeHidden();
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(eaten).toHaveText('252 kcal');
+
+  await page.getByRole('button', { name: /^Edit 2 egg, 50 g bread/ }).click();
+  await page.getByRole('button', { name: 'Delete 2 egg, 50 g bread' }).click();
+  await expect(eaten).toHaveText('0 kcal');
+});
+
 test('guesses an amount that was not typed, and says so', async ({ page }) => {
   await setProfile(page);
   await page.goto('/today');

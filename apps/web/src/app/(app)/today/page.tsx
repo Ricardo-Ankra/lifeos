@@ -342,6 +342,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                       loggedAt: e.f.loggedAt.toISOString(),
                       isEstimate: e.f.isEstimate,
                       sourceNote: e.f.sourceNote,
+                      lines: e.f.lines,
                     }}
                   />
                 ) : (

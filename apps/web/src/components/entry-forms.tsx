@@ -6,6 +6,8 @@ import { carryIntoNextWeek, saveWeighIn, setCarry } from '@/app/(app)/progress/a
 import { ACTIVITIES } from '@/domain/activities';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { initialEntryState, typedValue, type CarryState, type EntryState, type LoggedEntry } from './entry-state';
+import type { EntryLine as FoodLine } from '@/server/food-log';
+import { FoodLinesForm } from './food-lines-form';
 import { CloseIcon, RunIcon, TrashIcon } from './icons';
 import { MoreDetail } from './more-detail';
 import { darkButton, dangerButton, errorText, fieldLabel, input, noteText, primaryButton, secondaryPair } from './ui';
@@ -100,6 +102,8 @@ export type FoodEntry = {
   loggedAt: string;
   isEstimate: boolean;
   sourceNote: string | null;
+  /** The foods a worked-out entry was made from. Empty for one typed as a total. */
+  lines?: FoodLine[];
 };
 
 export type WorkoutEntry = {
@@ -155,7 +159,8 @@ export function AddFoodForm({
   );
 }
 
-const optionalText = (n: number | null) => (n === null ? '' : String(n));
+/** A macro as the edit form shows it: to one decimal, never 0.7650000000000001. */
+const optionalText = (n: number | null) => (n === null ? '' : String(Math.round(n * 10) / 10));
 
 const clock = new Intl.DateTimeFormat('en-ZA', {
   hour: '2-digit',
@@ -265,23 +270,27 @@ export function FoodRow({ entry, unit }: { entry: FoodEntry; unit: EnergyUnit })
     <li className="border-t border-line first:border-t-0">
       {editing ? (
         <EditPanel onCancel={() => setEditing(false)} deleteAction={deleteFood} id={entry.id} name={entry.name}>
-          <EntryForm
-            label={`Edit ${entry.name}`}
-            action={updateFood}
-            submitLabel="Save"
-            onDone={() => setEditing(false)}
-            initial={{
-              name: entry.name,
-              value: typedValue(entry, unit),
-              proteinG: optionalText(entry.proteinG),
-              carbsG: optionalText(entry.carbsG),
-              fatG: optionalText(entry.fatG),
-              day: entry.day,
-            }}
-            extra={<input type="hidden" name="id" value={entry.id} />}
-          >
-            {(field, shows) => <FoodFields field={field} shows={shows} unit={unit} />}
-          </EntryForm>
+          {entry.lines && entry.lines.length > 0 ? (
+            <FoodLinesForm entry={{ ...entry, lines: entry.lines }} unit={unit} onDone={() => setEditing(false)} />
+          ) : (
+            <EntryForm
+              label={`Edit ${entry.name}`}
+              action={updateFood}
+              submitLabel="Save"
+              onDone={() => setEditing(false)}
+              initial={{
+                name: entry.name,
+                value: typedValue(entry, unit),
+                proteinG: optionalText(entry.proteinG),
+                carbsG: optionalText(entry.carbsG),
+                fatG: optionalText(entry.fatG),
+                day: entry.day,
+              }}
+              extra={<input type="hidden" name="id" value={entry.id} />}
+            >
+              {(field, shows) => <FoodFields field={field} shows={shows} unit={unit} />}
+            </EntryForm>
+          )}
         </EditPanel>
       ) : (
         <EntryLine
