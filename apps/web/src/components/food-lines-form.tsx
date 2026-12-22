@@ -4,6 +4,7 @@ import { useState, useTransition, type FormEvent } from 'react';
 import { updateFoodLinesAction, type LinesResult } from '@/app/(app)/today/actions';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { addUp, forGrams } from '@/domain/nutrition';
+import { typedNumber } from '@/domain/typed-number';
 import type { EntryLine } from '@/server/food-log';
 import { attempt, TRY_AGAIN } from './attempt';
 import { CloseIcon } from './icons';
@@ -13,7 +14,6 @@ import { errorText, fieldLabel, input, noteText, primaryButton } from './ui';
 type Row = EntryLine & { text: string };
 
 const gramsText = (g: number) => String(Math.round(g * 10) / 10);
-const gramsOf = (text: string) => (text.trim() === '' ? Number.NaN : Number(text.replace(',', '.')));
 const usable = (g: number) => (Number.isFinite(g) && g > 0 ? g : 0);
 const roundG = (g: number) => `${Math.round(g)} g`;
 
@@ -36,7 +36,7 @@ export function FoodLinesForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, start] = useTransition();
 
-  const total = addUp(rows.map((r) => forGrams(r.per100g, usable(gramsOf(r.text)))));
+  const total = addUp(rows.map((r) => forGrams(r.per100g, usable(typedNumber(r.text)))));
 
   const setText = (id: string, text: string) => setRows((now) => now.map((r) => (r.id === id ? { ...r, text } : r)));
   const remove = (id: string) => setRows((now) => now.filter((r) => r.id !== id));
@@ -45,7 +45,7 @@ export function FoodLinesForm({
     e.preventDefault();
     start(async () => {
       const result = await attempt<LinesResult>(
-        () => updateFoodLinesAction({ id: entry.id, name, day, lines: rows.map((r) => ({ id: r.id, grams: gramsOf(r.text) })) }),
+        () => updateFoodLinesAction({ id: entry.id, name, day, lines: rows.map((r) => ({ id: r.id, grams: typedNumber(r.text) })) }),
         { errors: { form: TRY_AGAIN } },
       );
       if ('errors' in result) {
@@ -68,7 +68,7 @@ export function FoodLinesForm({
         <ul className="flex flex-col">
           {rows.map((r) => {
             const error = errors[`grams-${r.id}`];
-            const eaten = forGrams(r.per100g, usable(gramsOf(r.text)));
+            const eaten = forGrams(r.per100g, usable(typedNumber(r.text)));
             return (
               <li key={r.id} className="flex flex-col gap-1 border-t border-line py-2 first:border-t-0">
                 <div className="flex items-center gap-2">
@@ -82,9 +82,9 @@ export function FoodLinesForm({
                   <label className="relative w-24 shrink-0">
                     <span className="sr-only">Grams of {r.name}</span>
                     <input
-                      type="number"
+                      type="text"
                       inputMode="decimal"
-                      step="any"
+                      autoComplete="off"
                       value={r.text}
                       onChange={(e) => setText(r.id, e.target.value)}
                       aria-invalid={error ? true : undefined}

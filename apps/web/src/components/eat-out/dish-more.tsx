@@ -5,13 +5,14 @@ import { correctDishAction, setDishHiddenAction, type CorrectAnswer } from '@/ap
 import { safeSourceUrl } from '@/domain/dish-figures';
 import { formatEnergy, kcalToKj, type EnergyUnit } from '@/domain/energy';
 import type { Nutrition } from '@/domain/nutrition';
+import { typedNumber } from '@/domain/typed-number';
 import type { DishRef, RestaurantRef } from '@/server/eat-out/dishes';
 import { SOMETHING_WRONG } from '@/server/errors';
 import { MoreDetail } from '../more-detail';
 import { errorText, fieldLabel, input, noteText, quietButton, secondaryButton } from '../ui';
 
 const SCALE_NOTE = 'Leave protein, carbs and fat blank to scale them.';
-const numberProps = { type: 'number', inputMode: 'decimal', step: 'any', autoComplete: 'off' } as const;
+const numberProps = { type: 'text', inputMode: 'decimal', autoComplete: 'off' } as const;
 
 export type SavedFigure = { restaurantId: string; dishId: string };
 
@@ -22,8 +23,8 @@ function sourceHost(url: string | null): { href: string; host: string } | null {
 }
 
 /** A blank field is not given. Anything typed goes to the server to be checked. */
-function typedNumber(raw: string): number | undefined {
-  return raw.trim() === '' ? undefined : Number(raw);
+function givenNumber(raw: string): number | undefined {
+  return raw.trim() === '' ? undefined : typedNumber(raw);
 }
 
 type Macros = { proteinG: string; carbsG: string; fatG: string };
@@ -77,16 +78,16 @@ function FigureForm({
     e.preventDefault();
     onSavedNote(false);
     // A blank energy is not a number, so the server says what to enter.
-    const value = energy.trim() === '' ? Number.NaN : Number(energy);
+    const value = typedNumber(energy);
     start(async () => {
       let result: CorrectAnswer;
       try {
         result = await correctDishAction(where, dish, {
           value,
           unit,
-          proteinG: typedNumber(macros.proteinG),
-          carbsG: typedNumber(macros.carbsG),
-          fatG: typedNumber(macros.fatG),
+          proteinG: givenNumber(macros.proteinG),
+          carbsG: givenNumber(macros.carbsG),
+          fatG: givenNumber(macros.fatG),
         });
       } catch {
         result = { error: SOMETHING_WRONG };

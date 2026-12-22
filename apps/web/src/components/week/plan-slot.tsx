@@ -315,11 +315,9 @@ export function PlanItemPanel({
                 Portions
                 <input
                   name="portions"
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  step="0.1"
-                  min="0.1"
-                  max="10"
+                  autoComplete="off"
                   defaultValue={portionState.values?.portions ?? String(ownerFactor)}
                   aria-invalid={portionErrors.portions ? true : undefined}
                   className={input}

@@ -159,7 +159,8 @@ test('changes the amount of one food in a typed entry, and takes one out', async
   const edit = page.getByRole('form', { name: 'Edit 2 egg, 50 g bread' });
   await expect(edit.getByLabel('Grams of egg')).toHaveValue('100');
   await expect(edit.getByLabel('Grams of bread')).toHaveValue('50');
-  await edit.getByLabel('Grams of bread').fill('100');
+  // A decimal comma, as an iPhone set to South Africa types it.
+  await edit.getByLabel('Grams of bread').fill('100,0');
   await expect(edit.getByText('Total 395 kcal')).toBeVisible();
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(eaten).toHaveText('395 kcal');

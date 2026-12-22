@@ -52,11 +52,9 @@ function PriceForm({ product, onDone }: { product: ProductView; onDone: () => vo
           Price (R)
           <input
             name="price"
-            type="number"
+            type="text"
             inputMode="decimal"
-            step="0.01"
-            min="0.01"
-            max="10000"
+            autoComplete="off"
             defaultValue={shown}
             aria-invalid={state.errors.price ? true : undefined}
             className={input}
@@ -91,11 +89,9 @@ function PackForm({ product, onDone }: { product: ProductView; onDone: () => voi
           Pack size
           <input
             name="amount"
-            type="number"
+            type="text"
             inputMode="decimal"
-            step="any"
-            min="1"
-            max="100000"
+            autoComplete="off"
             defaultValue={kept?.amount ?? (product.pack ? String(product.pack.amount) : '')}
             aria-invalid={state.errors.amount ? true : undefined}
             className={input}
@@ -135,11 +131,9 @@ function GramsForm({ line, onDone }: { line: ListLine; onDone: () => void }) {
           Grams per item
           <input
             name="grams"
-            type="number"
+            type="text"
             inputMode="decimal"
-            step="any"
-            min="1"
-            max="2000"
+            autoComplete="off"
             defaultValue={state.values?.grams ?? ''}
             aria-invalid={state.errors.grams ? true : undefined}
             className={input}
@@ -454,11 +448,9 @@ function RawWeight({ entry, choices }: { entry: NotOnList & { ingredientId: stri
                 Raw grams per 100 g cooked
                 <input
                   name="grams"
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  step="0.1"
-                  min="10"
-                  max="300"
+                  autoComplete="off"
                   value={grams}
                   onChange={(e) => {
                     typed.current = true;

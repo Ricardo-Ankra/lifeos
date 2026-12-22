@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
+import { typedNumber } from '@/domain/typed-number';
 import { saveProfile, ValidationError, type ProfileInput } from '@/server/profile';
 import { refreshPrices } from '@/server/shop/refresh';
 import { getShopServices } from '@/server/shop/services';
@@ -26,14 +27,14 @@ function text(form: FormData, name: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-/** A required number: blank becomes NaN so validation reports it under the field. */
+/** A required number, comma or point for the decimal: blank becomes NaN so validation reports it under the field. */
 function required(raw: string): number {
-  return raw === '' ? Number.NaN : Number(raw);
+  return typedNumber(raw);
 }
 
 /** An optional number: blank means "use the default". */
 function optional(raw: string): number | null {
-  return raw === '' ? null : Number(raw);
+  return raw === '' ? null : typedNumber(raw);
 }
 
 export async function saveSettings(

@@ -1,5 +1,6 @@
 import { revalidatePath } from 'next/cache';
 import { initialEntryState, type EntryState, type LoggedEntry } from '@/components/entry-state';
+import { typedNumber } from '@/domain/typed-number';
 import { NotFoundError, ValidationError } from '@/server/errors';
 
 /** Plain helpers shared by the Today and Progress server actions (not a 'use server' file). */
@@ -12,14 +13,14 @@ export function readValues(form: FormData, names: readonly string[]): Record<str
   return values;
 }
 
-/** A required number: blank becomes NaN so validation reports it under the field. */
+/** A required number, comma or point for the decimal: blank becomes NaN so validation reports it under the field. */
 export function required(raw: string): number {
-  return raw === '' ? Number.NaN : Number(raw);
+  return typedNumber(raw);
 }
 
 /** An optional number: blank means not given. */
 export function optional(raw: string): number | undefined {
-  return raw === '' ? undefined : Number(raw);
+  return raw === '' ? undefined : typedNumber(raw);
 }
 
 export function revalidateScreens(): void {
