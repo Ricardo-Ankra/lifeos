@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { restaurant, restaurantDish } from '@/db/schema';
@@ -27,6 +27,7 @@ import {
   type RestaurantAi,
 } from './restaurant-ai';
 import { createFakeRestaurantAi } from './restaurant-ai-fake';
+import { OfficialMenuError, type OfficialMenu, type OfficialMenuReader } from './official-menus';
 
 afterEach(closeTestDbs);
 
@@ -792,6 +793,99 @@ describe('refreshMenu', () => {
     expect(await loadRestaurant(db, userId, id)).toEqual(before);
     const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id));
     expect(row.menuReadAt?.toISOString()).toBe(NOW.toISOString());
+  });
+});
+
+describe('official menus', () => {
+  const OFFICIAL: OfficialMenu = {
+    restaurant: 'Burger King',
+    sourceUrl: 'https://www.burgerking.co.za/nutrition-explorer',
+    dishes: [
+      { name: 'WHOPPER', type: 'main', figure: { kcal: 566.92, proteinG: 33.4, carbsG: 50.9, fatG: 25.2 } },
+      { name: 'Medium Fries', type: 'side', figure: { kcal: 167.03, proteinG: 2, carbsG: 22, fatG: 8 } },
+      ...Array.from({ length: 20 }, (_, i) => ({
+        name: `Burger ${i}`,
+        type: 'main' as const,
+        figure: { kcal: 400 + i, proteinG: 20, carbsG: 40, fatG: 15 },
+      })),
+    ],
+  };
+  const officialFor = (menu: OfficialMenu | null) => {
+    const asked: string[] = [];
+    const reader: OfficialMenuReader = async (typed) => {
+      asked.push(typed);
+      return menu;
+    };
+    return { asked, reader };
+  };
+
+  it("a chain's own menu is saved whole, as published, without asking the AI", async () => {
+    const { db, userId } = await setup();
+    const ai = createFakeRestaurantAi();
+    const { asked, reader } = officialFor(OFFICIAL);
+    const id = readyId(await lookupMenu(db, userId, ai, 'burger king rosebank', signal(), NOW, reader));
+    expect(asked).toEqual(['burger king rosebank']);
+    expect(ai.calls).toEqual([]);
+    const view = await loadRestaurant(db, userId, id);
+    expect(view.name).toBe('Burger King');
+    expect(view.dishes).toHaveLength(22);
+    expect(view.dishes.find((d) => d.name === 'WHOPPER')).toMatchObject({
+      type: 'main',
+      figure: { kcal: 566.92, proteinG: 33.4, carbsG: 50.9, fatG: 25.2 },
+      basis: 'menu',
+      rejectedKcal: null,
+      sourceUrl: OFFICIAL.sourceUrl,
+    });
+    expect(await findRestaurant(db, userId, 'burger king rosebank')).toBe(id);
+  });
+
+  it('a restaurant with no reader is searched for', async () => {
+    const { db, userId } = await setup();
+    const ai = createFakeRestaurantAi();
+    readyId(await lookupMenu(db, userId, ai, 'steers', signal(), NOW, officialFor(null).reader));
+    expect(ai.calls).toEqual(['search', 'readMenu', 'estimate']);
+  });
+
+  it("a chain's menu that cannot be read is searched for instead", async () => {
+    const { db, userId } = await setup();
+    const ai = createFakeRestaurantAi();
+    const failing: OfficialMenuReader = async () => {
+      throw new OfficialMenuError('down');
+    };
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    readyId(await lookupMenu(db, userId, ai, 'steers', signal(), NOW, failing));
+    expect(ai.calls).toEqual(['search', 'readMenu', 'estimate']);
+    expect(spy).toHaveBeenCalledWith(expect.stringContaining('official menu failed'));
+    spy.mockRestore();
+  });
+
+  it("refresh reads a saved chain's own menu again and keeps what the owner changed", async () => {
+    const { db, userId } = await setup();
+    // Saved before the chain had a reader, from search results.
+    const fake = createFakeRestaurantAi();
+    const ai: RestaurantAi = {
+      ...fake,
+      async readMenu(r, results, s) {
+        return { ...(await fake.readMenu(r, results, s)), restaurant: 'Burger King' };
+      },
+    };
+    const draft = draftOf(await lookupMenu(db, userId, ai, 'Zanzibar Grill', signal(), NOW, officialFor(null).reader));
+    const id = readyId(await acceptMenu(db, userId, ai, draft, null, signal(), NOW));
+    await db
+      .update(restaurantDish)
+      .set({ basis: 'owner', kcal: 700 })
+      .where(and(eq(restaurantDish.restaurantId, id), eq(restaurantDish.name, 'Grilled hake')));
+
+    const { asked, reader } = officialFor(OFFICIAL);
+    const again = createFakeRestaurantAi();
+    expect(readyId(await refreshMenu(db, userId, again, id, signal(), LATER, reader))).toBe(id);
+    expect(asked).toEqual(['Burger King']);
+    expect(again.calls).toEqual([]);
+    const view = await loadRestaurant(db, userId, id);
+    expect(view.menuDay).toBe('2026-12-20');
+    expect(view.dishes).toHaveLength(23);
+    expect(view.dishes.find((d) => d.name === 'Grilled hake')).toMatchObject({ basis: 'owner', figure: { kcal: 700 } });
+    expect(view.dishes.find((d) => d.name === 'WHOPPER')?.basis).toBe('menu');
   });
 });
 

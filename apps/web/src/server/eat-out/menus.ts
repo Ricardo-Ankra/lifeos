@@ -15,8 +15,9 @@ import type { DishView, RestaurantView } from '@/domain/eating-out';
 import { rankSources, untrustedFigures } from '@/domain/menu-sources';
 import { kjToKcal } from '@/domain/energy';
 import { normaliseName, type Nutrition } from '@/domain/nutrition';
-import { NotFoundError, parseInput, ValidationError } from '../errors';
+import { describeError, NotFoundError, parseInput, ValidationError } from '../errors';
 import { checkId } from '../schemas';
+import { readOfficialMenu, type OfficialMenu, type OfficialMenuReader } from './official-menus';
 import {
   MalformedAnswerError,
   RestaurantAiUnavailableError,
@@ -257,6 +258,17 @@ async function estimateDishes(
 
 type SaveTarget = { kind: 'existing'; id: string } | { kind: 'new'; name: string; typedName: string };
 
+/** A dish as it is saved: its figure and where the figure came from. */
+type DishRow = {
+  name: string;
+  comesWith: string | null;
+  type: DishType;
+  figure: Nutrition;
+  basis: 'menu' | 'estimate';
+  rejectedKcal: number | null;
+  sourceUrl: string | null;
+};
+
 /**
  * One transaction: insert the restaurant or update it on its unique name, drop the dishes the
  * owner has not touched, and add the new ones, skipping names that are still there.
@@ -265,10 +277,9 @@ async function saveMenu(
   db: Db,
   userId: string,
   target: SaveTarget,
-  dishes: (ReadDish & { estimate: Nutrition })[],
+  dishes: DishRow[],
   now: Date,
 ): Promise<string> {
-  const settled = settleMenu(dishes.map((d) => ({ listed: d.listed, estimate: d.estimate })));
   return db.transaction(async (tx) => {
     let restaurantId: string;
     if (target.kind === 'existing') {
@@ -310,15 +321,15 @@ async function saveMenu(
     await tx
       .insert(restaurantDish)
       .values(
-        dishes.map((d, i) => ({
+        dishes.map((d) => ({
           restaurantId,
           name: d.name,
           normName: normaliseName(d.name),
           comesWith: d.comesWith,
           type: d.type,
-          ...settled[i].figure,
-          basis: settled[i].basis,
-          rejectedKcal: settled[i].rejectedKcal,
+          ...d.figure,
+          basis: d.basis,
+          rejectedKcal: d.rejectedKcal,
           sourceUrl: d.sourceUrl,
           createdAt: now,
           updatedAt: now,
@@ -340,12 +351,56 @@ async function estimateAndSave(
   now: Date,
 ): Promise<LookupResult> {
   const estimated = await estimateDishes(ai, restaurantName, dishes, signal);
-  return { status: 'ready', restaurantId: await saveMenu(db, userId, target, estimated, now) };
+  const settled = settleMenu(estimated.map((d) => ({ listed: d.listed, estimate: d.estimate })));
+  const rows = estimated.map((d, i): DishRow => ({
+    name: d.name,
+    comesWith: d.comesWith,
+    type: d.type,
+    sourceUrl: d.sourceUrl,
+    ...settled[i],
+  }));
+  return { status: 'ready', restaurantId: await saveMenu(db, userId, target, rows, now) };
 }
 
 /**
- * Opens a saved restaurant without asking the AI, even one with no menu. Otherwise searches and
- * reads; a found name with a word that was not typed, or a typed word such as an area that the
+ * The chain's own published menu, or null when the chain has no reader. A menu that cannot be
+ * read is null too, so the search takes over.
+ */
+async function officialMenu(read: OfficialMenuReader, name: string, signal: AbortSignal): Promise<OfficialMenu | null> {
+  try {
+    return await read(name, signal);
+  } catch (err) {
+    console.error(`official menu failed: ${describeError(err)}`);
+    return null;
+  }
+}
+
+/** Every dish of a chain's own menu, with its figure as published. No AI is asked. */
+async function saveOfficial(
+  db: Db,
+  userId: string,
+  target: SaveTarget,
+  menu: OfficialMenu,
+  now: Date,
+): Promise<LookupResult> {
+  const rows = menu.dishes.map(
+    (d): DishRow => ({
+      name: d.name,
+      comesWith: null,
+      type: d.type,
+      figure: d.figure,
+      basis: 'menu',
+      rejectedKcal: null,
+      sourceUrl: menu.sourceUrl,
+    }),
+  );
+  return { status: 'ready', restaurantId: await saveMenu(db, userId, target, rows, now) };
+}
+
+/**
+ * Opens a saved restaurant without asking the AI, even one with no menu. Otherwise a chain with
+ * its own published menu, such as Burger King, is read from it. Anything else is searched for and
+ * read; a found name with a word that was not typed, or a typed word such as an area that the
  * results never mention, is asked about before anything is saved.
  */
 export async function lookupMenu(
@@ -355,12 +410,17 @@ export async function lookupMenu(
   name: string,
   signal: AbortSignal,
   now: Date,
+  readOfficial: OfficialMenuReader = readOfficialMenu,
 ): Promise<LookupResult> {
   const typed = checkRestaurantName(name);
   const savedId = await findRestaurant(db, userId, typed);
   if (savedId !== null) {
     await touchRestaurant(db, userId, savedId, now);
     return { status: 'ready', restaurantId: savedId };
+  }
+  const official = await officialMenu(readOfficial, typed, signal);
+  if (official !== null) {
+    return saveOfficial(db, userId, { kind: 'new', name: official.restaurant, typedName: restaurantKey(typed) }, official, now);
   }
   const menu = await searchAndRead(ai, typed, signal);
   if (menu.kind === 'none') return { status: 'none', name: typed };
@@ -433,9 +493,9 @@ export async function acceptMenu(
 }
 
 /**
- * Reads the menu again and replaces it, keeping every dish the owner changed, hid or added.
- * Searches for what was typed when it holds the whole name, so an area is kept, and asks when the
- * results never mention that area.
+ * Reads the menu again and replaces it, keeping every dish the owner changed, hid or added. A
+ * chain with its own published menu is read from it. Otherwise searches for what was typed when
+ * it holds the whole name, so an area is kept, and asks when the results never mention that area.
  */
 export async function refreshMenu(
   db: Db,
@@ -444,8 +504,11 @@ export async function refreshMenu(
   restaurantId: string,
   signal: AbortSignal,
   now: Date,
+  readOfficial: OfficialMenuReader = readOfficialMenu,
 ): Promise<LookupResult> {
   const row = await ownedRestaurant(db, userId, restaurantId);
+  const official = await officialMenu(readOfficial, row.name, signal);
+  if (official !== null) return saveOfficial(db, userId, { kind: 'existing', id: row.id }, official, now);
   const query = row.typedName !== null && sameRestaurant(row.name, [row.typedName]) ? row.typedName : row.name;
   const menu = await searchAndRead(ai, query, signal);
   if (menu.kind === 'none') return { status: 'none', name: row.name };
