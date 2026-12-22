@@ -321,4 +321,24 @@ describe('week forecast with a plan', () => {
     // Committed, not intake: a past day under the minimum counts at the minimum.
     expect((await week()).days[0].committed).toBe(600 + 1200);
   });
+
+  it('returns macros eaten per day alongside the forecast', async () => {
+    const { plan } = await ready();
+    const tuesday = new Date('2026-12-15T08:00:00Z'); // Tuesday 10:00 local
+    await addFoodEntry(
+      db,
+      userId,
+      { name: 'Chicken', value: 300, unit: 'kcal', day: '2026-12-14', proteinG: 30, carbsG: 0, fatG: 5 },
+      tuesday,
+    );
+    await addFoodEntry(db, userId, { name: 'Snack', value: 200, unit: 'kcal', day: '2026-12-14' }, tuesday);
+    await plan('2026-12-15', 'dinner');
+    const res = await loadWeekForecast(db, userId, WEEK, tuesday);
+    if (res.status !== 'ok') throw new Error('expected ok');
+    expect(res.macroDays).toHaveLength(7);
+    expect(res.macroDays[0].eaten.proteinG).toBe(30);
+    expect(res.macroDays[0].kcalWithoutMacros).toBe(200);
+    expect(res.macroDays[1].eaten.proteinG).toBe(0);
+    expect(res.macroDays[1].committed.proteinG).toBe(10);
+  });
 });

@@ -3,6 +3,7 @@ import type { Db } from '@/db/client';
 import { foodLog, manualWorkout, planWeek, weighIn } from '@/db/schema';
 import { addDays, ageOn, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
 import { baselineBurn, bmr, formatEnergy, type EnergyUnit } from '@/domain/energy';
+import { computeDayMacros, type DayMacros } from '@/domain/macros';
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
 import { currentWeight, defaultMacros, safetyFloor, weeklyTargetDeficit } from '@/domain/targets';
 import { ValidationError } from './errors';
@@ -21,6 +22,8 @@ export type WeekResult =
       forecast: WeekForecast;
       bmrKcal: number;
       macros: { proteinG: number; fatG: number; carbsG: number };
+      /** Macros eaten and committed per day, Monday first. */
+      macroDays: DayMacros[];
       energyUnit: EnergyUnit;
       carryNote: string | null;
       /** The carry counted this week; 0 when none, or when the owner undid it. */
@@ -83,7 +86,13 @@ async function build(
   const carryInKcal = carryOff ? 0 : storedCarry;
 
   const food = await db
-    .select({ day: foodLog.day, kcal: foodLog.kcal })
+    .select({
+      day: foodLog.day,
+      kcal: foodLog.kcal,
+      proteinG: foodLog.proteinG,
+      carbsG: foodLog.carbsG,
+      fatG: foodLog.fatG,
+    })
     .from(foodLog)
     .where(and(eq(foodLog.userId, userId), gte(foodLog.day, weekStart), lte(foodLog.day, weekEnd)));
   const planned = await ownerPlannedForForecast(db, userId, weekStart);
@@ -115,11 +124,23 @@ async function build(
     })),
   });
 
+  const macroDays = computeDayMacros(
+    weekDays(weekStart).map((day) => ({
+      day,
+      food: food.filter((f) => f.day === day),
+      planned: planned
+        .filter((p) => p.day === day)
+        .map((p) => ({ slot: p.slot, skipped: p.skipped, nutrition: p.nutrition })),
+    })),
+    now,
+  );
+
   const defaults = defaultMacros(weight, forecast.dailyTarget.intake);
   return {
     status: 'ok',
     forecast,
     bmrKcal,
+    macroDays,
     macros: {
       proteinG: profile.proteinG ?? defaults.proteinG,
       fatG: profile.fatG ?? defaults.fatG,
@@ -146,6 +167,7 @@ export async function loadWeekForecast(
     forecast: built.forecast,
     bmrKcal: built.bmrKcal,
     macros: built.macros,
+    macroDays: built.macroDays,
     energyUnit: built.energyUnit,
     carryNote: built.carryNote,
     carryInKcal: built.carryInKcal,
