@@ -278,6 +278,33 @@ describe('suggestFromAi', () => {
     expect(await owned(db, userId)).toHaveLength(0);
   });
 
+  it('leaves a food the owner saved while it ran', async () => {
+    const { db, userId } = await world();
+    const services: MealServices = {
+      usda: fake.usda,
+      ai: {
+        ...fake.ai,
+        suggest: async (...a) => {
+          await createIngredient(db, userId, food('Saved meanwhile', 100, 5, 10, 2));
+          return fake.ai.suggest(...a);
+        },
+      },
+    };
+    const out = await suggestFromAi(db, userId, NOW, null, services);
+    expect(out.status).toBe('ok');
+    expect((await owned(db, userId)).map((r) => r.name)).toEqual(['Saved meanwhile']);
+  });
+
+  it('never offers a mostly-fat food on its own', async () => {
+    const { db, userId } = await world();
+    const base = await fake.ai.suggest({ kcalCeiling: 1, proteinG: 1, fatG: 1, carbsG: 1 }, []);
+    const oil = { name: 'Just oil', lines: [{ ...base[0].lines[0], name: 'olive oil', grams: 10, state: 'na' as const, estimate: { kcal: 900, proteinG: 0, carbsG: 0, fatG: 100 } }] };
+    const services: MealServices = { usda: null, ai: { ...fake.ai, suggest: async () => [oil, base[0]] } };
+    const out = await suggestFromAi(db, userId, NOW, null, services);
+    if (out.status !== 'ok') throw new Error('expected ok');
+    expect(out.cards.map((c) => c.title)).toEqual(['Chicken and rice']);
+  });
+
   it('says the profile is incomplete without calling the AI', async () => {
     const { db, userId } = await world(false);
     const { services, calls } = counted();

@@ -2,8 +2,8 @@ import type { Db } from '@/db/client';
 import { weekDays, weekStartOf, logDayFor } from '@/domain/dates';
 import { dayOutlook, type Slot } from '@/domain/forecast';
 import { MACRO_KEYS } from '@/domain/macros';
-import type { Nutrition } from '@/domain/nutrition';
-import { fitParts, stepsAround, suggestMeals, type Aim, type FoodOption, type Part, type Suggestion } from '@/domain/suggest';
+import { normaliseName, type Nutrition } from '@/domain/nutrition';
+import { fitParts, isMostlyFat, stepsAround, suggestMeals, type Aim, type FoodOption, type Part, type Suggestion } from '@/domain/suggest';
 import { ValidationError } from './errors';
 import { estimateNote } from './food-log';
 import { deleteIfUnused, getIngredients, listSavedRefs, per100gOf, type IngredientRow } from './ingredients';
@@ -149,8 +149,9 @@ export async function suggestFromAi(
   if (aim.aim.kcalCeiling <= 0) return { status: 'no-room', aim };
   const refs = await listSavedRefs(db, userId);
   const refIds = new Set(refs.map((r) => r.id));
+  let ideas: Awaited<ReturnType<MealServices['ai']['suggest']>> = [];
   try {
-    const ideas = (await services.ai.suggest(aim.aim, refs)).slice(0, 3);
+    ideas = (await services.ai.suggest(aim.aim, refs)).slice(0, 3);
     const parsed = ideas.flatMap((i) => i.lines);
     const worked = parsed.length === 0 ? [] : await workOutLines(db, userId, parsed, services, refIds);
     const rows = await getIngredients(db, userId, [...new Set(worked.flatMap((w) => (w.ingredient ? [w.ingredient.id] : [])))]);
@@ -178,7 +179,7 @@ export async function suggestFromAi(
         aim.aim,
         options.map((food, i) => ({ food, steps: stepsAround(food, parts[i].grams) })),
       );
-      if (fit === null) continue;
+      if (fit === null || (options.length === 1 && isMostlyFat(options[0]))) continue;
       const lines = fit.parts.map((p, i): MixLine => {
         const row = parts[i].row;
         if (refIds.has(row.id)) return { ingredientId: row.id, name: row.name, grams: p.grams } satisfies SavedLine;
@@ -204,7 +205,11 @@ export async function suggestFromAi(
     }
     return { status: 'ok', aim, cards };
   } finally {
+    // Only foods this call's lines could have made: the owner may save others while the AI is busy.
+    const mine = new Set(ideas.flatMap((i) => i.lines.map((l) => `${normaliseName(l.name)}|${l.state}`)));
     const after = await listSavedRefs(db, userId);
-    for (const r of after) if (!refIds.has(r.id)) await deleteIfUnused(db, userId, r.id);
+    for (const r of after) {
+      if (!refIds.has(r.id) && mine.has(`${normaliseName(r.name)}|${r.state}`)) await deleteIfUnused(db, userId, r.id);
+    }
   }
 }

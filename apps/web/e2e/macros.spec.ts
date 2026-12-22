@@ -40,6 +40,7 @@ test('Today shows macros eaten against target and follows a log', async ({ page 
     }
     // The last delete has landed once the macros are back to nothing.
     await expect(protein).toHaveAttribute('aria-valuenow', '0');
+    await deleteFood(page, 'chicken breast');
   }
 });
 
@@ -76,6 +77,7 @@ test('Week shows macros so far for this week', async ({ page }) => {
       // The Edit button goes as soon as the panel opens, so wait on the Delete button instead.
       await expect(page.getByRole('button', { name: `Delete ${name}` })).toHaveCount(0);
     }
+    await deleteFood(page, 'chicken breast');
   }
 });
 
@@ -166,7 +168,7 @@ async function setUp(page: Page) {
 async function tearDown(page: Page) {
   await unplanDinner(page);
   await deleteMeal(page);
-  for (const food of SUGGEST_FOODS) await deleteFood(page, food);
+  for (const food of [...SUGGEST_FOODS, 'chicken breast', 'basmati rice']) await deleteFood(page, food);
 }
 
 test('suggests a meal from saved food, logs it instead of the planned dinner, and Undo brings dinner back', async ({
@@ -223,8 +225,6 @@ test('Ask AI shows ideas and logging one saves its foods', async ({ page }) => {
     page.getByRole('list', { name: 'Foods' }).getByRole('link', { name: new RegExp(name, 'i') });
   try {
     await setProfile(page);
-    // Other tests leave these foods behind, and this one needs them absent.
-    for (const food of foods) await deleteFood(page, food);
     await page.goto('/meals/foods');
     await expect(page.getByText(/chicken breast/i)).toHaveCount(0);
 
