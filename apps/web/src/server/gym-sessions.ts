@@ -2,37 +2,23 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db/client';
 import { exercise, gymSession, gymSet, manualWorkout } from '@/db/schema';
-import { logDayFor, type Day } from '@/domain/dates';
+import type { Day } from '@/domain/dates';
 import { DEFAULT_SESSION_NAME, type FinishedSession, type SessionExercise } from '@/domain/gym-book';
-import { normaliseName } from '@/domain/nutrition';
-import { EXERCISE_KINDS } from '@/domain/strength';
-import { ensureExercise } from './exercises';
+import { checkPastDay, ensureExercise, exerciseKind, exerciseName, setSchema } from './exercises';
 import { isUniqueViolation, NotFoundError, parseInput, ValidationError } from './errors';
 import { checkId, dayString } from './schemas';
 import { prepareWorkout } from './workouts';
 
 export type SavedSession = { id: string; day: Day; kcal: number; isEstimate: boolean };
 
-const WEIGHT = 'Weight must be from 0 to 500 kg.';
-const REPS = 'Reps must be a whole number from 1 to 200.';
 const NO_SETS = 'Tick at least one set.';
-const EXERCISE_NAME = 'Enter a name for each exercise.';
-
-const setSchema = z.object({
-  weightKg: z.number({ error: WEIGHT }).min(0, WEIGHT).max(500, WEIGHT).nullable(),
-  reps: z.number({ error: REPS }).int(REPS).min(1, REPS).max(200, REPS),
-});
 
 const exerciseSchema = z
   .object({
     exercise: z.object({
       id: z.uuid('That exercise has an invalid id.'),
-      name: z
-        .string({ error: EXERCISE_NAME })
-        .trim()
-        .max(100, 'Keep exercise names to 100 characters.')
-        .refine((name) => normaliseName(name) !== '', EXERCISE_NAME),
-      kind: z.enum(EXERCISE_KINDS, { error: 'Choose weighted or bodyweight.' }),
+      name: exerciseName,
+      kind: exerciseKind,
     }),
     sets: z.array(setSchema).max(50, 'An exercise takes up to 50 sets.'),
   })
@@ -58,10 +44,6 @@ const sessionSchema = z.object({
 
 // An edit keeps the stored start unless it brings a different valid one.
 const editSchema = sessionSchema.extend({ startedAt: sessionSchema.shape.startedAt.optional().catch(undefined) });
-
-function checkPastDay(day: Day, now: Date): void {
-  if (day > logDayFor(now)) throw new ValidationError({ day: 'Choose today or an earlier day.' });
-}
 
 /** Creates any new exercises, and works out the workout row and the sets. Call inside a transaction. */
 async function prepareSession(tx: Db, userId: string, session: z.output<typeof editSchema>, now: Date) {
