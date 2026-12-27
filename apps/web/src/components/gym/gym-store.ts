@@ -1,0 +1,295 @@
+import type { Day } from '@/domain/dates';
+import { addSession, emptyBook, type FinishedSession, type GymBook } from '@/domain/gym-book';
+import { EXERCISE_KINDS } from '@/domain/strength';
+import type { SavedSession } from '@/server/gym-sessions';
+import { changeDraft, type Draft, type DraftAction } from './draft';
+
+export type Waiting = { session: FinishedSession; refused: string | null };
+export type GymState = {
+  draft: Draft | null;
+  waiting: Waiting[];
+  book: { book: GymBook; loadedAt: number } | null;
+  results: Record<string, SavedSession>; // this visit only
+  storageWorks: boolean;
+  unreadable: boolean;
+};
+export type GymStore = {
+  /** The same object until something changes. */
+  getState(): GymState;
+  subscribe(fn: () => void): () => void;
+  /** Reads storage again, for a change another tab made. */
+  reload(): void;
+  /** Keeps whichever book was loaded later, by the server's clock. */
+  offerBook(book: GymBook, loadedAt: number): void;
+  /** False when a session is already in progress. */
+  start(d: Draft): boolean;
+  change(a: DraftAction): void;
+  discard(): void;
+  finish(s: FinishedSession): void;
+  correct(s: FinishedSession): void;
+  drop(id: string): void;
+  sent(saved: SavedSession, book: GymBook, loadedAt: number): void;
+  refuse(id: string, message: string): void;
+};
+
+const VERSION = 1;
+const KEYS = { draft: 'lifeos-gym-draft', waiting: 'lifeos-gym-waiting', book: 'lifeos-gym-book' } as const;
+type Part = keyof typeof KEYS;
+type Kept = Pick<GymState, Part>;
+const PARTS = Object.keys(KEYS) as Part[];
+
+type Fields = Record<string, unknown>;
+const isFields = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isText = (v: unknown): v is string => typeof v === 'string';
+const isNumber = (v: unknown): v is number => typeof v === 'number';
+const isTextOrNull = (v: unknown) => v === null || isText(v);
+const isDay = (v: unknown) => isText(v) && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isTime = (v: unknown) => isText(v) && !Number.isNaN(Date.parse(v));
+const isListOf = (v: unknown, is: (item: unknown) => boolean) => Array.isArray(v) && v.every(is);
+
+const isSet = (v: unknown) => isFields(v) && (v.weightKg === null || isNumber(v.weightKg)) && isNumber(v.reps);
+const isExercise = (v: unknown) =>
+  isFields(v) && isText(v.id) && isText(v.name) && EXERCISE_KINDS.some((kind) => kind === v.kind);
+const isEntry = (v: unknown, set: (item: unknown) => boolean) =>
+  isFields(v) && isExercise(v.exercise) && isListOf(v.sets, set);
+const isSession = (v: unknown, set = isSet) =>
+  isFields(v) &&
+  isText(v.id) &&
+  isText(v.name) &&
+  isDay(v.day) &&
+  isTime(v.startedAt) &&
+  isListOf(v.exercises, (entry) => isEntry(entry, set));
+const isLast = (v: unknown) =>
+  v === null || (isFields(v) && isText(v.id) && isDay(v.day) && isTime(v.startedAt) && isListOf(v.sets, isSet));
+const isBest = (v: unknown) => isFields(v) && isNumber(v.value) && isSet(v.set) && isDay(v.day);
+const isBook = (v: unknown) =>
+  isFields(v) &&
+  isDay(v.upTo) &&
+  isListOf(v.starts, (start) => isSession(start)) &&
+  isListOf(
+    v.exercises,
+    (held) => isExercise(held) && isFields(held) && isLast(held.last) && isFields(held.bests) && Object.values(held.bests).every(isBest),
+  );
+const isDraftSet = (v: unknown) =>
+  isFields(v) && isText(v.weight) && isText(v.reps) && (v.doneAt === null || isTime(v.doneAt));
+const isDraft = (v: unknown) =>
+  isFields(v) && isSession(v, isDraftSet) && typeof v.live === 'boolean' && isBook(v.book);
+
+function readWaiting(v: unknown): Waiting | null {
+  if (!isFields(v) || !isTextOrNull(v.refused) || !isFields(v.session) || !isSession(v.session)) return null;
+  const { minutes, kcal, hard } = v.session;
+  // JSON turns a figure that was not a number into null. The session is still kept, for the server to refuse.
+  const isFigure = (figure: unknown) => figure === null || isNumber(figure);
+  if (typeof hard !== 'boolean' || !isFigure(minutes) || (kcal !== undefined && !isFigure(kcal))) return null;
+  const session = { ...v.session, minutes: minutes ?? Number.NaN, ...(kcal === null ? { kcal: Number.NaN } : {}) };
+  return { session: session as FinishedSession, refused: v.refused as string | null };
+}
+
+/** `whole` is false when some of the text could not be read. */
+type Read<T> = { value: T; whole: boolean };
+
+function valueIn(raw: string, part: Part): unknown {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isFields(parsed) && parsed.v === VERSION ? parsed[part] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readDraft(raw: string | null): Read<Draft | null> {
+  if (!raw) return { value: null, whole: true };
+  const value = valueIn(raw, 'draft');
+  return isDraft(value) ? { value: value as Draft, whole: true } : { value: null, whole: false };
+}
+
+/** A session that cannot be read does not hold back the ones that can. */
+function readWaitingList(raw: string | null): Read<Waiting[]> {
+  if (!raw) return { value: [], whole: true };
+  const list = valueIn(raw, 'waiting');
+  if (!Array.isArray(list)) return { value: [], whole: false };
+  const value = list.flatMap((item) => readWaiting(item) ?? []);
+  return { value, whole: value.length === list.length };
+}
+
+function readBook(raw: string | null): GymState['book'] {
+  const value = raw ? valueIn(raw, 'book') : null;
+  return isFields(value) && isBook(value.book) && isNumber(value.loadedAt) ? (value as GymState['book']) : null;
+}
+
+const holds = (waiting: Waiting[], id: string) => waiting.some((w) => w.session.id === id);
+
+/** In its place when it already waits, else at the end. */
+function put(waiting: Waiting[], session: FinishedSession): Waiting[] {
+  const entry: Waiting = { session, refused: null };
+  if (!holds(waiting, session.id)) return [...waiting, entry];
+  return waiting.map((w) => (w.session.id === session.id ? entry : w));
+}
+
+const later = (a: GymState['book'], b: GymState['book']) => (a && b ? (b.loadedAt > a.loadedAt ? b : a) : (a ?? b));
+
+/**
+ * The session in progress, the finished ones not yet sent, and the last book, kept in `storage`.
+ *
+ * Storage is read again before every change, so two tabs build on each other. A write can be refused,
+ * and the app can close between any two of them, so a session is only taken from one place once it is
+ * safe in the next. What could not be written stays in memory, and is tried again with every change.
+ */
+export function createGymStore(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>): GymStore {
+  let state: GymState = { draft: null, waiting: [], book: null, results: {}, storageWorks: true, unreadable: false };
+  // What storage holds, as last read or written. A part of the state that is another object still has to be written.
+  const stored: Kept = { draft: state.draft, waiting: state.waiting, book: state.book };
+  const texts: Partial<Record<Part, string | null>> = {};
+  // Text that could not be read and is not copied yet, so its key must not be written over.
+  const uncopied = new Map<Part, string>();
+  const listeners = new Set<() => void>();
+
+  const set = (patch: Partial<GymState>) => {
+    const changed = (Object.keys(patch) as (keyof GymState)[]).some((key) => patch[key] !== state[key]);
+    if (changed) state = { ...state, ...patch };
+  };
+
+  const setAside = (part: Part, text: string) => {
+    uncopied.set(part, text);
+    set({ unreadable: true });
+  };
+
+  const takeIn = (part: Part, text: string | null) => {
+    texts[part] = text;
+    uncopied.delete(part);
+    const written = state[part] === stored[part];
+    if (part === 'draft') {
+      const { value, whole } = readDraft(text);
+      if (!whole) setAside(part, text!);
+      stored.draft = value;
+      if (written || !state.draft) set({ draft: value });
+    } else if (part === 'waiting') {
+      const { value, whole } = readWaitingList(text);
+      if (!whole) setAside(part, text!);
+      const added = value.filter(({ session: { id } }) => !holds(stored.waiting, id) && !holds(state.waiting, id));
+      stored.waiting = value;
+      set({ waiting: written ? value : [...state.waiting, ...added] });
+    } else {
+      // A book that is gone or unreadable is no loss: the one in memory stays, and the next one is written.
+      stored.book = readBook(text) ?? state.book;
+      set({ book: written ? stored.book : later(state.book, stored.book) });
+    }
+  };
+
+  /** Takes in what storage holds now. False when it cannot be read. */
+  const read = (): boolean => {
+    try {
+      const now = PARTS.map((part) => [part, storage.getItem(KEYS[part])] as const);
+      for (const [part, text] of now) if (text !== texts[part]) takeIn(part, text);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const copyUnreadable = (part: Part) => {
+    const text = uncopied.get(part);
+    if (text === undefined) return;
+    const key = `${KEYS[part]}-unreadable`;
+    const held = storage.getItem(key);
+    if (!held?.includes(text)) storage.setItem(key, held ? `${held}\n${text}` : text);
+    uncopied.delete(part);
+  };
+
+  const write = (part: Part) => {
+    const value = state[part];
+    try {
+      copyUnreadable(part);
+      if (value === stored[part]) return;
+      const text = value && JSON.stringify({ v: VERSION, [part]: value });
+      if (text === null) storage.removeItem(KEYS[part]);
+      else storage.setItem(KEYS[part], text);
+      texts[part] = text;
+      Object.assign(stored, { [part]: value });
+    } catch {
+      // Full or blocked. It stays in memory, and `storageWorks` says so.
+    }
+  };
+
+  const writeDraft = () => {
+    // When the waiting list could not be written, the old draft is the only stored copy of a finished session.
+    const id = stored.draft?.id;
+    if (id !== undefined && holds(state.waiting, id) && !holds(stored.waiting, id)) return;
+    write('draft');
+  };
+
+  const save = () => {
+    // The book first: a session just sent is then in the book before it leaves the waiting list.
+    write('book');
+    // The draft on both sides of the list. A draft left over from a sent session goes before the list
+    // forgets that session, and a finished session is on the list before its draft goes.
+    writeDraft();
+    write('waiting');
+    writeDraft();
+  };
+
+  const update = (change: (s: GymState) => Partial<GymState>) => {
+    const before = state;
+    const readable = read();
+    set(change(state));
+    // Finished means it is no longer in progress, also when the app closed before the draft could go.
+    if (state.draft && holds(state.waiting, state.draft.id)) set({ draft: null });
+    // Unread storage may hold a session this tab has not seen, so it is not written over.
+    if (readable) save();
+    set({ storageWorks: readable && uncopied.size === 0 && PARTS.every((part) => state[part] === stored[part]) });
+    if (state !== before) for (const fn of [...listeners]) fn();
+  };
+
+  const reload = () => update(() => ({}));
+  reload();
+
+  const putWaiting = (session: FinishedSession) => update((s) => ({ waiting: put(s.waiting, session) }));
+
+  return {
+    getState: () => state,
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+    reload,
+    offerBook: (book, loadedAt) => update((s) => ({ book: later(s.book, { book, loadedAt }) })),
+    start(draft) {
+      let started = false;
+      update((s) => {
+        started = !s.draft;
+        return started ? { draft } : {};
+      });
+      return started;
+    },
+    change: (action) => update((s) => ({ draft: s.draft && changeDraft(s.draft, action) })),
+    discard: () => update(() => ({ draft: null })),
+    finish: putWaiting,
+    correct: putWaiting,
+    drop: (id) => update((s) => (holds(s.waiting, id) ? { waiting: s.waiting.filter((w) => w.session.id !== id) } : {})),
+    sent: (saved, book, loadedAt) =>
+      update((s) => ({
+        waiting: holds(s.waiting, saved.id) ? s.waiting.filter((w) => w.session.id !== saved.id) : s.waiting,
+        results: { ...s.results, [saved.id]: saved },
+        // Loaded after the save, so it wins a tie with a book from before it.
+        book: later({ book, loadedAt }, s.book),
+      })),
+    refuse: (id, message) =>
+      update((s) =>
+        s.waiting.some((w) => w.session.id === id && w.refused !== message)
+          ? { waiting: s.waiting.map((w) => (w.session.id === id ? { ...w, refused: message } : w)) }
+          : {},
+      ),
+  };
+}
+
+/**
+ * The history as far as this phone knows it: `base`, or else the stored book, with the sessions still
+ * waiting. Refused ones count too, since those sets were lifted. A `base` for an earlier day has to be
+ * loaded for that day, because later sets cannot be taken out of a book.
+ */
+export function bookFor(state: GymState, base: GymBook | null, upTo: Day): GymBook {
+  const book = base ?? state.book?.book ?? emptyBook(upTo);
+  return state.waiting.reduce((held, { session }) => addSession(held, session), { ...book, upTo });
+}
