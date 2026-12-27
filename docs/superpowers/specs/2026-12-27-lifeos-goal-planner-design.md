@@ -75,7 +75,7 @@ Saving a change adds a new version. Older versions stay.
 
 - **Goal in force.** A week uses the latest version that started on or before that week's Sunday. A change therefore applies to the whole current week and never to a closed one. Weeks before the first version use the first version.
 - Saving twice on one day replaces that day's version.
-- A change that keeps the same kind keeps the origin and the burn adjustment. A different kind sets a new origin and keeps the burn adjustment, since that is about the person and not the goal **(my call)**.
+- A change that keeps the same kind keeps the origin and the burn adjustment. A different kind sets a new origin and keeps the burn adjustment, since that is about the person and not the goal **(my call)**. Changing kind and back on the same day keeps the first origin **(my call, step 2)**.
 - There is no "end goal" button. Someone with nothing to lose or gain chooses maintenance.
 
 **Existing goal.** The migration turns the current weekly figure into a fat-loss goal at that fixed pace, starting 2000-01-01, with no target weight or date and no origin. Nothing changes on the day of release. Progress says "Losing 1 kg a week. Set a target." The old column stays in the database, unread.
@@ -122,7 +122,7 @@ Wording by kind:
 
 | Place | Fat loss (unchanged) | Maintenance | Muscle gain |
 |---|---|---|---|
-| Today, headline | 620 kcal deficit today | 40 kcal under your burn today | 220 kcal surplus today |
+| Today, headline | 620 kcal deficit today | At your burn today, or 120 kcal over your burn today | 220 kcal surplus today |
 | Today, detail | Target 620, on target | Target: match your burn, on target | Target 220, on target |
 | Today, room | 400 kcal left to eat and stay on target | 400 kcal left to reach your burn | 400 kcal left to reach your target |
 | Today, room used up | Nothing left to eat without going short | You have reached your burn | You have reached your target |
@@ -179,6 +179,7 @@ Example: man, 35, 1.80 m, 80 kg, no InBody reading, saved 27 December 2026. On a
 - Changing any field redraws both cards without saving.
 - With the date left empty only the recommended card shows.
 - Maintenance shows one card: the weight to hold (now, editable), the burn, and macros.
+- A weight to hold must be within 3 kg of the weight now, or the app would feed the burn for good and never get there **(my call, step 2)**.
 - Muscle gain shows the same two cards, with "Surplus" in place of the deficit lines and no exercise requirement. A line reminds the owner that the surplus only helps alongside strength training.
 - If the last weigh-in is over 14 days old, the screen asks for a new one first but does not block.
 
