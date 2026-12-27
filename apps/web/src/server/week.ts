@@ -117,7 +117,7 @@ async function build(
   );
 
   const nextGoal = goalInForce(goals, addDays(weekStart, 7)) ?? goal;
-  const defaults = defaultMacros(weightKg, forecast.dailyTarget.intake);
+  const defaults = defaultMacros(weightKg, forecast.dailyTarget.intake, 'fat_loss');
   return {
     status: 'ok',
     forecast,

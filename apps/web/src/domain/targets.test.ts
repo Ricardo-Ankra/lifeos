@@ -56,10 +56,14 @@ describe('dailyTargetIntake', () => {
 
 describe('defaultMacros', () => {
   it('sets protein 2.0 g/kg, fat 0.8 g/kg and carbs for the rest', () => {
-    expect(defaultMacros(90, 2000)).toEqual({ proteinG: 180, fatG: 72, carbsG: 158 });
+    expect(defaultMacros(90, 2000, 'fat_loss')).toEqual({ proteinG: 180, fatG: 72, carbsG: 158 });
+  });
+  it('sets protein by the kind of goal', () => {
+    expect(defaultMacros(80, 2106, 'maintenance')).toEqual({ proteinG: 128, fatG: 64, carbsG: 255 });
+    expect(defaultMacros(80, 2326, 'muscle_gain')).toEqual({ proteinG: 144, fatG: 64, carbsG: 294 });
   });
   it('never gives negative carbs', () => {
-    expect(defaultMacros(90, 1200).carbsG).toBe(0);
+    expect(defaultMacros(90, 1200, 'fat_loss').carbsG).toBe(0);
   });
 });
 

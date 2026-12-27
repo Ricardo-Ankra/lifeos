@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Day } from './dates';
-import { finishDay, goalInForce, paceKgPerWeek, type GoalVersion } from './goal';
+import { finishDay, goalInForce, lossKgPerWeek, paceKgPerWeek, type GoalVersion } from './goal';
 
 const percent = { paceKind: 'percent', paceValue: 0.7 } as const;
 const fixed = (paceValue: number) => ({ paceKind: 'fixed', paceValue }) as const;
@@ -20,10 +20,23 @@ it('works out kg a week, capping the percentage at 1 kg', () => {
 });
 
 it('finds the finish day', () => {
-  expect(finishDay(percent, 80, 72, '2026-12-27')).toBe('2027-04-11'); // 105 days
-  expect(finishDay(fixed(1), 80, 72, '2026-12-27')).toBe('2027-02-21');
-  expect(finishDay(percent, 150, 140, '2026-12-27')).toBe('2027-03-08'); // 1 kg a week to 142.9, then 0.7%
-  expect(finishDay(fixed(1), 72, 72, '2026-12-27')).toBe('2026-12-27');
+  expect(finishDay({ kind: 'fat_loss', ...percent }, 80, 72, '2026-12-27')).toBe('2027-04-11'); // 105 days
+  expect(finishDay({ kind: 'fat_loss', ...fixed(1) }, 80, 72, '2026-12-27')).toBe('2027-02-21');
+  expect(finishDay({ kind: 'fat_loss', ...percent }, 150, 140, '2026-12-27')).toBe('2027-03-08'); // 1 kg a week to 142.9, then 0.7%
+  expect(finishDay({ kind: 'fat_loss', ...fixed(1) }, 72, 72, '2026-12-27')).toBe('2026-12-27');
+});
+
+it('signs the weekly pace by kind', () => {
+  expect(lossKgPerWeek({ kind: 'fat_loss', ...fixed(1) }, 80)).toBe(1);
+  expect(lossKgPerWeek({ kind: 'maintenance', ...fixed(0) }, 80)).toBe(0);
+  expect(lossKgPerWeek({ kind: 'muscle_gain', paceKind: 'percent', paceValue: 0.25 }, 80)).toBeCloseTo(-0.2, 10);
+});
+
+it('finds the finish day of a gain', () => {
+  const g = { kind: 'muscle_gain', paceKind: 'percent', paceValue: 0.25 } as const;
+  expect(finishDay(g, 80, 82, '2026-12-27')).toBe('2027-03-07'); // 70 days
+  expect(finishDay({ kind: 'muscle_gain', ...fixed(0.25) }, 80, 82, '2026-12-27')).toBe('2027-02-21');
+  expect(finishDay(g, 82, 82, '2026-12-27')).toBe('2026-12-27');
 });
 
 describe('goalInForce', () => {
