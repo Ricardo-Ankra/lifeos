@@ -3,8 +3,8 @@ import type { FinishedSession } from '@/domain/gym-book';
 import { settleWithin } from '../offline-queue';
 import type { GymStore } from './gym-store';
 
-/** How long one session may take to send before it is left for later. */
-const SEND_TIMEOUT_MS = 30_000;
+/** How long one session may take to send, or a saved one to change, before it is given up for now. */
+export const SEND_TIMEOUT_MS = 30_000;
 
 const same = (a: FinishedSession, b: FinishedSession) => JSON.stringify(a) === JSON.stringify(b);
 

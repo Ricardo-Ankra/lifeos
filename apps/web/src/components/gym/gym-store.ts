@@ -32,7 +32,8 @@ export type GymStore = {
    * its way or saved already, and the server answers a repeated id with what it saved first.
    */
   correct(s: FinishedSession): boolean;
-  drop(id: string): void;
+  /** Deletes a refused session. False, with nothing changed, for any other, as with `correct`. */
+  drop(id: string): boolean;
   sent(saved: SavedSession, book: GymBook, loadedAt: number): void;
   refuse(id: string, message: string): void;
 };
@@ -126,6 +127,9 @@ function readBook(raw: string | null): GymState['book'] {
 }
 
 const holds = (waiting: Waiting[], id: string) => waiting.some((w) => w.session.id === id);
+
+const isRefused = (waiting: Waiting[], id: string) =>
+  waiting.some((w) => w.session.id === id && w.refused !== null);
 
 /** In its place when it already waits, else at the end. */
 function put(waiting: Waiting[], session: FinishedSession): Waiting[] {
@@ -293,12 +297,19 @@ export function createGymStore(storage: Pick<Storage, 'getItem' | 'setItem' | 'r
     correct(session) {
       let corrected = false;
       update((s) => {
-        corrected = s.waiting.some((w) => w.session.id === session.id && w.refused !== null);
+        corrected = isRefused(s.waiting, session.id);
         return corrected ? { waiting: put(s.waiting, session) } : {};
       });
       return corrected;
     },
-    drop: (id) => update((s) => (holds(s.waiting, id) ? { waiting: s.waiting.filter((w) => w.session.id !== id) } : {})),
+    drop(id) {
+      let dropped = false;
+      update((s) => {
+        dropped = isRefused(s.waiting, id);
+        return dropped ? { waiting: s.waiting.filter((w) => w.session.id !== id) } : {};
+      });
+      return dropped;
+    },
     sent: (saved, book, loadedAt) =>
       update((s) => ({
         waiting: holds(s.waiting, saved.id) ? s.waiting.filter((w) => w.session.id !== saved.id) : s.waiting,

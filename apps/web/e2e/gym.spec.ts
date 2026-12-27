@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addDays, formatLongDay, logDayFor } from '../src/domain/dates';
+import { addDays, formatLogDay, formatLongDay, logDayFor } from '../src/domain/dates';
 import { setProfile } from './profile';
 
 test.use({ storageState: 'e2e/.auth/owner.json' });
@@ -393,7 +393,7 @@ async function openGymYesterday(page: Page) {
   await expect(page).toHaveURL(new RegExp(`/gym\\?day=${yesterday()}$`));
 }
 
-test('logs a session on an earlier day, without a clock', async ({ page }) => {
+test('logs a session on an earlier day, without a clock', async ({ page, context }) => {
   await setProfile(page);
   await openGymYesterday(page);
   const dayName = formatLongDay(yesterday());
@@ -421,9 +421,18 @@ test('logs a session on an earlier day, without a clock', async ({ page }) => {
   await page.getByRole('button', { name: 'Save session' }).click();
   await expect(page.getByText('Duration must be from 1 to 1,440 minutes.')).toBeVisible();
   await page.getByLabel('Minutes').fill('35');
+  // Until it is sent, plain Today: a day gone by may not open without a connection.
+  await context.setOffline(true);
   await page.getByRole('button', { name: 'Save session' }).click();
+  await expect(page.getByText('Waiting to send')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to Today' })).toHaveAttribute('href', '/today');
+  await context.setOffline(false);
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
 
+  // The way out leads to the day the session is on.
+  await page.getByRole('link', { name: `Back to ${formatLogDay(yesterday())}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/today\\?day=${yesterday()}$`));
+  await expect(row(page, 'Late legs')).toContainText('35 min');
   await page.goto('/today');
   await expect(page.getByRole('heading', { name: 'Today’s entries' })).toBeVisible();
   await expect(row(page, 'Late legs')).toHaveCount(0);
@@ -470,6 +479,7 @@ async function seedRefusable(page: Page, id: string, name: string) {
   );
 }
 
+const CHANGED_ELSEWHERE = "This session was changed or sent from another screen, so this change wasn't saved.";
 const REFUSED = 'Calories burned must be from 0 to 5,000 kcal.';
 
 test('a refused session is corrected from Today, and then sent', async ({ page }) => {
@@ -526,7 +536,11 @@ test('a refused session is deleted only after asking, and a correction that came
   await expect(weight(page, 'Back squat', 1)).toHaveValue('95');
   await page.getByLabel('Burnt (kcal)').fill('');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText(/^This session has already been sent/)).toBeVisible();
+  await expect(page.getByText(CHANGED_ELSEWHERE)).toBeVisible();
+  await page.getByRole('button', { name: 'Delete session' }).click();
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page.getByText(CHANGED_ELSEWHERE)).toBeVisible();
+  await expect(page).toHaveURL(/\/gym\?fix=/);
   await page.getByRole('link', { name: 'Open Today' }).click();
   await openSession(page, 'Leg day');
   await expect(weight(page, 'Back squat', 1)).toHaveValue('80');
@@ -544,4 +558,90 @@ test('a refused session is deleted only after asking, and a correction that came
   await expect(page).toHaveURL(/\/today$/);
   await expect(page.getByRole('heading', { name: 'Today’s entries' })).toBeVisible();
   await expect(page.getByText('Wrong day')).toHaveCount(0);
+});
+
+test('nothing can be changed while a save is on its way, and a failed one keeps what was typed', async ({ page }) => {
+  test.slow(); // many page loads
+  await setProfile(page);
+  await page.clock.install();
+  await startWith(page, 'Back squat');
+  await page.getByLabel('Session name').fill('Leg day');
+  await fillSet(page, 'Back squat');
+  await finish(page, '40');
+  await page.getByRole('link', { name: 'Back to Today' }).click();
+  await openSession(page, 'Leg day');
+  const url = page.url();
+  const kg = weight(page, 'Back squat', 1);
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  const failed = page.getByText("Couldn't do that right now. Try again in a moment.");
+
+  // How each action's request is answered: at once, not at all, or when it is let go.
+  let answer: 'now' | 'never' | 'held' = 'never';
+  let letGo = () => {};
+  await page.route('**/gym/**', async (route) => {
+    if (route.request().method() !== 'POST' || answer === 'now') return route.continue();
+    if (answer === 'never') return route.abort();
+    await new Promise<void>((resolve) => (letGo = resolve));
+    return route.continue();
+  });
+  /** Lets the held request through and waits for the page to have had its answer. */
+  const answerLate = async () => {
+    const response = page.waitForResponse((r) => r.request().method() === 'POST');
+    letGo();
+    await (await response).finished();
+    await page.waitForTimeout(1000);
+  };
+
+  await kg.fill('90');
+  await save.click();
+  await expect(failed).toBeVisible();
+  await expect(kg).toHaveValue('90');
+  await kg.fill('92,5');
+
+  answer = 'held';
+  await save.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saving' })).toBeAttached();
+  await expect(failed).toHaveCount(0);
+  const tick = (await page.locator('main input[type="checkbox"]').boundingBox())!;
+  await page.mouse.click(tick.x + tick.width / 2, tick.y + tick.height / 2);
+  await kg.focus();
+  await expect(kg).not.toBeFocused();
+  await page.keyboard.type('1');
+
+  // The limit passes. The late answer then leaves the page alone.
+  await page.clock.fastForward('00:31');
+  await expect(failed).toBeVisible();
+  await expect(kg).toHaveValue('92,5');
+  await expect(done(page, 'Back squat', 1)).toBeChecked();
+  await kg.fill('95');
+  await answerLate();
+  expect(page.url()).toBe(url);
+  await expect(kg).toHaveValue('95');
+  await expect(kg).toBeEditable();
+
+  answer = 'now';
+  await save.click();
+  await expect(page).toHaveURL(/\/today$/);
+  await openSession(page, 'Leg day');
+  await expect(kg).toHaveValue('95');
+
+  // Nor does a late answer to a delete take the page away, and deleting again is safe.
+  answer = 'held';
+  await page.getByRole('button', { name: 'Delete session' }).click();
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Deleting' })).toBeAttached();
+  await page.clock.fastForward('00:31');
+  await expect(failed).toBeVisible();
+  await answerLate();
+  expect(page.url()).toBe(url);
+  await expect(kg).toHaveValue('95');
+  answer = 'now';
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByRole('heading', { name: 'Today’s entries' })).toBeVisible();
+  await expect(row(page, 'Leg day')).toHaveCount(0);
+
+  // Its address says so.
+  await page.goto(url);
+  await expect(page.getByText('That session no longer exists.')).toBeVisible();
 });

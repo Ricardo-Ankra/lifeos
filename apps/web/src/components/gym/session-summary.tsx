@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { formatLogDay, type Day } from '@/domain/dates';
 import { formatEnergy } from '@/domain/energy';
 import type { FinishedSession } from '@/domain/gym-book';
 import { NEW_BEST_NAMES } from '@/domain/strength-text';
@@ -21,14 +22,19 @@ export function SessionSummary({
   session,
   bests,
   state,
+  today,
 }: {
   session: FinishedSession;
   bests: NewBest[];
   state: GymState;
+  today: Day;
 }) {
   const waiting = state.waiting.find((w) => w.session.id === session.id);
   const saved = state.results[session.id];
   const sets = session.exercises.reduce((count, exercise) => count + exercise.sets.length, 0);
+
+  // To the day it is on, once it is there. Until then to today, which opens without a connection.
+  const pastDay = !waiting && session.day !== today ? session.day : undefined;
 
   let burn = 'on Today'; // sent by another tab, which got the answer
   if (saved) burn = `${formatEnergy(saved.kcal, 'kcal')}${saved.isEstimate ? ', estimated' : ''}`;
@@ -79,7 +85,9 @@ export function SessionSummary({
           </ul>
         </section>
       )}
-      <TodayLink className={`${primaryButton} w-full`}>Back to Today</TodayLink>
+      <TodayLink day={pastDay} className={`${primaryButton} w-full`}>
+        Back to {pastDay ? formatLogDay(pastDay) : 'Today'}
+      </TodayLink>
     </>
   );
 }

@@ -175,7 +175,7 @@ describe('sendAll', () => {
 
   it('does not send what another tab has already sent', async () => {
     const { storage, store, sent, sender } = setUp(async (s) => {
-      if (s.id === 'a') createGymStore(storage).drop('b');
+      if (s.id === 'a') createGymStore(storage).sent({ id: 'b', day: DAY, kcal: 300, isEstimate: true }, emptyBook(DAY), 1);
       return ok(s);
     });
     store.finish(finished('a'));

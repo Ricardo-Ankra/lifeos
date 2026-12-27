@@ -97,7 +97,7 @@ export function GymScreen({ book, loadedAt, pastDay }: { book: GymBook; loadedAt
         </>
       );
     }
-    if (done) return <SessionSummary session={done.session} bests={done.bests} state={state} />;
+    if (done) return <SessionSummary session={done.session} bests={done.bests} state={state} today={today} />;
     if (fixing) {
       return (
         <FixSession

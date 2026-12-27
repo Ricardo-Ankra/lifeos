@@ -1,12 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useId, useReducer, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from 'react';
 import { deleteGymSessionAction, updateGymSessionAction } from '@/app/(app)/gym/actions';
 import { logDayFor, type Day } from '@/domain/dates';
 import type { FinishedSession, GymBook } from '@/domain/gym-book';
-import { attempt, TRY_AGAIN } from '../attempt';
+import { TRY_AGAIN } from '../attempt';
 import { dayHref } from '../day-arrows';
+import { settleWithin } from '../offline-queue';
 import { dangerButton, darkButton, errorText, fieldLabel, input, noteText, pagePad, panel } from '../ui';
 import { useOnline } from '../use-online';
 import { OfflineNote } from '../week/plan-slot';
@@ -14,6 +15,7 @@ import { Confirm } from './confirm';
 import { changeDraft, fromFinished } from './draft';
 import { GymHeader } from './gym-header';
 import { TodayLink } from './gym-link';
+import { SEND_TIMEOUT_MS } from './gym-sender';
 import { bookFor, type GymState, type GymStore } from './gym-store';
 import { useGym } from './gym-sync';
 import { SessionForm } from './session-form';
@@ -25,8 +27,9 @@ function dayError(day: Day): string | null {
 }
 
 /**
- * A finished session with everything about it open to change. Nothing is kept until Save.
- * `onSave` and `onDelete` give back what went wrong, or null.
+ * A finished session with everything about it open to change. Nothing is kept until Save, and
+ * nothing can be changed while that is on its way, since the change would not be in it.
+ * `onSave` and `onDelete` give back what went wrong. With null they have left the screen.
  */
 function SessionEditor({
   session,
@@ -55,14 +58,24 @@ function SessionEditor({
   const [problem, setProblem] = useState<ReactNode>(null);
   const [asking, setAsking] = useState(false);
   const [kept, setKept] = useState(false);
-  const [pending, start] = useTransition();
+  // Not a transition: one waits for the action's own answer, so a request that hangs would never let go.
+  const [pending, setPending] = useState<'Saving' | 'Deleting' | null>(null);
+  const problemBox = useRef<HTMLDivElement>(null);
   const wrongDay = dayRefused ? dayError(day) : null;
 
-  const run = (action: () => Promise<ReactNode>) =>
-    start(async () => {
-      setProblem(null);
-      setProblem(await action());
-    });
+  // The focus was lost to the wait, and what went wrong may be off the screen.
+  useEffect(() => {
+    if (problem !== null) problemBox.current?.focus();
+  }, [problem]);
+
+  const run = async (what: 'Saving' | 'Deleting', action: () => Promise<ReactNode>) => {
+    setProblem(null);
+    setPending(what);
+    const wrong = await action();
+    if (wrong === null) return;
+    setProblem(wrong);
+    setPending(null);
+  };
 
   const save = (finished: FinishedSession) => {
     if (dayError(day) !== null) {
@@ -71,81 +84,106 @@ function SessionEditor({
       dayInput.current?.focus();
       return;
     }
-    run(() => onSave({ ...finished, day }));
+    void run('Saving', () => onSave({ ...finished, day }));
   };
 
   return (
     <>
-      <div className={`${panel} flex flex-col gap-1.5 p-4`}>
-        <label className={fieldLabel}>
-          Day
-          <input
-            ref={dayInput}
-            type="date"
-            value={day}
-            onChange={(e) => setDay(e.target.value)}
-            aria-invalid={wrongDay ? true : undefined}
-            aria-describedby={wrongDay ? `${id}-day` : undefined}
-            className={input}
+      {/* Outside the part that is off, which a screen reader does not read. */}
+      <p role="status" className="sr-only">
+        {pending}
+      </p>
+      <div inert={pending !== null} className="flex flex-col gap-4">
+        <div className={`${panel} flex flex-col gap-1.5 p-4`}>
+          <label className={fieldLabel}>
+            Day
+            <input
+              ref={dayInput}
+              type="date"
+              value={day}
+              onChange={(e) => setDay(e.target.value)}
+              aria-invalid={wrongDay ? true : undefined}
+              aria-describedby={wrongDay ? `${id}-day` : undefined}
+              className={input}
+            />
+          </label>
+          {wrongDay && (
+            <p id={`${id}-day`} role="alert" className={errorText}>
+              {wrongDay}
+            </p>
+          )}
+        </div>
+        <SessionForm
+          draft={draft}
+          onChange={change}
+          mode="edit"
+          figures={{ minutes: session.minutes, hard: session.hard, kcal: session.kcal }}
+          estimate={estimate}
+          submit={{ label: pending === 'Saving' ? 'Saving' : 'Save', disabled: off || pending !== null }}
+          onFinish={save}
+        />
+        {problem !== null && (
+          <div
+            ref={problemBox}
+            role="alert"
+            tabIndex={-1}
+            className="flex flex-col items-start gap-3 rounded-2xl bg-danger-soft p-4 text-sm font-semibold text-danger outline-none"
+          >
+            {problem}
+          </div>
+        )}
+        {asking ? (
+          <Confirm
+            text={deleteQuestion}
+            yes={pending === 'Deleting' ? 'Deleting' : 'Delete for good'}
+            disabled={off || pending !== null}
+            onYes={() => void run('Deleting', onDelete)}
+            onNo={() => {
+              setKept(true);
+              setAsking(false);
+            }}
           />
-        </label>
-        {wrongDay && (
-          <p id={`${id}-day`} role="alert" className={errorText}>
-            {wrongDay}
-          </p>
+        ) : (
+          <button
+            type="button"
+            // Back to where the question was asked from.
+            autoFocus={kept}
+            disabled={off || pending !== null}
+            onClick={() => setAsking(true)}
+            className={`${dangerButton} self-center disabled:cursor-not-allowed disabled:opacity-55`}
+          >
+            Delete session
+          </button>
         )}
       </div>
-      <SessionForm
-        draft={draft}
-        onChange={change}
-        mode="edit"
-        figures={{ minutes: session.minutes, hard: session.hard, kcal: session.kcal }}
-        estimate={estimate}
-        submit={{ label: pending ? 'Saving' : 'Save', disabled: off || pending }}
-        onFinish={save}
-      />
-      {problem !== null && (
-        <div role="alert" className="flex flex-col items-start gap-3 rounded-2xl bg-danger-soft p-4 text-sm font-semibold text-danger">
-          {problem}
-        </div>
-      )}
-      {asking ? (
-        <Confirm
-          text={deleteQuestion}
-          yes="Delete for good"
-          disabled={off || pending}
-          onYes={() => run(onDelete)}
-          onNo={() => {
-            setKept(true);
-            setAsking(false);
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          // Back to where the question was asked from.
-          autoFocus={kept}
-          disabled={off || pending}
-          onClick={() => setAsking(true)}
-          className={`${dangerButton} self-center disabled:cursor-not-allowed disabled:opacity-55`}
-        >
-          Delete session
-        </button>
-      )}
     </>
   );
 }
 
-/** A session already saved, opened from its row on Today. Changing it needs a connection. */
-export function EditSession({
-  session,
-  book,
-  today,
-}: {
-  session: FinishedSession & { savedKcal: number };
-  book: GymBook;
-  today: Day;
-}) {
+/** Gives up after a while. Saving and deleting are both safe to repeat, and an answer after that is let go. */
+const inTime = <T,>(call: () => Promise<T>) =>
+  settleWithin<T | { error: string }>(SEND_TIMEOUT_MS, call, { error: TRY_AGAIN });
+
+export type SavedToEdit = { session: FinishedSession & { savedKcal: number }; book: GymBook };
+
+/**
+ * A session already saved, opened from its row on Today, or null for one that is not there.
+ * Changing it needs a connection.
+ */
+export function EditSession({ saved, today }: { saved: SavedToEdit | null; today: Day }) {
+  // As it was opened. A delete that is answered late draws the page again without the session, which
+  // must not take away what is on the screen.
+  const [opened] = useState(saved);
+  if (opened) return <EditSaved {...opened} today={today} />;
+  return (
+    <main className={`flex flex-1 flex-col gap-4 ${pagePad}`}>
+      <GymHeader title="Edit session" />
+      <p className={`${panel} ${noteText} p-5`}>That session no longer exists.</p>
+    </main>
+  );
+}
+
+function EditSaved({ session, book, today }: SavedToEdit & { today: Day }) {
   const { state, store } = useGym();
   const router = useRouter();
   const online = useOnline();
@@ -153,7 +191,7 @@ export function EditSession({
   const leaveFor = (day: Day) => router.replace(dayHref(day, logDayFor(new Date())));
 
   const save = async (changed: FinishedSession) => {
-    const result = await attempt(() => updateGymSessionAction(changed), { error: TRY_AGAIN });
+    const result = await inTime(() => updateGymSessionAction(changed));
     if ('refused' in result) return result.refused;
     if ('error' in result) return result.error;
     store.offerBook(result.book, result.loadedAt);
@@ -161,7 +199,7 @@ export function EditSession({
     return null;
   };
   const remove = async () => {
-    const result = await attempt(() => deleteGymSessionAction(session.id), { error: TRY_AGAIN });
+    const result = await inTime(() => deleteGymSessionAction(session.id));
     if ('error' in result) return result.error;
     store.offerBook(result.book, result.loadedAt);
     leaveFor(session.day);
@@ -190,6 +228,13 @@ export function EditSession({
   );
 }
 
+const changedElsewhere = (
+  <>
+    <p>This session was changed or sent from another screen, so this change wasn&apos;t saved.</p>
+    <TodayLink className={darkButton}>Open Today</TodayLink>
+  </>
+);
+
 /** The refused session on this phone, opened from its refusal on Today. */
 export function FixSession({
   session,
@@ -216,19 +261,13 @@ export function FixSession({
       onCorrected(changed);
       return null;
     }
-    return (
-      <>
-        <p>This session has already been sent, so this change wasn&apos;t saved. Open it from Today to change it.</p>
-        <TodayLink className={darkButton}>Open Today</TodayLink>
-      </>
-    );
+    return changedElsewhere;
   };
-  const remove = () => {
-    store.drop(session.id);
+  const remove = async () => {
+    if (!store.drop(session.id)) return changedElsewhere;
     // A whole page load, like the links here, so it works without a connection.
     window.location.replace('/today');
-    // Never settles, so the buttons stay off until the page goes.
-    return new Promise<never>(() => {});
+    return null;
   };
 
   return (

@@ -67,7 +67,13 @@ describe('what the phone keeps', () => {
   it.each<[string, (store: GymStore) => void]>([
     ['still waits unrefused', () => {}],
     ['has been sent', (store) => store.sent(saved('a'), bookWith(finished('a')), 1)],
-    ['was dropped', (store) => store.drop('a')],
+    [
+      'was dropped',
+      (store) => {
+        store.refuse('a', 'No.');
+        store.drop('a');
+      },
+    ],
   ])('does not correct a session that %s', (_what, before) => {
     const storage = phoneStorage();
     const store = createGymStore(storage);
@@ -94,13 +100,25 @@ describe('what the phone keeps', () => {
     expect(createGymStore(storage).getState().waiting).toEqual([]);
   });
 
-  it('drops one waiting session', () => {
+  it('drops a refused session, and no other', () => {
+    const storage = phoneStorage();
+    const store = createGymStore(storage);
+    for (const id of ['a', 'b']) store.finish(finished(id));
+    store.refuse('a', 'No.');
+    expect(store.drop('b')).toBe(false);
+    expect(store.drop('a')).toBe(true);
+    expect(store.drop('a')).toBe(false);
+    expect(waitingIds(createGymStore(storage).getState())).toEqual(['b']);
+  });
+
+  it('does not drop a session that another tab has corrected', () => {
     const storage = phoneStorage();
     const store = createGymStore(storage);
     store.finish(finished('a'));
-    store.finish(finished('b'));
-    store.drop('a');
-    expect(waitingIds(createGymStore(storage).getState())).toEqual(['b']);
+    store.refuse('a', 'No.');
+    createGymStore(storage).correct(finished('a', { minutes: 30 }));
+    expect(store.drop('a')).toBe(false);
+    expect(createGymStore(storage).getState().waiting).toEqual([{ session: finished('a', { minutes: 30 }), refused: null }]);
   });
 
   it('takes a sent session off the list and keeps its result for this visit only', () => {
