@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useState, useTransition } from 'react';
 import { attempt, TRY_AGAIN } from '@/components/attempt';
-import { optionText, weeksAway } from '@/components/goal-text';
+import { optionText, startingFiguresNote, weeksAway } from '@/components/goal-text';
 import { MoreDetail } from '@/components/more-detail';
 import { errorText, fieldLabel, input, noteText, panel, primaryButton, secondaryButton, sectionTitle } from '@/components/ui';
 import { useOnline } from '@/components/use-online';
@@ -146,7 +146,7 @@ export function GoalForm({ screen }: { screen: GoalScreen }) {
               {formatEnergy(context.minimumKcal, unit, 10)}. The difference is all exercise.
             </p>
           )}
-          <p className={noteText}>These are the figures to start with. They come down as your weight does.</p>
+          <p className={noteText}>{startingFiguresNote(plan.own !== null)}</p>
           {hasTyped && <p className={noteText}>Protein, fat or carbs you typed in Settings are used here.</p>}
         </div>
       )}

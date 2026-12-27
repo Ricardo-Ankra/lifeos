@@ -3,7 +3,7 @@ import type { Day } from '@/domain/dates';
 import type { GoalVersion } from '@/domain/goal';
 import { planFatLoss, type GoalContext } from '@/domain/goal-plan';
 import type { WeighIn } from '@/domain/targets';
-import { goalCardText, goalSummary, optionText, weeksAway } from './goal-text';
+import { goalCardText, goalSummary, optionText, startingFiguresNote, weeksAway } from './goal-text';
 
 const goal = (over: Partial<GoalVersion>): GoalVersion => ({
   kind: 'fat_loss',
@@ -100,6 +100,15 @@ describe('weeksAway', () => {
   });
 });
 
+describe('startingFiguresNote', () => {
+  it('says only the recommended figures come down', () => {
+    expect(startingFiguresNote(false)).toBe('These are the figures to start with. They come down as your weight does.');
+    expect(startingFiguresNote(true)).toBe(
+      'These are the figures to start with. The recommended ones come down as your weight does. Your date keeps the same deficit to the end.',
+    );
+  });
+});
+
 describe('goalCardText', () => {
   const recommended = goal({
     originDay: '2026-12-27', originWeightKg: 80, targetWeightKg: 72, targetDay: '2027-04-11',
@@ -119,6 +128,22 @@ describe('goalCardText', () => {
       detail: 'On course for 15 Apr 2027. Target 11 Apr 2027.',
       body: null,
     });
+  });
+
+  it('keeps the same finish day until the next weigh-in', () => {
+    const onPlan = 'On course for 11 Apr 2027. Target 11 Apr 2027.';
+    expect(card([w('2026-12-27', 80)], '2026-12-27').detail).toBe(onPlan);
+    expect(card([w('2026-12-27', 80)], '2027-01-02').detail).toBe(onPlan);
+  });
+
+  it('counts from the day the goal was set when the weight is older or was never weighed', () => {
+    const onPlan = 'On course for 11 Apr 2027. Target 11 Apr 2027.';
+    expect(card([w('2026-12-20', 80)], '2027-01-02').detail).toBe(onPlan);
+    expect(card([], '2027-01-02').detail).toBe(onPlan);
+  });
+
+  it('never gives a finish day that has already gone', () => {
+    expect(card([w('2027-03-01', 72.5)], '2027-04-05').detail).toBe('On course for 5 Apr 2027. Target 11 Apr 2027.');
   });
 
   it('never goes below 0% after a gain', () => {

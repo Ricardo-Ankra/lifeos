@@ -1,7 +1,7 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db/client';
-import { goal } from '@/db/schema';
+import { goal, weighIn } from '@/db/schema';
 import { logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import type { GoalVersion } from '@/domain/goal';
@@ -96,10 +96,14 @@ export async function saveGoal(db: Db, userId: string, input: GoalChoice, now: D
 
   // The same effort carries on through a change of target or pace, so progress keeps its start.
   const carriesOn = current?.kind === 'fat_loss' && current.originDay !== null && current.originWeightKg !== null;
+  // Read again, so a first weight that was mistyped and since corrected does not stay as the start.
+  const originWeightKg = carriesOn
+    ? ((await weightUpTo(db, userId, current.originDay!)) ?? current.originWeightKg)
+    : context.weightKg;
   const values = {
     kind: 'fat_loss' as const,
     originDay: carriesOn ? current.originDay : context.today,
-    originWeightKg: carriesOn ? current.originWeightKg : context.weightKg,
+    originWeightKg,
     targetWeightKg,
     targetDay: option.finishDay,
     paceKind: option.paceKind,
@@ -109,4 +113,15 @@ export async function saveGoal(db: Db, userId: string, input: GoalChoice, now: D
     .insert(goal)
     .values({ userId, startDay: context.today, ...values })
     .onConflictDoUpdate({ target: [goal.userId, goal.startDay], set: values });
+}
+
+/** The latest weighed weight on or before a day, or null when there was none. */
+async function weightUpTo(db: Db, userId: string, day: Day): Promise<number | null> {
+  const [row] = await db
+    .select({ weightKg: weighIn.weightKg })
+    .from(weighIn)
+    .where(and(eq(weighIn.userId, userId), lte(weighIn.day, day)))
+    .orderBy(desc(weighIn.day))
+    .limit(1);
+  return row?.weightKg ?? null;
 }

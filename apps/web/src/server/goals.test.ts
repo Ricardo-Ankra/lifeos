@@ -77,6 +77,26 @@ describe('goals', () => {
     });
   });
 
+  it('takes a corrected first weight as the start when the goal is saved again', async () => {
+    await ready();
+    await upsertWeighIn(db, userId, '2026-12-27', 90, now); // mistyped
+    await save('recommended', 72);
+    await upsertWeighIn(db, userId, '2026-12-27', 80, now);
+    await save('recommended', 72);
+    expect((await listGoals(db, userId))[1]).toMatchObject({ originDay: '2026-12-27', originWeightKg: 80 });
+  });
+
+  it('takes the correction on a later day too, and not the later weight', async () => {
+    await ready();
+    await upsertWeighIn(db, userId, '2026-12-26', 90, now); // mistyped, the day before the goal
+    await save('recommended', 72);
+    const later = new Date('2027-01-03T10:00:00Z');
+    await upsertWeighIn(db, userId, '2026-12-26', 80, later);
+    await upsertWeighIn(db, userId, '2027-01-03', 79, later);
+    await save('recommended', 72, null, later);
+    expect((await listGoals(db, userId))[2]).toMatchObject({ originDay: '2026-12-27', originWeightKg: 80 });
+  });
+
   it('starts on the log day, which rolls over at 04:00', async () => {
     await ready();
     await save('recommended', 72, null, new Date('2026-12-27T23:00:00Z')); // Monday 01:00 local

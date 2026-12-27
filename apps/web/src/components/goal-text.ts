@@ -63,6 +63,13 @@ function warningText(warning: PlanOption['warning'], unit: EnergyUnit): string |
   return null;
 }
 
+/** Under the plan cards. An own date is a fixed pace, so its deficit does not fall with the weight. */
+export function startingFiguresNote(hasOwnDate: boolean): string {
+  return hasOwnDate
+    ? 'These are the figures to start with. The recommended ones come down as your weight does. Your date keeps the same deficit to the end.'
+    : 'These are the figures to start with. They come down as your weight does.';
+}
+
 /** "8 weeks from today", with "About" when it is not whole weeks. */
 export function weeksAway(today: Day, day: Day): string {
   const days = daysBetween(today, day);
@@ -119,7 +126,10 @@ function goalDetail(
       : `One more weigh-in at ${kg(target)} or under and you are there.`;
   }
   if (today > targetDay) return `Your target date, ${formatDate(targetDay)}, has passed. Set a new one.`;
-  return `On course for ${formatDate(finishDay(goal, weightKg, target, today))}. Target ${formatDate(targetDay)}.`;
+  // Counted from when the weight was taken: counting from today would lose a day every day until the next weigh-in.
+  const weighedOn = weighIns.at(-1)?.day ?? goal.startDay;
+  const finish = finishDay(goal, weightKg, target, weighedOn > goal.startDay ? weighedOn : goal.startDay);
+  return `On course for ${formatDate(finish > today ? finish : today)}. Target ${formatDate(targetDay)}.`;
 }
 
 const tenths = (n: number) => Math.round(n * 10) / 10;
