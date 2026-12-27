@@ -23,15 +23,15 @@ export function QuickAdd({
   defaultDay,
   recipes,
   room,
-  eatOut = true,
+  isToday,
 }: {
   unit: EnergyUnit;
   defaultDay: string;
   recipes: RecipeOption[];
   /** The room line Today shows, or null on a past day. */
   room: string | null;
-  /** False on a past day: eating out, and a gym session as it happens, are for today. */
-  eatOut?: boolean;
+  /** Eating out is for today only, and a gym session on a past day is logged and not started. */
+  isToday: boolean;
 }) {
   const [open, setOpenRaw] = useState<Open>(null);
   const [logged, setLogged] = useState<LoggedEntry | null>(null);
@@ -114,9 +114,11 @@ export function QuickAdd({
         'Add workout',
         workoutRef,
         <AddWorkoutForm defaultDay={defaultDay} />,
-        eatOut && <GymLink className={`${secondaryButton} w-full`}>Start a gym session</GymLink>,
+        <GymLink day={isToday ? undefined : defaultDay} className={`${secondaryButton} w-full`}>
+          {isToday ? 'Start a gym session' : 'Log a gym session'}
+        </GymLink>,
       )}
-      {eatOut && (
+      {isToday && (
         <Link href="/eat-out" className={`${secondaryButton} mt-3 w-full`}>
           Eating out
         </Link>

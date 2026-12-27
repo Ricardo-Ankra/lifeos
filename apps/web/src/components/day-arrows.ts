@@ -2,6 +2,9 @@ import { addDays, formatLogDay, formatShortWeekday, type Day } from '@/domain/da
 
 export type DayArrow = { day: Day; text: string; label: string };
 
+/** Where a day opens: today has the plain address, so it stays the one saved for offline use. */
+export const dayHref = (day: Day, today: Day) => (day === today ? '/today' : `/today?day=${day}`);
+
 const longWeekday = (day: Day) => formatLogDay(day).split(' ')[0];
 
 /** The arrows around a day: the day before always, the day after unless this is today. */

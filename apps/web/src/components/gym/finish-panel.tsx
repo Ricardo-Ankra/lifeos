@@ -1,9 +1,11 @@
 import { useId, useState } from 'react';
+import { formatEnergy } from '@/domain/energy';
 import { typedNumber } from '@/domain/typed-number';
 import { CloseIcon } from '../icons';
 import { errorText, fieldLabel, input, noteText, panel, primaryButton, sectionTitle } from '../ui';
 
 export type FinishFigures = { minutes: number; hard: boolean; kcal?: number };
+export type SubmitButton = { label: string; disabled: boolean };
 
 /** What the panel holds, as typed. Minutes are null until typed, so they follow the ticks. */
 export type FinishTyped = { minutes: string | null; kcal: string; hard: boolean };
@@ -32,7 +34,8 @@ export function FinishPanel({
   onType,
   unticked,
   blocked,
-  submitLabel,
+  estimate,
+  submit,
   onSave,
   onClose,
 }: {
@@ -43,7 +46,9 @@ export function FinishPanel({
   unticked: number;
   /** Why the session cannot be saved yet. */
   blocked: string | null;
-  submitLabel: string;
+  /** The burn a blank field stands for now, when it was estimated. */
+  estimate?: number;
+  submit: SubmitButton;
   onSave: (figures: FinishFigures) => void;
   onClose?: () => void;
 }) {
@@ -115,7 +120,11 @@ export function FinishPanel({
         {field('minutes', 'Minutes', 'numeric', minutesText, (text) => onType({ minutes: text }))}
         {field('kcal', 'Burnt (kcal)', 'decimal', kcal, (text) => onType({ kcal: text }))}
       </div>
-      <p className={noteText}>You can leave the energy blank. It is then estimated from your weight.</p>
+      <p className={noteText}>
+        {estimate === undefined
+          ? 'You can leave the energy blank. It is then estimated from your weight.'
+          : `Estimated at ${formatEnergy(estimate, 'kcal')} now. Leave the energy blank to estimate it again from your weight.`}
+      </p>
       <fieldset className="flex flex-col gap-1.5">
         <legend className="pb-1.5 text-sm font-semibold text-muted">Effort</legend>
         <div className="grid grid-cols-2 gap-1 rounded-full bg-sunken p-1">
@@ -143,8 +152,8 @@ export function FinishPanel({
       )}
       <div className="flex flex-col gap-2">
         {blocked && <p className={errorText}>{blocked}</p>}
-        <button type="button" onClick={save} disabled={blocked !== null} className={`${primaryButton} w-full`}>
-          {submitLabel}
+        <button type="button" onClick={save} disabled={blocked !== null || submit.disabled} className={`${primaryButton} w-full`}>
+          {submit.label}
         </button>
       </div>
     </section>

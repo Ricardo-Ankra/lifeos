@@ -17,6 +17,7 @@ import {
   secondaryButton,
   sectionTitle,
 } from '../ui';
+import { Confirm } from './confirm';
 import {
   draftMarks,
   draftStatus,
@@ -29,32 +30,14 @@ import {
   type DraftExercise,
 } from './draft';
 import { ExercisePicker, KIND_HINTS } from './exercise-picker';
-import { FinishPanel, typedFrom, type FinishFigures } from './finish-panel';
+import { FinishPanel, typedFrom, type FinishFigures, type SubmitButton } from './finish-panel';
 import { SetRow } from './set-row';
-import { useClock } from './use-clock';
-
-/** Asks once more, in place, before something is thrown away. */
-function Confirm({ text, yes, onYes, onNo }: { text: string; yes: string; onYes: () => void; onNo: () => void }) {
-  return (
-    <div role="group" aria-label={text} className="flex flex-col gap-1 rounded-2xl bg-danger-soft p-3">
-      <p className="text-sm leading-5 font-semibold [overflow-wrap:anywhere]">{text}</p>
-      <div className="flex flex-wrap gap-1">
-        <button type="button" onClick={onYes} className={dangerButton}>
-          {yes}
-        </button>
-        <button type="button" autoFocus onClick={onNo} className={quietButton}>
-          Keep it
-        </button>
-      </div>
-    </div>
-  );
-}
+import { useMinutesSince } from './use-clock';
 
 const tickedSets = (count: number) => `${count} ticked ${count === 1 ? 'set' : 'sets'}`;
 
-/** The minutes since the session began, worked out from its start, so a locked phone does not hold it back. */
 function SessionClock({ startedAt }: { startedAt: string }) {
-  const minutes = useClock(() => Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 60_000)));
+  const minutes = useMinutesSince(startedAt);
   return minutes === null ? null : (
     <span role="timer" className="text-[0.9375rem] font-bold">
       {minutes} min
@@ -223,27 +206,33 @@ function ExercisePanel({
   );
 }
 
+type SessionFormProps = {
+  draft: Draft;
+  onChange: (action: DraftAction) => void;
+  onFinish: (session: FinishedSession) => void;
+} & (
+  | { mode: 'live'; onDiscard: () => void }
+  | {
+      mode: 'edit';
+      /** What the session was finished with. Its minutes cannot be worked out from the ticks again. */
+      figures: FinishFigures;
+      /** The burn a blank field stands for now, when it was estimated. */
+      estimate?: number;
+      submit: SubmitButton;
+    }
+);
+
+const LIVE = { figures: undefined, estimate: undefined, submit: { label: 'Save session', disabled: false } };
+
 /**
  * A session's name, exercises and sets, down to Finish. It holds nothing of the session itself:
  * every change goes out through `onChange` and comes back in `draft`. `edit` is for a session
  * already finished, without the clock, last time's sets or the new bests.
  */
-export function SessionForm({
-  draft,
-  onChange,
-  mode,
-  figures,
-  onFinish,
-  onDiscard,
-}: {
-  draft: Draft;
-  onChange: (action: DraftAction) => void;
-  mode: 'live' | 'edit';
-  /** What a session being edited was finished with. */
-  figures?: FinishFigures;
-  onFinish: (session: FinishedSession) => void;
-  onDiscard?: () => void;
-}) {
+export function SessionForm(props: SessionFormProps) {
+  const { draft, onChange, onFinish } = props;
+  const { figures, estimate, submit } = props.mode === 'edit' ? props : LIVE;
+  const onDiscard = props.mode === 'live' ? props.onDiscard : undefined;
   const nameId = useId();
   const root = useRef<HTMLDivElement>(null);
   // A new object for each request, so asking for the same place twice works.
@@ -254,13 +243,13 @@ export function SessionForm({
   const [typed, setTyped] = useState(() => typedFrom(figures));
   const [discarding, setDiscarding] = useState(false);
 
-  const live = mode === 'live';
+  const live = props.mode === 'live';
   const running = live && draft.live;
   const status = draftStatus(draft);
   const marks = live ? draftMarks(draft) : [];
   let blocked: string | null = null;
   if (status.invalid > 0) blocked = 'Fix the figures marked in red first.';
-  else if (status.ticked === 0) blocked = 'Tick a set to finish.';
+  else if (status.ticked === 0) blocked = `Tick a set to ${live ? 'finish' : 'save'}.`;
 
   // Asked for in the same tap as the change that shows the element, so by the effect it is there.
   const focusNext = (key: string) => setWanted({ key });
@@ -356,7 +345,8 @@ export function SessionForm({
           onType={(change) => setTyped((before) => ({ ...before, ...change }))}
           unticked={status.unticked}
           blocked={blocked}
-          submitLabel={live ? 'Save session' : 'Save'}
+          estimate={estimate}
+          submit={submit}
           onSave={(finish) => onFinish(toFinished(draft, finish))}
           onClose={
             live

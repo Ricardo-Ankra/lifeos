@@ -1,37 +1,19 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { formatLongDay, logDayFor, type Day } from '@/domain/dates';
-import type { FinishedSession, GymBook, SessionRecord } from '@/domain/gym-book';
-import { BackIcon } from '../icons';
-import { noteText, pagePad, pageTitle, panel } from '../ui';
+import { logDayFor, type Day } from '@/domain/dates';
+import { DEFAULT_SESSION_NAME, type FinishedSession, type GymBook, type SessionRecord } from '@/domain/gym-book';
+import { darkButton, noteText, pagePad, panel } from '../ui';
 import { draftBests, startDraft, type NewBest } from './draft';
-import { TodayLink } from './gym-link';
-import { bookFor } from './gym-store';
+import { FixSession } from './edit-session';
+import { GymHeader } from './gym-header';
+import { GymLink } from './gym-link';
+import { bookFor, type GymState } from './gym-store';
 import { useGym } from './gym-sync';
 import { SessionForm } from './session-form';
 import { SessionSummary } from './session-summary';
 import { StartList } from './start-list';
 import { useClock } from './use-clock';
-
-function Header({ title, day }: { title: string; day: Day | null }) {
-  return (
-    <header className="flex items-center gap-2">
-      <TodayLink
-        label="Back to Today"
-        className="-ml-2 grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-sunken"
-      >
-        <BackIcon size={22} />
-      </TodayLink>
-      <div className="min-w-0">
-        <h1 tabIndex={-1} className={`${pageTitle} outline-none`}>
-          {title}
-        </h1>
-        {day !== null && <p className="text-sm font-semibold text-muted">{formatLongDay(day)}</p>}
-      </div>
-    </header>
-  );
-}
 
 function Warning({ children }: { children: ReactNode }) {
   return (
@@ -41,14 +23,30 @@ function Warning({ children }: { children: ReactNode }) {
   );
 }
 
+type Refused = { session: FinishedSession; message: string };
+
 /**
- * The session screen: the summary of the session just finished, else the session in progress, else
- * the list to start one from. `pastDay` is a day gone by to log for, and `book` then ends at that day.
+ * The refused session the address asks for with `?fix=`, or null. Read from the address here and not on
+ * the server, because without a connection this page is the saved copy of plain /gym.
+ */
+function refusedToFix({ waiting }: GymState): Refused | null {
+  const id = new URLSearchParams(window.location.search).get('fix');
+  const found = waiting.find(({ session, refused }) => session.id === id && refused !== null);
+  return found ? { session: found.session, message: found.refused! } : null;
+}
+
+/**
+ * The session screen: the summary of the session just finished, else a refused one to fix, else the
+ * session in progress, else the list to start one from. `pastDay` is a day gone by to log for, and
+ * `book` then ends at that day.
  */
 export function GymScreen({ book, loadedAt, pastDay }: { book: GymBook; loadedAt: number; pastDay: Day | null }) {
   const { state, store, sendAll } = useGym();
   const today = useClock(() => logDayFor(new Date()));
   const [done, setDone] = useState<{ session: FinishedSession; bests: NewBest[] } | null>(null);
+  // Looked up once, so what is being corrected stays on the screen if another tab sends the session.
+  const [fixing, setFixing] = useState<Refused | null>();
+  if (state !== null && fixing === undefined) setFixing(refusedToFix(state));
   const main = useRef<HTMLElement>(null);
 
   // Before the first paint, so the list never shows from an older book and then changes.
@@ -57,7 +55,13 @@ export function GymScreen({ book, loadedAt, pastDay }: { book: GymBook; loadedAt
   }, [store, book, loadedAt, pastDay]);
 
   const draft = state?.draft ?? null;
-  const view = state === null || today === null ? null : done ? 'summary' : draft ? 'session' : 'start';
+  // One session at a time, so another day has to wait for the one in progress.
+  const busy = draft !== null && pastDay !== null && draft.day !== pastDay;
+  let view: 'summary' | 'fix' | 'busy' | 'session' | 'start' | null = 'start';
+  if (state === null || today === null) view = null;
+  else if (done) view = 'summary';
+  else if (fixing) view = 'fix';
+  else if (draft) view = busy ? 'busy' : 'session';
   const lastView = useRef(view);
   useEffect(() => {
     const before = lastView.current;
@@ -88,16 +92,42 @@ export function GymScreen({ book, loadedAt, pastDay }: { book: GymBook; loadedAt
     if (state === null || today === null) {
       return (
         <>
-          <Header title="Gym session" day={pastDay} />
+          <GymHeader title="Gym session" day={pastDay} />
           <p className={`${panel} ${noteText} p-5`}>Opening</p>
         </>
       );
     }
     if (done) return <SessionSummary session={done.session} bests={done.bests} state={state} />;
+    if (fixing) {
+      return (
+        <FixSession
+          {...fixing}
+          state={state}
+          store={store}
+          onCorrected={(session) => {
+            setDone({ session, bests: [] });
+            sendAll();
+          }}
+        />
+      );
+    }
+    if (draft && busy) {
+      return (
+        <>
+          <GymHeader title="Log a session" day={pastDay} />
+          <section aria-label="Session in progress" className={`${panel} flex flex-col items-start gap-4 p-5`}>
+            <p className="text-[0.9375rem] font-bold [overflow-wrap:anywhere]">
+              Finish or discard {draft.name.trim() || DEFAULT_SESSION_NAME} first.
+            </p>
+            <GymLink className={darkButton}>Continue</GymLink>
+          </section>
+        </>
+      );
+    }
     if (draft) {
       return (
         <>
-          <Header title="Gym session" day={draft.live ? null : draft.day} />
+          <GymHeader title="Gym session" day={draft.live ? null : draft.day} />
           <SessionForm
             key={draft.id}
             draft={draft}
@@ -115,7 +145,7 @@ export function GymScreen({ book, loadedAt, pastDay }: { book: GymBook; loadedAt
     }
     return (
       <>
-        <Header title={pastDay === null ? 'Start a session' : 'Log a session'} day={pastDay} />
+        <GymHeader title={pastDay === null ? 'Start a session' : 'Log a session'} day={pastDay} />
         <StartList
           sessions={bookFor(state, pastDay === null ? null : book, pastDay ?? today).starts}
           onStart={start}

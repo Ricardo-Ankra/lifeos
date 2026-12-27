@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { addDays, formatLongDay, logDayFor } from '../src/domain/dates';
 import { setProfile } from './profile';
 
 test.use({ storageState: 'e2e/.auth/owner.json' });
@@ -15,6 +16,23 @@ async function openGym(page: Page) {
 const weight = (page: Page, exercise: string, set: number) => page.getByLabel(`${exercise} set ${set} weight (kg)`);
 const reps = (page: Page, exercise: string, set: number) => page.getByLabel(`${exercise} set ${set} reps`);
 const done = (page: Page, exercise: string, set: number) => page.getByRole('checkbox', { name: `${exercise} set ${set} done` });
+
+const row = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });
+const yesterday = () => addDays(logDayFor(new Date()), -1);
+
+/** Opens the latest finished session of that name from the day shown. */
+async function openSession(page: Page, name: string) {
+  await row(page, name).first().getByRole('link').click();
+  await expect(page.getByRole('heading', { name: 'Edit session', level: 1 })).toBeVisible();
+}
+
+/** From the day it is on, and back there. */
+async function deleteSession(page: Page, name: string) {
+  await openSession(page, name);
+  await page.getByRole('button', { name: 'Delete session' }).click();
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page).toHaveURL(/\/today(\?|$)/);
+}
 
 test('logs a session set by set, and names a new best the next time', async ({ page }) => {
   await setProfile(page);
@@ -109,13 +127,7 @@ test('logs a session set by set, and names a new best the next time', async ({ p
   await page.getByRole('link', { name: 'Back to Today' }).click();
   await expect(rows).toHaveCount(2);
   for (const left of [1, 0]) {
-    const remove = page.getByRole('button', { name: 'Delete Chest day' });
-    // The link loaded a whole page, and a tap before its script runs does nothing.
-    await expect(async () => {
-      if (!(await remove.isVisible())) await rows.first().getByRole('button', { name: /^Edit Chest day/ }).click();
-      await expect(remove).toBeVisible({ timeout: 1000 });
-    }).toPass();
-    await remove.click();
+    await deleteSession(page, 'Chest day');
     await expect(rows).toHaveCount(left);
   }
 });
@@ -260,4 +272,276 @@ test('a ticked set is never removed without asking', async ({ page }) => {
   await page.getByRole('button', { name: 'Keep it' }).click();
   await expect(page.getByRole('button', { name: 'Discard' })).toBeFocused();
   await discard(page);
+});
+
+/** One set of 80 kg x 5, ticked and typed in, ready to finish. */
+async function fillSet(page: Page, exercise: string) {
+  await weight(page, exercise, 1).fill('80');
+  await reps(page, exercise, 1).fill('5');
+  await done(page, exercise, 1).check();
+}
+
+/** Finishes the session on the screen and waits for the server to have it. */
+async function finish(page: Page, minutes: string) {
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await page.getByLabel('Minutes').fill(minutes);
+  await page.getByRole('button', { name: 'Save session' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+}
+
+test('a session in progress shows on Today, and Continue opens it', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/today');
+  await expect(page.getByRole('region', { name: 'Gym sessions' })).toHaveCount(0);
+  await startWith(page, 'Back squat');
+  await page.getByLabel('Session name').fill('Leg day');
+  await fillSet(page, 'Back squat');
+
+  await page.getByRole('link', { name: 'Back to Today' }).click();
+  const status = page.getByRole('region', { name: 'Gym sessions' });
+  await expect(status).toContainText('Leg day');
+  await expect(status).toContainText('0 min');
+  await status.getByRole('link', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(/\/gym$/);
+  await expect(page.getByLabel('Session name')).toHaveValue('Leg day');
+  await expect(weight(page, 'Back squat', 1)).toHaveValue('80');
+  await expect(done(page, 'Back squat', 1)).toBeChecked();
+  await discard(page);
+  await page.goto('/today');
+  await expect(status).toHaveCount(0);
+});
+
+test('a finished session is corrected and deleted from its row', async ({ page, context }) => {
+  test.slow(); // many page loads
+  await setProfile(page);
+  await startWith(page, 'Back squat');
+  await page.getByLabel('Session name').fill('Leg day');
+  await fillSet(page, 'Back squat');
+  await finish(page, '40');
+  await page.getByRole('link', { name: 'Back to Today' }).click();
+
+  await openSession(page, 'Leg day');
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  // Still an estimate, so the field is blank and the figure stands beside it.
+  await expect(page.getByLabel('Burnt (kcal)')).toHaveValue('');
+  await expect(page.getByText(/^Estimated at [\d,]+ kcal now\./)).toBeVisible();
+  await weight(page, 'Back squat', 1).fill('90');
+  await page.getByLabel('Minutes').fill('30');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(row(page, 'Leg day')).toContainText('30 min');
+  await expect(row(page, 'Leg day')).toContainText('estimate');
+  await expect(page.getByRole('form', { name: /^Edit Leg day/ })).toHaveCount(0);
+
+  // Going back finds the day as it is now, not as it was before the change.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(row(page, 'Leg day')).toContainText('30 min');
+
+  await openSession(page, 'Leg day');
+  await expect(weight(page, 'Back squat', 1)).toHaveValue('90');
+  await expect(page.getByLabel('Minutes')).toHaveValue('30');
+
+  // What was typed outlasts the list of exercises.
+  await page.getByLabel('Minutes').fill('45');
+  await page.getByLabel('Burnt (kcal)').fill('300');
+  await page.getByRole('radio', { name: 'Hard' }).check({ force: true });
+  await addExercise(page, 'Deadlift');
+  await expect(page.getByLabel('Minutes')).toHaveValue('45');
+  await expect(page.getByLabel('Burnt (kcal)')).toHaveValue('300');
+  await expect(page.getByRole('radio', { name: 'Hard' })).toBeChecked();
+  await fillSet(page, 'Deadlift');
+  await expect(page.getByText('New best')).toHaveCount(0);
+
+  // Without a connection it can be read but not saved.
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  await context.setOffline(true);
+  await expect(page.getByText("You're offline. This needs a connection.")).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Delete session' })).toBeDisabled();
+  await context.setOffline(false);
+
+  // To another day, never one ahead.
+  const today = logDayFor(new Date());
+  await page.getByLabel('Day', { exact: true }).fill(addDays(today, 1));
+  await save.click();
+  await expect(page.getByText('Choose today or an earlier day.')).toBeVisible();
+  await page.getByLabel('Day', { exact: true }).fill(yesterday());
+  await save.click();
+  await expect(page).toHaveURL(new RegExp(`/today\\?day=${yesterday()}$`));
+  await expect(row(page, 'Leg day')).toContainText('45 min');
+  await expect(row(page, 'Leg day')).toContainText('300');
+  await expect(row(page, 'Leg day')).not.toContainText('estimate');
+
+  await openSession(page, 'Leg day');
+  await page.getByRole('button', { name: 'Delete session' }).click();
+  await page.getByRole('button', { name: 'Keep it' }).click();
+  await expect(page.getByRole('button', { name: 'Delete session' })).toBeFocused();
+  await page.getByRole('button', { name: 'Delete session' }).click();
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page).toHaveURL(new RegExp(`/today\\?day=${yesterday()}$`));
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(row(page, 'Leg day')).toHaveCount(0);
+});
+
+/** From yesterday's view to the session screen for that day. */
+async function openGymYesterday(page: Page) {
+  await page.goto(`/today?day=${yesterday()}`);
+  await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
+  await expect(page.getByRole('link', { name: 'Start a gym session' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Log a gym session' }).click();
+  await expect(page).toHaveURL(new RegExp(`/gym\\?day=${yesterday()}$`));
+}
+
+test('logs a session on an earlier day, without a clock', async ({ page }) => {
+  await setProfile(page);
+  await openGymYesterday(page);
+  const dayName = formatLongDay(yesterday());
+  await expect(page.getByText(dayName)).toBeVisible();
+  await page.getByRole('button', { name: 'Start empty' }).click();
+  await expect(page.getByText(dayName)).toBeVisible();
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  await page.getByLabel('Session name').fill('Late legs');
+  await addExercise(page, 'Back squat');
+  await fillSet(page, 'Back squat');
+
+  // Today names the day in place of the minutes, and Continue comes back to it.
+  await page.getByRole('link', { name: 'Back to Today' }).click();
+  const status = page.getByRole('region', { name: 'Gym sessions' });
+  await expect(status).toContainText(`For ${dayName}`);
+  await expect(status).not.toContainText('min');
+  await status.getByRole('link', { name: 'Continue' }).click();
+  await expect(page.getByText(dayName)).toBeVisible();
+  // So does asking again for the same day.
+  await openGymYesterday(page);
+  await expect(page.getByLabel('Session name')).toHaveValue('Late legs');
+
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await expect(page.getByLabel('Minutes')).toHaveValue('');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  await expect(page.getByText('Duration must be from 1 to 1,440 minutes.')).toBeVisible();
+  await page.getByLabel('Minutes').fill('35');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+
+  await page.goto('/today');
+  await expect(page.getByRole('heading', { name: 'Today’s entries' })).toBeVisible();
+  await expect(row(page, 'Late legs')).toHaveCount(0);
+  await page.goto(`/today?day=${yesterday()}`);
+  await expect(row(page, 'Late legs')).toContainText('35 min');
+  await deleteSession(page, 'Late legs');
+  await expect(row(page, 'Late legs')).toHaveCount(0);
+});
+
+test('one session at a time: another day asks for the first to be finished', async ({ page }) => {
+  await setProfile(page);
+  await startWith(page, 'Back squat');
+  await page.getByLabel('Session name').fill('Leg day');
+  await openGymYesterday(page);
+  await expect(page.getByText('Finish or discard Leg day first.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start empty' })).toHaveCount(0);
+  await page.getByRole('main').getByRole('link', { name: 'Continue' }).click();
+  await expect(page).toHaveURL(/\/gym$/);
+  await expect(page.getByLabel('Session name')).toHaveValue('Leg day');
+  await discard(page);
+});
+
+/** A finished session the server will refuse for its burn, put on the phone as if it had been finished there. */
+async function seedRefusable(page: Page, id: string, name: string) {
+  const day = logDayFor(new Date());
+  const session = {
+    id,
+    name,
+    day,
+    startedAt: new Date().toISOString(),
+    exercises: [
+      {
+        exercise: { id: '6b7c1f0e-3a52-4d55-9f0a-0d6a4f0f1c11', name: 'Back squat', kind: 'weighted' },
+        sets: [{ weightKg: 80, reps: 5 }],
+      },
+    ],
+    minutes: 40,
+    hard: false,
+    kcal: 9000,
+  };
+  await page.evaluate(
+    (text) => localStorage.setItem('lifeos-gym-waiting', text),
+    JSON.stringify({ v: 1, waiting: [{ session, refused: null }] }),
+  );
+}
+
+const REFUSED = 'Calories burned must be from 0 to 5,000 kcal.';
+
+test('a refused session is corrected from Today, and then sent', async ({ page }) => {
+  await setProfile(page);
+  const id = crypto.randomUUID();
+  // A session in progress is left alone by all of this.
+  await startWith(page, 'Bench press');
+  await page.getByLabel('Session name').fill('Chest day');
+  await seedRefusable(page, id, 'Leg day');
+  await page.goto('/today');
+  const status = page.getByRole('region', { name: 'Gym sessions' });
+  await expect(status).toContainText('Leg day');
+  await expect(status).toContainText(REFUSED);
+
+  await status.getByRole('link', { name: 'Fix Leg day' }).click();
+  await expect(page).toHaveURL(new RegExp(`/gym\\?fix=${id}$`));
+  await expect(page.getByLabel('Session name')).toHaveValue('Leg day');
+  await expect(page.getByText(REFUSED)).toBeVisible();
+  await expect(page.getByLabel('Burnt (kcal)')).toHaveValue('9000');
+  await page.getByLabel('Burnt (kcal)').fill('');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+
+  // Sent, so its address opens what the screen normally shows.
+  await page.goto(`/gym?fix=${id}`);
+  await expect(page.getByLabel('Session name')).toHaveValue('Chest day');
+  await discard(page);
+
+  await page.goto('/today');
+  await expect(status).toHaveCount(0);
+  await expect(row(page, 'Leg day')).toHaveCount(1);
+  await expect(row(page, 'Leg day')).toContainText('40 min');
+  await deleteSession(page, 'Leg day');
+  await expect(row(page, 'Leg day')).toHaveCount(0);
+});
+
+test('a refused session is deleted only after asking, and a correction that came too late says so', async ({ page, context }) => {
+  await setProfile(page);
+  const id = crypto.randomUUID();
+  await seedRefusable(page, id, 'Leg day');
+  await page.goto('/today');
+  await expect(page.getByText(REFUSED)).toBeVisible();
+
+  // Open twice: the other one sends it first.
+  await page.goto(`/gym?fix=${id}`);
+  await weight(page, 'Back squat', 1).fill('95');
+  const other = await context.newPage();
+  await other.goto(`/gym?fix=${id}`);
+  await other.getByLabel('Burnt (kcal)').fill('300');
+  await other.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(other.getByText('Saved', { exact: true })).toBeVisible();
+  await other.close();
+  // What was being typed is still there, and the save does not pretend to have worked.
+  await expect(weight(page, 'Back squat', 1)).toHaveValue('95');
+  await page.getByLabel('Burnt (kcal)').fill('');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText(/^This session has already been sent/)).toBeVisible();
+  await page.getByRole('link', { name: 'Open Today' }).click();
+  await openSession(page, 'Leg day');
+  await expect(weight(page, 'Back squat', 1)).toHaveValue('80');
+  await page.getByRole('link', { name: 'Back to Today' }).click();
+  await deleteSession(page, 'Leg day');
+  await expect(row(page, 'Leg day')).toHaveCount(0);
+
+  await seedRefusable(page, crypto.randomUUID(), 'Wrong day');
+  await page.goto('/today');
+  await page.getByRole('link', { name: 'Fix Wrong day' }).click();
+  await page.getByRole('button', { name: 'Delete session' }).click();
+  await page.getByRole('button', { name: 'Keep it' }).click();
+  await page.getByRole('button', { name: 'Delete session' }).click();
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByRole('heading', { name: 'Today’s entries' })).toBeVisible();
+  await expect(page.getByText('Wrong day')).toHaveCount(0);
 });

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
-import { dayArrows } from '@/components/day-arrows';
+import { dayArrows, dayHref } from '@/components/day-arrows';
 import { DayRatingPicker } from '@/components/day-rating';
 import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
@@ -18,6 +18,7 @@ import {
   pastDayNote,
   WeekPill,
 } from '@/components/forecast-strip';
+import { GymStatus } from '@/components/gym/gym-status';
 import { BackIcon, ChevronIcon } from '@/components/icons';
 import { SettingsLink } from '@/components/settings-link';
 import { MacroPanel } from '@/components/macro-panel';
@@ -43,9 +44,6 @@ import { listWorkouts } from '@/server/workouts';
 
 const arrowPill =
   'inline-flex min-h-11 items-center gap-1 rounded-full bg-panel px-4 text-[0.9375rem] font-bold text-ink hover:bg-sunken';
-
-/** Where a day opens: today has the plain address, so it stays the one saved for offline use. */
-const dayHref = (day: Day, today: Day) => (day === today ? '/today' : `/today?day=${day}`);
 
 /** Today, or a day gone by, with arrows to step through the days. Days ahead stay on the Week tab. */
 function Header({ day, today }: { day: Day; today: Day }) {
@@ -335,8 +333,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           )}
         </MacroPanel>
 
+        <GymStatus />
+
         {/* Keyed by day, so an open form never carries one day's choice into another. */}
-        <QuickAdd key={day} unit={unit} defaultDay={day} recipes={recipes} room={outlook === null ? null : dayHeadline(outlook, unit).room} eatOut={!past} />
+        <QuickAdd key={day} unit={unit} defaultDay={day} recipes={recipes} room={outlook === null ? null : dayHeadline(outlook, unit).room} isToday={!past} />
 
         <PlannedMeals items={plannedToday} eaters={eaters} unit={unit} today={today} />
 
@@ -400,6 +400,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                       activity: e.w.activity,
                       day: e.w.day,
                       loggedAt: e.w.createdAt.toISOString(),
+                      gymSessionId: e.w.gymSessionId,
                     }}
                   />
                 ),

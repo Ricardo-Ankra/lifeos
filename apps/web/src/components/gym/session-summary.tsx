@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { formatEnergy } from '@/domain/energy';
 import type { FinishedSession } from '@/domain/gym-book';
 import { NEW_BEST_NAMES } from '@/domain/strength-text';
-import { errorText, noteText, pageTitle, panel, primaryButton, sectionTitle } from '../ui';
+import { errorText, noteText, pageTitle, panel, primaryButton, secondaryButton, sectionTitle } from '../ui';
 import type { NewBest } from './draft';
-import { TodayLink } from './gym-link';
+import { GymLink, TodayLink } from './gym-link';
 import type { GymState } from './gym-store';
 
 function Figure({ label, children }: { label: string; children: ReactNode }) {
@@ -53,6 +53,9 @@ export function SessionSummary({
             <>
               <p className={errorText}>{waiting.refused}</p>
               <p className={noteText}>The session is not saved yet. It is kept on this phone.</p>
+              <GymLink fix={session.id} className={`${secondaryButton} mt-3`}>
+                Fix
+              </GymLink>
             </>
           )}
         </div>
