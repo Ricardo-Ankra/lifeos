@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addSession, emptyBook, findExercise, type FinishedSession } from '@/domain/gym-book';
-import { bookFor, createGymStore, type GymState } from './gym-store';
+import { bookFor, createGymStore, type GymState, type GymStore } from './gym-store';
 import { BOOK_KEY, DAY, DRAFT_KEY, draftOf, finished, phoneStorage, WAITING_KEY } from './gym-test-helpers';
 
 const waitingIds = (state: GymState) => state.waiting.map((w) => w.session.id);
@@ -47,7 +47,7 @@ describe('what the phone keeps', () => {
     const storage = phoneStorage();
     const store = createGymStore(storage);
     store.start(draftOf('a'));
-    store.discard();
+    store.discard('a');
     expect(store.getState().draft).toBeNull();
     expect(createGymStore(storage).getState().draft).toBeNull();
     expect(store.start(draftOf('b'))).toBe(true);
@@ -58,10 +58,40 @@ describe('what the phone keeps', () => {
     for (const id of ['a', 'b', 'c']) store.finish(finished(id));
     store.refuse('b', 'No.');
     store.start(draftOf('d'));
-    store.correct(finished('b', { minutes: 30 }));
+    expect(store.correct(finished('b', { minutes: 30 }))).toBe(true);
     expect(waitingIds(store.getState())).toEqual(['a', 'b', 'c']);
     expect(store.getState().waiting[1]).toEqual({ session: finished('b', { minutes: 30 }), refused: null });
     expect(store.getState().draft?.id).toBe('d');
+  });
+
+  it.each<[string, (store: GymStore) => void]>([
+    ['still waits unrefused', () => {}],
+    ['has been sent', (store) => store.sent(saved('a'), bookWith(finished('a')), 1)],
+    ['was dropped', (store) => store.drop('a')],
+  ])('does not correct a session that %s', (_what, before) => {
+    const storage = phoneStorage();
+    const store = createGymStore(storage);
+    store.finish(finished('a'));
+    before(store);
+    const state = store.getState();
+    const texts = new Map(storage.items);
+    expect(store.correct(finished('a', { minutes: 30 }))).toBe(false);
+    expect(store.getState()).toBe(state);
+    expect(storage.items).toEqual(texts);
+  });
+
+  it('does not correct a refused session the other tab has corrected and sent', () => {
+    const storage = phoneStorage();
+    const app = createGymStore(storage);
+    app.finish(finished('a'));
+    app.refuse('a', 'No.');
+    const tab = createGymStore(storage);
+    expect(tab.correct(finished('a', { minutes: 40 }))).toBe(true);
+    expect(app.correct(finished('a', { minutes: 30 }))).toBe(false);
+    expect(app.getState().waiting).toEqual([{ session: finished('a', { minutes: 40 }), refused: null }]);
+    tab.sent(saved('a'), bookWith(), 1);
+    expect(app.correct(finished('a', { minutes: 30 }))).toBe(false);
+    expect(createGymStore(storage).getState().waiting).toEqual([]);
   });
 
   it('drops one waiting session', () => {
@@ -98,7 +128,7 @@ describe('what the phone keeps', () => {
     expect(store.getState()).not.toBe(before);
     expect(heard).toHaveBeenCalledTimes(1);
     leave();
-    store.discard();
+    store.discard('a');
     expect(heard).toHaveBeenCalledTimes(1);
   });
 
@@ -107,7 +137,7 @@ describe('what the phone keeps', () => {
     const store = createGymStore(storage);
     const before = store.getState();
     store.change({ type: 'rename', name: 'Push' });
-    store.discard();
+    store.discard('a');
     expect(store.getState()).toBe(before);
     expect(storage.log).toEqual([]);
   });
@@ -221,6 +251,15 @@ describe('stored text that cannot be read', () => {
     expect(storage.items.get(`${WAITING_KEY}-unreadable`)).toBe(text);
   });
 
+  it('keeps a draft whose book cannot be read, with an empty book', () => {
+    const storage = phoneStorage({ [DRAFT_KEY]: stored('draft', { ...draftOf('a'), book: { upTo: DAY } }) });
+    const store = createGymStore(storage);
+    expect(store.getState()).toMatchObject({ unreadable: false, storageWorks: true });
+    expect(store.getState().draft).toEqual({ ...draftOf('a'), book: emptyBook(DAY) });
+    store.change({ type: 'rename', name: 'Push' });
+    expect(createGymStore(storage).getState().draft?.name).toBe('Push');
+  });
+
   it('never loses an earlier unreadable copy to a later or an empty one', () => {
     const copy = `${DRAFT_KEY}-unreadable`;
     const storage = phoneStorage({ [DRAFT_KEY]: '{first' });
@@ -294,6 +333,18 @@ describe('storage that refuses', () => {
     expect(waitingIds(store.getState())).toEqual(['a']);
   });
 
+  it('does not warn when only the book could not be written', () => {
+    const storage = phoneStorage();
+    storage.refused.add(BOOK_KEY);
+    const store = createGymStore(storage);
+    store.offerBook(bookWith(finished('old')), 1);
+    store.start(draftOf('a'));
+    expect(store.getState()).toMatchObject({ book: { loadedAt: 1 }, storageWorks: true });
+    storage.refused.add(DRAFT_KEY);
+    store.change({ type: 'rename', name: 'Push' });
+    expect(store.getState().storageWorks).toBe(false);
+  });
+
   it('writes everything it holds as soon as storage takes it again', () => {
     const storage = phoneStorage();
     const store = createGymStore(storage);
@@ -338,6 +389,81 @@ describe('storage that refuses', () => {
   });
 });
 
+describe('a draft in storage that is not the one on the screen', () => {
+  /** Both ways it comes about: `store` has b in progress, unwritten, and storage has a. */
+  const cases: [string, () => { storage: ReturnType<typeof phoneStorage>; store: GymStore }][] = [
+    [
+      'the first read failed',
+      () => {
+        const storage = phoneStorage();
+        createGymStore(storage).start(draftOf('a'));
+        let blocked = true;
+        const store = createGymStore({
+          ...storage,
+          getItem: (key) => {
+            if (blocked) throw new Error('SecurityError');
+            return storage.getItem(key);
+          },
+        });
+        store.start(draftOf('b'));
+        blocked = false;
+        return { storage, store };
+      },
+    ],
+    [
+      'this tab could not write when the other one started',
+      () => {
+        const storage = phoneStorage();
+        const store = createGymStore(storage);
+        storage.refused.add('*');
+        store.start(draftOf('b'));
+        storage.refused.clear();
+        createGymStore(storage).start(draftOf('a'));
+        return { storage, store };
+      },
+    ],
+  ];
+
+  it.each(cases)('is not written over, and the screen says its own is not saved, when %s', (_why, make) => {
+    const { storage, store } = make();
+    store.change({ type: 'rename', name: 'Push' });
+    expect(store.getState()).toMatchObject({ draft: { id: 'b', name: 'Push' }, storageWorks: false });
+    expect(createGymStore(storage).getState().draft?.id).toBe('a');
+  });
+
+  it.each(cases)('is in progress once the one on the screen is finished, when %s', (_why, make) => {
+    const { storage, store } = make();
+    store.change({ type: 'rename', name: 'Push' });
+    store.finish(finished('b'));
+    for (const { getState } of [store, createGymStore(storage)]) {
+      expect(getState()).toMatchObject({ draft: { id: 'a' }, storageWorks: true });
+      expect(waitingIds(getState())).toEqual(['b']);
+    }
+  });
+
+  it.each(cases)('is in progress once the one on the screen is discarded, when %s', (_why, make) => {
+    const { storage, store } = make();
+    store.discard('b');
+    expect(store.getState()).toMatchObject({ draft: { id: 'a' }, storageWorks: true });
+    expect(createGymStore(storage).getState().draft?.id).toBe('a');
+  });
+
+  it('no longer stands in the way once the other tab has finished it', () => {
+    const { storage, store } = cases[1][1]();
+    store.reload();
+    const tab = createGymStore(storage);
+    // The other tab closes before it can remove the draft.
+    storage.dieAfter(1);
+    tab.finish(finished('a'));
+    storage.openAgain();
+    store.reload();
+    expect(store.getState()).toMatchObject({ draft: { id: 'b' }, storageWorks: true });
+    const again = createGymStore(storage).getState();
+    expect(again.draft?.id).toBe('b');
+    expect(waitingIds(again)).toEqual(['a']);
+  });
+});
+
 describe('two tabs over the same storage', () => {
   it('adds to the waiting list the other tab wrote', () => {
     const storage = phoneStorage();
@@ -364,6 +490,31 @@ describe('two tabs over the same storage', () => {
     app.finish(finished('a'));
     tab.change({ type: 'rename', name: 'Late' });
     expect(createGymStore(storage).getState()).toMatchObject({ draft: null, waiting: [{ session: { id: 'a' } }] });
+  });
+
+  it('discards only the draft it was asked to', () => {
+    const storage = phoneStorage();
+    const app = createGymStore(storage);
+    app.start(draftOf('a'));
+    const tab = createGymStore(storage);
+    tab.discard('a');
+    tab.start(draftOf('b'));
+    // This tab still shows a.
+    app.discard('a');
+    expect(app.getState().draft?.id).toBe('b');
+    expect(createGymStore(storage).getState().draft?.id).toBe('b');
+  });
+
+  it('starts the next session when the other tab closed half way through finishing one', () => {
+    const storage = phoneStorage();
+    const app = createGymStore(storage);
+    const tab = createGymStore(storage);
+    tab.start(draftOf('a'));
+    storage.dieAfter(1);
+    tab.finish(finished('a'));
+    storage.openAgain();
+    expect(app.start(draftOf('b'))).toBe(true);
+    expect(createGymStore(storage).getState()).toMatchObject({ draft: { id: 'b' }, waiting: [{ session: { id: 'a' } }] });
   });
 
   it('keeps the results of this visit when the other tab changes something', () => {

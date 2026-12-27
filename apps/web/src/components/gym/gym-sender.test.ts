@@ -184,11 +184,41 @@ describe('sendAll', () => {
     expect(sent).toEqual(['a']);
   });
 
+  it('turns down a correction while the session is on its way, so none is lost unnoticed', async () => {
+    const corrected: boolean[] = [];
+    const { store, sender, waiting } = setUp(async (s) => {
+      corrected.push(store.correct(finished('a', { minutes: 30 })));
+      return ok(s);
+    });
+    store.finish(finished('a'));
+    await sender.sendAll();
+    corrected.push(store.correct(finished('a', { minutes: 30 })));
+    expect(corrected).toEqual([false, false]);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('takes a saved session off once, under the id it was sent with, when the answer spells the id differently', async () => {
+    let answers = 0;
+    const { store, sent, sender, waiting } = setUp(async (s) => {
+      // Ends the test, not the machine, if it is ever sent without end.
+      if (++answers > 3) return undefined;
+      return ok({ ...s, id: s.id.toLowerCase() });
+    });
+    store.finish(finished('A'));
+    store.finish(finished('B'));
+    await sender.sendAll();
+    expect(sent).toEqual(['A', 'B']);
+    expect(waiting()).toEqual([]);
+    expect(store.getState().results).toMatchObject({ A: { id: 'A' }, B: { id: 'B' } });
+  });
+
   it('does not mark a correction with the refusal of the version before it', async () => {
     const { storage, store, sent, sender, waiting } = setUp(async (s) => {
       if (s.kcal !== 9000) return ok(s);
       // The other tab had this refused first, and the owner corrected it there.
-      createGymStore(storage).correct(finished('a'));
+      const tab = createGymStore(storage);
+      tab.refuse('a', 'Too much.');
+      tab.correct(finished('a'));
       return { refused: 'Too much.' };
     });
     store.finish(finished('a', { kcal: 9000 }));

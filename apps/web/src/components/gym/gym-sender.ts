@@ -36,7 +36,8 @@ export function createGymSender({
       if (!next) break;
       const result = await settleWithin<SendResult | undefined>(SEND_TIMEOUT_MS, () => send(next), undefined);
       if (result && 'saved' in result) {
-        store.sent(result.saved, result.book, result.loadedAt);
+        // By the id it was sent with. Left waiting under another spelling, it would be sent without end.
+        store.sent({ ...result.saved, id: next.id }, result.book, result.loadedAt);
         anySaved = true;
       } else if (result && 'refused' in result) {
         store.reload();

@@ -24,9 +24,14 @@ export type GymStore = {
   /** False when a session is already in progress. */
   start(d: Draft): boolean;
   change(a: DraftAction): void;
-  discard(): void;
+  /** Does nothing when another session is in progress by now. */
+  discard(id: string): void;
   finish(s: FinishedSession): void;
-  correct(s: FinishedSession): void;
+  /**
+   * Replaces a refused session, to be sent again. False, with nothing changed, for any other: it may be on
+   * its way or saved already, and the server answers a repeated id with what it saved first.
+   */
+  correct(s: FinishedSession): boolean;
   drop(id: string): void;
   sent(saved: SavedSession, book: GymBook, loadedAt: number): void;
   refuse(id: string, message: string): void;
@@ -73,7 +78,7 @@ const isBook = (v: unknown) =>
 const isDraftSet = (v: unknown) =>
   isFields(v) && isText(v.weight) && isText(v.reps) && (v.doneAt === null || isTime(v.doneAt));
 const isDraft = (v: unknown) =>
-  isFields(v) && isSession(v, isDraftSet) && typeof v.live === 'boolean' && isBook(v.book);
+  isFields(v) && isSession(v, isDraftSet) && typeof v.live === 'boolean';
 
 function readWaiting(v: unknown): Waiting | null {
   if (!isFields(v) || !isTextOrNull(v.refused) || !isFields(v.session) || !isSession(v.session)) return null;
@@ -100,7 +105,10 @@ function valueIn(raw: string, part: Part): unknown {
 function readDraft(raw: string | null): Read<Draft | null> {
   if (!raw) return { value: null, whole: true };
   const value = valueIn(raw, 'draft');
-  return isDraft(value) ? { value: value as Draft, whole: true } : { value: null, whole: false };
+  if (!isDraft(value)) return { value: null, whole: false };
+  const draft = value as Draft;
+  // The book only serves the marks, so a bad one does not cost the session.
+  return { value: isBook(draft.book) ? draft : { ...draft, book: emptyBook(draft.day) }, whole: true };
 }
 
 /** A session that cannot be read does not hold back the ones that can. */
@@ -142,6 +150,8 @@ export function createGymStore(storage: Pick<Storage, 'getItem' | 'setItem' | 'r
   const texts: Partial<Record<Part, string | null>> = {};
   // Text that could not be read and is not copied yet, so its key must not be written over.
   const uncopied = new Map<Part, string>();
+  // A stored draft that turned up while this tab had another one it had not been able to write.
+  let other: Draft | null = null;
   const listeners = new Set<() => void>();
 
   const set = (patch: Partial<GymState>) => {
@@ -162,7 +172,9 @@ export function createGymStore(storage: Pick<Storage, 'getItem' | 'setItem' | 'r
       const { value, whole } = readDraft(text);
       if (!whole) setAside(part, text!);
       stored.draft = value;
+      other = null;
       if (written || !state.draft) set({ draft: value });
+      else if (value?.id !== state.draft.id) other = value;
     } else if (part === 'waiting') {
       const { value, whole } = readWaitingList(text);
       if (!whole) setAside(part, text!);
@@ -211,7 +223,19 @@ export function createGymStore(storage: Pick<Storage, 'getItem' | 'setItem' | 'r
     }
   };
 
+  /** Finished means no longer in progress, also when the app closed before the draft could go. */
+  const settleDraft = () => {
+    if (state.draft && holds(state.waiting, state.draft.id)) set({ draft: null });
+    if (other && holds(state.waiting, other.id)) other = null;
+    if (other && !state.draft) {
+      set({ draft: other });
+      other = null;
+    }
+  };
+
   const writeDraft = () => {
+    // Kept where it is until the one on the screen is finished or discarded. `storageWorks` says that one is not saved.
+    if (other) return;
     // When the waiting list could not be written, the old draft is the only stored copy of a finished session.
     const id = stored.draft?.id;
     if (id !== undefined && holds(state.waiting, id) && !holds(stored.waiting, id)) return;
@@ -231,19 +255,19 @@ export function createGymStore(storage: Pick<Storage, 'getItem' | 'setItem' | 'r
   const update = (change: (s: GymState) => Partial<GymState>) => {
     const before = state;
     const readable = read();
+    settleDraft();
     set(change(state));
-    // Finished means it is no longer in progress, also when the app closed before the draft could go.
-    if (state.draft && holds(state.waiting, state.draft.id)) set({ draft: null });
+    settleDraft();
     // Unread storage may hold a session this tab has not seen, so it is not written over.
     if (readable) save();
-    set({ storageWorks: readable && uncopied.size === 0 && PARTS.every((part) => state[part] === stored[part]) });
+    // Not the book: it can be loaded again, and the warning is about losing a session.
+    const kept = state.draft === stored.draft && state.waiting === stored.waiting;
+    set({ storageWorks: readable && uncopied.size === 0 && kept });
     if (state !== before) for (const fn of [...listeners]) fn();
   };
 
   const reload = () => update(() => ({}));
   reload();
-
-  const putWaiting = (session: FinishedSession) => update((s) => ({ waiting: put(s.waiting, session) }));
 
   return {
     getState: () => state,
@@ -264,9 +288,16 @@ export function createGymStore(storage: Pick<Storage, 'getItem' | 'setItem' | 'r
       return started;
     },
     change: (action) => update((s) => ({ draft: s.draft && changeDraft(s.draft, action) })),
-    discard: () => update(() => ({ draft: null })),
-    finish: putWaiting,
-    correct: putWaiting,
+    discard: (id) => update((s) => (s.draft?.id === id ? { draft: null } : {})),
+    finish: (session) => update((s) => ({ waiting: put(s.waiting, session) })),
+    correct(session) {
+      let corrected = false;
+      update((s) => {
+        corrected = s.waiting.some((w) => w.session.id === session.id && w.refused !== null);
+        return corrected ? { waiting: put(s.waiting, session) } : {};
+      });
+      return corrected;
+    },
     drop: (id) => update((s) => (holds(s.waiting, id) ? { waiting: s.waiting.filter((w) => w.session.id !== id) } : {})),
     sent: (saved, book, loadedAt) =>
       update((s) => ({
