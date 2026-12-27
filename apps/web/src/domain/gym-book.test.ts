@@ -176,5 +176,9 @@ it('mutates none of its inputs', () => {
 it('has no two starter exercises of the same name', () => {
   const names = STARTER_EXERCISES.map((exercise) => normaliseName(exercise.name));
   expect(new Set(names).size).toBe(names.length);
-  expect(names).toHaveLength(42);
+  expect(names).toHaveLength(41);
 });
+
+// The weight on such a machine is help, so more of it would read as a new best.
+it('has no assisted exercise to start from', () =>
+  expect(STARTER_EXERCISES.filter(({ name }) => /assisted/i.test(name))).toEqual([]));

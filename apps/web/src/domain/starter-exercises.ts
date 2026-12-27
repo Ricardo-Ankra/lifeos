@@ -36,7 +36,6 @@ const WEIGHTED = [
   'Hammer curl',
   'Tricep pushdown',
   'Skull crusher',
-  'Assisted pull-up',
 ];
 
 const BODYWEIGHT = [

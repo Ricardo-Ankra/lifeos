@@ -75,8 +75,11 @@ describe('newBestMarks', () => {
     [s(60, 1), null],
   ] as const)('%o', (set, mark) => expect(newBestMarks('weighted', before, [set])).toEqual([mark]));
 
-  it('counts an estimate exactly half a kilo higher', () =>
-    expect(newBestMarks('weighted', of('weighted', s(75, 2)), [s(69, 5)])).toEqual(['estimated']));
+  it.each([
+    [s(75, 2), s(69, 5)],
+    [s(26.5, 6), s(25.5, 8)], // 31.8 to 32.3, which floating point makes a hair under half a kilo
+  ])('counts an estimate exactly half a kilo higher: %o, then %o', (earlier, set) =>
+    expect(newBestMarks('weighted', of('weighted', earlier), [set])).toEqual(['estimated']));
   it('names a tested max once there is an earlier single', () =>
     expect(newBestMarks('weighted', of('weighted', s(85, 1)), [s(90, 1)])).toEqual(['tested']));
   it('compares with ticked sets above it in the same session', () =>

@@ -12,7 +12,8 @@ const BEST_KINDS: Record<ExerciseKind, BestKind[]> = {
   weighted: ['tested', 'estimated', 'heaviest'],
   bodyweight: ['reps', 'added'],
 };
-const NEW_ESTIMATE_MARGIN_KG = 0.5;
+// Less a hair, because in floating point a rise of exactly 0.5 kg can come out just under it.
+const NEW_ESTIMATE_MARGIN_KG = 0.5 - 1e-9;
 
 /** Epley's formula, unrounded. Above 10 reps it gets unreliable. */
 export function estimatedMax({ weightKg, reps }: SetFigures): number | null {
