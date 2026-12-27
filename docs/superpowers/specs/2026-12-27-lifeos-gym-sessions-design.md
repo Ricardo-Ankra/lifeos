@@ -61,7 +61,7 @@ Start a session
 
 Choosing a row copies that session's exercises in order, with its sets filled in but not ticked. Names match without regard to capitals or outer spaces.
 
-While a session is in progress, Today shows a line above the quick actions, "Chest and triceps, 32 min · Continue", and Start a gym session opens it. There is one session in progress at a time.
+While a session is in progress, Today shows a line above the quick actions, "Chest and triceps, 32 min · Continue", and Start a gym session opens it. There is one session in progress at a time, live or for an earlier day. Asking for another says "Finish or discard Chest and triceps first" with a link to it. *(Claude's call.)*
 
 ### 4.2 The session screen
 
@@ -83,7 +83,7 @@ Pull-ups                 last: 9, 8, 6
 - Ticking a set records it. If the figures are right, one tap is all it takes. Ticking again unticks it. Weight and reps can be changed before or after.
 - Weight accepts a comma or a point, following the app's rule for figure fields. It is from 0 to 500 kg. Reps are a whole number from 1 to 200.
 - Add set copies the set above it. A set can be removed. An exercise can be removed, moved up or down, or added.
-- "Last" shows the ticked sets from the most recent session that had that exercise, under any session name.
+- "Last" shows the sets from the most recent session that had that exercise, under any session name.
 - The name can be changed at any time. An empty session is called "Gym session" until it is named.
 - **Discard** asks for confirmation, then drops the session.
 
@@ -111,17 +111,17 @@ Afterwards the owner sees a summary: sets, minutes, burn, and each new best by n
 
 ### 4.5 On Today, afterwards
 
-The session is one workout row in the day's entries, with its name, minutes and burn. Tapping it opens the finished session, where sets, name, minutes, effort, burn and day can be edited, or the session deleted after a confirmation. Deleting takes its sets, its workout and any bests that came from it. It does not open the short workout form that other workouts use, so the two can never disagree.
+The session is one workout row in the day's entries, with its name, minutes and burn. Tapping it opens the finished session, where sets, name, minutes, effort, burn and day can be edited, or the session deleted after a confirmation. Deleting takes its sets, its workout and any bests that came from it. It does not open the short workout form that other workouts use, so the two can never disagree. Editing a finished session needs a connection, does not use the place of the session in progress, and shows no "New best" marks. *(Claude's call.)*
 
 A finished session not yet sent shows on Today as "Chest and triceps · Waiting to send", outside the balance, because the server does not know about it yet.
 
 ### 4.6 A session on an earlier day
 
-In a past day's view the button reads **Log a gym session**. It opens the same screen for that day, without the running clock, and Finish asks for the minutes. This keeps to the rule that anything on Today can be done for a day gone by. *(Claude's call.)*
+In a past day's view the button reads **Log a gym session**. It opens the same screen for that day, without the running clock, and Finish asks for the minutes. Past sessions to copy, "last" and "New best" all look only at sessions up to that day, so logging Tuesday on a Friday never copies or compares with Friday. Opening the screen for an earlier day needs a connection; once open, it is kept and sent like any other session. This keeps to the rule that anything on Today can be done for a day gone by. *(Claude's call.)*
 
 ### 4.7 Bests, on Progress
 
-A **Strength** panel sits under Weight. It lists exercises with at least one set, most recently trained first, up to five, then "All exercises". Each row has one main figure and its date:
+A **Strength** panel sits under Weight. It lists exercises with at least one set or earlier best, latest first, up to five, then "All exercises". Each row has one main figure and its date:
 
 ```
 Strength
@@ -130,7 +130,9 @@ Strength
   All exercises  >
 ```
 
-Tapping one opens its page: its bests, a line of its main figure by session (the way the weight line is drawn), and its past sessions with their sets. An empty panel says "Log a gym session and your bests show here."
+Tapping one opens its page: its bests, a line of its main figure by session (the way the weight line is drawn), and its past sessions with their sets. An empty panel says "Log a gym session and your bests show here." and still has the All exercises link.
+
+**All exercises** is a search over the owner's exercises and the starter list, and can add a new one. Any of them opens its page, so an earlier best can be put in before the exercise has ever been logged. *(Claude's call.)*
 
 On the exercise page, **Add an earlier best** takes a weight, reps and a date from before the owner used LifeOS. It counts for bests but is not a session, a workout or "last time", and it can be deleted. *(Claude's call: otherwise the first weeks would announce "bests" the owner passed long ago.)*
 
@@ -147,15 +149,16 @@ On the exercise page, **Add an earlier best** takes a weight, reps and a date fr
 - The formula is Epley's. Sets above 10 reps are left out because the estimate gets unreliable there. *(Claude's call.)*
 - The main figure for a weighted exercise is the higher of tested and estimated, labelled as whichever it is. With neither (only sets above 10 reps), it is the heaviest set. For bodyweight it is most reps.
 - Bests are always worked out from the saved sets, never stored, so correcting a typing mistake corrects the best.
-- **New best** shows on a ticked set that beats every earlier set for that exercise, including earlier ones in the same session. A tie is not a best. An exercise's first ever session shows none, since everything would be one. A set that beats more than one shows once, naming the tested 1 rep max first, then estimated, then heaviest; for bodyweight, reps first.
+- **New best** shows on a ticked set that beats the standing figure of the same kind for that exercise, counting earlier sets in the same session and earlier bests the owner put in. There must be a figure from before the session to beat. An exercise's first session therefore shows none unless an earlier best was put in, and a first light single after months of fives is not announced as a 1 rep max. A tie is not a best. *(Claude's call.)*
+- "Earlier" and "last" go by the session's day, then by when it started. A session logged for an earlier day comes after any already on that day. A set that beats more than one shows once, naming the tested 1 rep max first, then estimated, then heaviest; for bodyweight, reps first.
 - The estimated best is compared before rounding, and called new only when it is at least 0.5 kg higher.
-- On the phone, "New best" uses the figures loaded with the page. The server's figures decide what Progress shows.
+- On the phone, "New best" uses the figures loaded with the page plus any finished sessions still waiting to be sent. The server's figures decide what Progress shows.
 
 ## 6. Saving and connection
 
 - The session in progress is written to the phone on every change, and is there after the app is closed or the phone restarts.
 - `/gym` opens without a connection from the copy last loaded, like Today and Progress, with the exercises, past sessions and bests it had then. Reaching it from Today by tapping must work offline too.
-- A finished session waits on the phone and is sent when there is a connection and LifeOS is open. More than one can wait.
+- A finished session waits on the phone and is sent when there is a connection and LifeOS is open. More than one can wait. Until they are sent, waiting sessions count as history on the phone: for the sessions to copy, "last", "New best" and any exercises added in them. The rules in section 5 must therefore give the same answers on the phone and on the server.
 - Each session gets its id on the phone. Sending the same one twice saves it once.
 - If the server refuses a session, it stays on the phone, Today says so, and it can be opened, corrected and sent again. This differs from the current offline queue, which drops refused changes.
 - The session, its sets and its workout are saved together or not at all.
