@@ -1,4 +1,5 @@
 // LifeOS service worker. Bump CACHE whenever the caching rules below change, or the offline page does.
+// A new CACHE also clears the saved session screen, so /gym needs a connection until it is next opened with one.
 const CACHE = 'lifeos-v5';
 const OFFLINE_URL = '/offline';
 const GYM = '/gym';
@@ -41,18 +42,14 @@ async function cacheFirst(request) {
   return response;
 }
 
-async function fetchAndSave(request) {
-  const response = await fetch(request);
-  if (isCacheable(response)) {
-    const cache = await caches.open(CACHE);
-    await cache.put(request, response.clone());
-  }
-  return response;
-}
-
 async function pageNetworkFirst(request) {
   try {
-    return await fetchAndSave(request);
+    const response = await fetch(request);
+    if (isCacheable(response)) {
+      const cache = await caches.open(CACHE);
+      await cache.put(request, response.clone());
+    }
+    return response;
   } catch {
     return (await caches.match(request)) || (await sameWeek(request)) || (await caches.match(OFFLINE_URL));
   }
@@ -76,15 +73,43 @@ async function sameWeek(request) {
   return match && cache.match(match);
 }
 
+// Fetches a page and waits for all of it, so one that breaks off halfway counts as no answer.
+async function fetchWholePage(request) {
+  const response = await fetch(request);
+  if (!isCacheable(response)) return { response };
+  const copy = response.clone();
+  return { response, copy, html: await response.clone().text() };
+}
+
+// The addresses in the inline data are written with their & escaped another way than in the tags.
+function staticFilesIn(html) {
+  const text = html.replace(/&amp;|\\+u0026/g, '&');
+  return [...new Set(text.match(/\/_next\/static\/[^"'\\\s<>()]+/g))];
+}
+
+// A page that comes late is never drawn, so nothing else has fetched its files, and without them it
+// would not run offline. The page is therefore saved last, and the old copy stays if a file is missing.
+async function saveWithFiles(request, { copy, html }) {
+  await Promise.all(
+    staticFilesIn(html).map(async (file) => {
+      if (!isCacheable(await cacheFirst(file))) throw new Error(`Not saved: ${file}`);
+    }),
+  );
+  const cache = await caches.open(CACHE);
+  await cache.put(request, copy);
+}
+
 // In a gym the signal is often too weak to answer but not gone, so the session screen does not wait
 // for the network to fail. Only the plain address is saved: its copy also answers `?fix=`, which the
 // screen reads for itself.
 async function gymPage(event) {
   const { request } = event;
+  const isPlain = new URL(request.url).search === '';
   const saved = () => caches.match(request, { ignoreSearch: true });
-  const network = new URL(request.url).search ? fetch(request) : fetchAndSave(request);
-  // An answer that comes too late for this visit is still saved for the next one.
-  event.waitUntil(network.catch(() => {}));
+  const page = fetchWholePage(request);
+  const network = page.then(({ response }) => response);
+  // Apart from the answer: saving neither holds it up nor spoils it, and goes on after it.
+  event.waitUntil(page.then((whole) => isPlain && whole.copy && saveWithFiles(request, whole)).catch(() => {}));
   const savedAfterWait = new Promise((resolve) => setTimeout(resolve, GYM_WAIT_MS))
     .then(saved)
     .then((copy) => copy || network);

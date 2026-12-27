@@ -185,6 +185,12 @@ test('a confirm made offline syncs', async ({ page, context }) => {
 const gymStatus = (page: Page) => page.getByRole('region', { name: 'Gym sessions' });
 const entryRow = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });
 
+/** Also waits for the copy, which the worker saves after the page has opened, once it has every script. */
+async function loadGymForOffline(page: Page) {
+  await loadForOffline(page, '/gym');
+  await expect.poll(() => page.evaluate(async () => (await caches.match('/gym')) !== undefined)).toBe(true);
+}
+
 /** From Today to the session screen, the way the owner gets there. */
 async function openGym(page: Page) {
   await page.goto('/today');
@@ -229,7 +235,7 @@ test('a gym session is logged offline, counts as history, and is sent once there
 }) => {
   test.slow(); // many page loads
   await setProfile(page);
-  await loadForOffline(page, '/gym');
+  await loadGymForOffline(page);
   await page.goto('/today');
   await expect(page.locator('dt:has-text("Eaten")')).toBeVisible();
 
@@ -268,7 +274,7 @@ test('a gym session in progress outlives closing the app offline, and its summar
 }) => {
   test.slow(); // many page loads
   await setProfile(page);
-  await loadForOffline(page, '/gym');
+  await loadGymForOffline(page);
   await page.goto('/today');
   await context.setOffline(true);
   await openGym(page);
@@ -293,7 +299,7 @@ test('a gym session in progress outlives closing the app offline, and its summar
 
 test('a gym session finished offline is sent when the app is opened again with a connection', async ({ page, context }) => {
   await setProfile(page);
-  await loadForOffline(page, '/gym');
+  await loadGymForOffline(page);
   await context.setOffline(true);
   await page.goto('/gym');
   await logSet(page, 'Offline pull', 'Meadows row');
@@ -311,7 +317,7 @@ test('a gym session finished offline is sent when the app is opened again with a
 
 test('a refused gym session opens to be fixed offline', async ({ page, context }) => {
   await setProfile(page);
-  await loadForOffline(page, '/gym');
+  await loadGymForOffline(page);
   await context.setOffline(true);
   await page.goto('/gym');
   await logSet(page, 'Offline arms', 'Drag curl');
