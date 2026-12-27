@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { Day } from './dates';
 import {
+  averageBodyFat,
   checkGoal,
   currentWeight,
   dailyTargetIntake,
   defaultMacros,
+  leanKg,
   minOwnerFloor,
   safetyFloor,
   sevenDayAverage,
@@ -80,5 +83,20 @@ describe('currentWeight', () => {
     expect(currentWeight(w, 100)).toBe(89);
     expect(currentWeight([], 100)).toBe(100);
     expect(currentWeight([], null)).toBeNull();
+  });
+});
+
+describe('averageBodyFat', () => {
+  it('averages body fat over the 56 days ending on the day asked', () => {
+    const w = (day: Day, bodyFatPct: number | null) => ({ day, weightKg: 80, bodyFatPct });
+    const all = [w('2026-10-25', 30), w('2026-10-26', 20), w('2026-12-01', null), w('2026-12-20', 18), w('2026-12-21', 5)];
+    expect(averageBodyFat(all, '2026-12-20')).toBe(19); // 25 Oct is day 57, 21 Dec is later
+    expect(averageBodyFat([w('2026-12-20', null)], '2026-12-20')).toBeNull();
+  });
+});
+
+describe('leanKg', () => {
+  it('is the weight that is not fat', () => {
+    expect(leanKg({ weightKg: 80, bodyFatPct: 20 })).toBe(64);
   });
 });

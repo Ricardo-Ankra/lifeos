@@ -78,6 +78,17 @@ describe('week forecast', () => {
     expect(sunday.bmrKcal).toBe(10 * 85 + 6.25 * 180 - 5 * 35 + 5);
   });
 
+  it('works out the burn from lean mass once there is a body fat reading, and leaves earlier weeks', async () => {
+    await fillProfile();
+    await upsertWeighIn(db, userId, WEEK, 90, now, { bodyFatPct: 10 });
+    const week = await loadWeekForecast(db, userId, WEEK, now);
+    if (week.status !== 'ok') throw new Error('expected ok');
+    expect(week.bmrKcal).toBeCloseTo(2119.6, 6); // 370 + 21.6 x 81
+    const before = await loadWeekForecast(db, userId, '2026-12-07', now);
+    if (before.status !== 'ok') throw new Error('expected ok');
+    expect(before.bmrKcal).toBe(1905);
+  });
+
   it('carries a shortfall once and is idempotent', async () => {
     await fillProfile();
     await upsertWeighIn(db, userId, WEEK, 90, now);

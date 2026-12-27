@@ -1,20 +1,18 @@
 import { and, eq, gt, gte, lte } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { foodLog, manualWorkout, planWeek, weighIn } from '@/db/schema';
-import { addDays, ageOn, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
-import { baselineBurn, bmr, formatEnergy, type EnergyUnit } from '@/domain/energy';
+import { foodLog, manualWorkout, planWeek } from '@/db/schema';
+import { addDays, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
+import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { computeDayMacros, type DayMacros } from '@/domain/macros';
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
-import { currentWeight, defaultMacros, safetyFloor, weeklyTargetDeficit } from '@/domain/targets';
+import { defaultMacros, weeklyTargetDeficit } from '@/domain/targets';
+import { loadBody, type Missing } from './body';
 import { listDayRatings } from './day-ratings';
 import { ValidationError } from './errors';
 import { ownerPlannedForForecast } from './plan';
-import { getProfile } from './profile';
 import { checkWeekStart } from './schemas';
 
 export { NotFoundError, ValidationError } from './errors';
-
-type Missing = 'sex' | 'birthDate' | 'heightCm' | 'weight';
 
 export type WeekResult =
   | { status: 'incomplete'; missing: Missing[] }
@@ -42,41 +40,9 @@ async function build(
   now: Date,
 ): Promise<Built | { status: 'incomplete'; missing: Missing[] }> {
   const weekEnd = addDays(weekStart, 6);
-  const profile = await getProfile(db, userId);
-
-  const weighIns = await db
-    .select({ day: weighIn.day, weightKg: weighIn.weightKg })
-    .from(weighIn)
-    .where(and(eq(weighIn.userId, userId), lte(weighIn.day, weekEnd)));
-  const weight = currentWeight(weighIns, profile.startWeightKg);
-
-  const missing: Missing[] = [];
-  if (profile.sex === null) missing.push('sex');
-  if (profile.birthDate === null) missing.push('birthDate');
-  if (profile.heightCm === null) missing.push('heightCm');
-  if (weight === null) missing.push('weight');
-  if (
-    missing.length > 0 ||
-    profile.sex === null ||
-    profile.birthDate === null ||
-    profile.heightCm === null ||
-    weight === null
-  ) {
-    return { status: 'incomplete', missing };
-  }
-
-  const bmrKcal = bmr({
-    sex: profile.sex,
-    weightKg: weight,
-    heightCm: profile.heightCm,
-    age: ageOn(profile.birthDate, weekStart),
-  });
-  const baselineKcal = baselineBurn(bmrKcal);
-  const floorKcal = safetyFloor({
-    sex: profile.sex,
-    bmrKcal,
-    ownerFloorKcal: profile.ownerFloorKcal,
-  });
+  const body = await loadBody(db, userId, weekStart);
+  if (body.status === 'incomplete') return body;
+  const { profile, weightKg, bmrKcal, baselineKcal, floorKcal } = body;
 
   const [plan] = await db
     .select()
@@ -139,7 +105,7 @@ async function build(
     now,
   );
 
-  const defaults = defaultMacros(weight, forecast.dailyTarget.intake);
+  const defaults = defaultMacros(weightKg, forecast.dailyTarget.intake);
   return {
     status: 'ok',
     forecast,

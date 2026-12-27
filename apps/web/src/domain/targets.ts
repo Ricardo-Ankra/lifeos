@@ -49,7 +49,24 @@ export function checkGoal(
   return { ok, warning: ok && goalKgPerWeek > weightKg * 0.01 };
 }
 
-export type WeighIn = { day: Day; weightKg: number };
+/** `bodyFatPct` and `muscleKg` come from an InBody scan, when there was one. */
+export type WeighIn = { day: Day; weightKg: number; bodyFatPct?: number | null; muscleKg?: number | null };
+
+const BODY_FAT_DAYS = 56;
+
+/** The body fat readings of the 56 days ending on `upTo`, averaged, since one scan swings with water. */
+export function averageBodyFat(weighIns: WeighIn[], upTo: Day): number | null {
+  const from = addDays(upTo, -(BODY_FAT_DAYS - 1));
+  const readings = weighIns
+    .filter((w) => w.day >= from && w.day <= upTo)
+    .flatMap((w) => (typeof w.bodyFatPct === 'number' ? [w.bodyFatPct] : []));
+  if (readings.length === 0) return null;
+  return readings.reduce((sum, r) => sum + r, 0) / readings.length;
+}
+
+export function leanKg(w: { weightKg: number; bodyFatPct: number }): number {
+  return w.weightKg * (1 - w.bodyFatPct / 100);
+}
 
 export function sevenDayAverage(weighIns: WeighIn[], day: Day): number | null {
   const from = addDays(day, -6);
@@ -59,6 +76,10 @@ export function sevenDayAverage(weighIns: WeighIn[], day: Day): number | null {
 }
 
 export function currentWeight(weighIns: WeighIn[], fallbackKg: number | null): number | null {
-  if (weighIns.length === 0) return fallbackKg;
-  return weighIns.reduce((latest, w) => (w.day > latest.day ? w : latest)).weightKg;
+  return latestWeighIn(weighIns)?.weightKg ?? fallbackKg;
+}
+
+export function latestWeighIn<T extends WeighIn>(weighIns: T[]): T | null {
+  if (weighIns.length === 0) return null;
+  return weighIns.reduce((latest, w) => (w.day > latest.day ? w : latest));
 }

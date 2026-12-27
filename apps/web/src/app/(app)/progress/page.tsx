@@ -8,6 +8,7 @@ import { TrashIcon } from '@/components/icons';
 import { SettingsLink } from '@/components/settings-link';
 import { ProfileGate } from '@/components/profile-gate';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
+import { weighInText } from '@/components/weigh-in-text';
 import { addDays, logDayFor, weekStartOf } from '@/domain/dates';
 import { sevenDayAverage } from '@/domain/targets';
 import { formatEnergy } from '@/domain/energy';
@@ -141,7 +142,7 @@ export default async function ProgressPage() {
                   <li key={w.id} className="flex min-h-16 items-center gap-3 border-t border-line first:border-t-0">
                     <div className="min-w-0 flex-1">
                       <p className="text-[0.9375rem] font-bold">
-                        {shortDay(w.day)}: {w.weightKg} kg
+                        {shortDay(w.day)}: {weighInText(w)}
                       </p>
                       <p className="text-xs font-semibold text-muted">
                         7-day average {average === null ? 'none' : `${average.toFixed(1)} kg`}

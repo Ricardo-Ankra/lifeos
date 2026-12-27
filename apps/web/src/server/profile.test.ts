@@ -95,4 +95,11 @@ describe('profile', () => {
     );
     expect(f.ownerFloorKcal).toContain('1,855');
   });
+
+  it('uses body fat for the floor check, as the week does', async () => {
+    const { upsertWeighIn } = await import('./weigh-ins');
+    await upsertWeighIn(db, userId, '2026-12-14', 90, now, { bodyFatPct: 10 });
+    const f = await fieldsOf(saveProfile(db, userId, { ...full, ownerFloorKcal: 1900 }, now));
+    expect(f.ownerFloorKcal).toContain('2,120');
+  });
 });

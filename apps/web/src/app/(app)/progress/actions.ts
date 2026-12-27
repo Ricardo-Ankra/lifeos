@@ -8,13 +8,16 @@ import { NotFoundError, ValidationError } from '@/server/errors';
 import { getProfile } from '@/server/profile';
 import { deleteWeighIn, upsertWeighIn } from '@/server/weigh-ins';
 import { carryShortfall, setCarryOn } from '@/server/week';
-import { failed, readValues, required, revalidateScreens, succeeded } from '../form-fields';
+import { failed, optional, readValues, required, revalidateScreens, succeeded } from '../form-fields';
 
 export async function saveWeighIn(previous: EntryState, form: FormData): Promise<EntryState> {
   const { userId } = await requireOwner();
-  const values = readValues(form, ['day', 'weightKg']);
+  const values = readValues(form, ['day', 'weightKg', 'bodyFatPct', 'muscleKg']);
   try {
-    await upsertWeighIn(getDb(), userId, values.day, required(values.weightKg), new Date());
+    await upsertWeighIn(getDb(), userId, values.day, required(values.weightKg), new Date(), {
+      bodyFatPct: optional(values.bodyFatPct),
+      muscleKg: optional(values.muscleKg),
+    });
   } catch (err) {
     return failed(previous, err, values);
   }
