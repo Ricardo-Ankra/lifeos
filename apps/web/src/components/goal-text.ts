@@ -1,7 +1,7 @@
 import { daysBetween, formatDate, type Day } from '@/domain/dates';
 import { formatEnergy, roundedEnergy, type EnergyUnit } from '@/domain/energy';
-import { finishDay, type GoalVersion } from '@/domain/goal';
-import { LARGE_DEFICIT_KCAL, type PlanOption } from '@/domain/goal-plan';
+import { finishDay, type GoalKind, type GoalVersion } from '@/domain/goal';
+import { LARGE_DEFICIT_KCAL, type HoldPlan, type PlanOption } from '@/domain/goal-plan';
 import { leanKg, type WeighIn } from '@/domain/targets';
 
 /** A weight or pace without rounding noise: "72.5 kg", "0.98 kg". */
@@ -13,12 +13,20 @@ function paceText(goal: GoalVersion): string {
   return goal.paceKind === 'percent' ? `${goal.paceValue}% of your weight a week` : `${kg(goal.paceValue)} a week`;
 }
 
+const KIND_TITLES: Record<GoalKind, string> = {
+  fat_loss: 'Fat loss',
+  maintenance: 'Maintenance',
+  muscle_gain: 'Muscle gain',
+};
+
 /** The goal in one line, for Settings. */
 export function goalSummary(goal: GoalVersion | null): string {
   if (goal === null) return 'No goal set yet.';
+  const title = KIND_TITLES[goal.kind];
+  if (goal.kind === 'maintenance') return goal.targetWeightKg === null ? `${title}.` : `${title}, holding ${kg(goal.targetWeightKg)}.`;
   const pace = paceText(goal);
-  if (goal.targetWeightKg === null || goal.targetDay === null) return `Fat loss, ${pace}. No target weight yet.`;
-  return `Fat loss to ${kg(goal.targetWeightKg)} by ${formatDate(goal.targetDay)}, ${pace}.`;
+  if (goal.targetWeightKg === null || goal.targetDay === null) return `${title}, ${pace}. No target weight yet.`;
+  return `${title} to ${kg(goal.targetWeightKg)} by ${formatDate(goal.targetDay)}, ${pace}.`;
 }
 
 export type OptionText = {
@@ -28,6 +36,8 @@ export type OptionText = {
   food: string;
   exercise: string;
   weekly: string;
+  /** Only for a gain, which has no deficit to split between food and exercise. */
+  surplus: string | null;
   eat: string;
   macros: string;
   warning: string | null;
@@ -49,9 +59,26 @@ export function optionText(o: PlanOption, unit: EnergyUnit): OptionText {
     food: plain(food),
     exercise: plain(exercise),
     weekly: exercise === 0 ? 'None needed' : `${formatEnergy(o.fromExerciseKcal * 7, unit, 10)} a week`,
+    surplus: o.kind === 'muscle_gain' ? `${formatEnergy(-o.deficitKcal, unit, 10)} a day` : null,
     eat: `${formatEnergy(o.eatKcal, unit, 10)} a day`,
-    macros: `Protein ${o.macros.proteinG} g, fat ${o.macros.fatG} g, carbs ${o.macros.carbsG} g`,
+    macros: macrosText(o.macros),
     warning: warningText(o.warning, unit),
+  };
+}
+
+function macrosText(m: PlanOption['macros']): string {
+  return `Protein ${m.proteinG} g, fat ${m.fatG} g, carbs ${m.carbsG} g`;
+}
+
+/** The Maintain card in words. */
+export function holdText(
+  hold: NonNullable<HoldPlan['hold']>,
+  unit: EnergyUnit,
+): { burn: string; eat: string; macros: string } {
+  return {
+    burn: `${formatEnergy(hold.burnKcal, unit, 10)} a day`,
+    eat: `${formatEnergy(hold.eatKcal, unit, 10)} a day`,
+    macros: macrosText(hold.macros),
   };
 }
 
@@ -63,11 +90,12 @@ function warningText(warning: PlanOption['warning'], unit: EnergyUnit): string |
   return null;
 }
 
-/** Under the plan cards. An own date is a fixed pace, so its deficit does not fall with the weight. */
-export function startingFiguresNote(hasOwnDate: boolean): string {
+/** Under the plan cards. An own date is a fixed pace, so its deficit or surplus does not move with the weight. */
+export function startingFiguresNote(kind: PlanOption['kind'], hasOwnDate: boolean): string {
+  const [move, balance] = kind === 'muscle_gain' ? ['go up a little', 'surplus'] : ['come down', 'deficit'];
   return hasOwnDate
-    ? 'These are the figures to start with. The recommended ones come down as your weight does. Your date keeps the same deficit to the end.'
-    : 'These are the figures to start with. They come down as your weight does.';
+    ? `These are the figures to start with. The recommended ones ${move} as your weight does. Your date keeps the same ${balance} to the end.`
+    : `These are the figures to start with. They ${move} as your weight does.`;
 }
 
 /** "8 weeks from today", with "About" when it is not whole weeks. */
@@ -80,7 +108,8 @@ export function weeksAway(today: Day, day: Day): string {
 }
 
 export type GoalCardText = {
-  /** 0 to 1, or null with no target or no origin. */
+  title: string;
+  /** 0 to 1, or null with no target or no origin, and for maintenance. */
   progress: number | null;
   from: string | null;
   to: string | null;
@@ -93,14 +122,21 @@ export type GoalCardText = {
 export function goalCardText(goal: GoalVersion, weighIns: WeighIn[], weightKg: number, today: Day): GoalCardText {
   const body = bodyLine(weighIns, goal.originDay);
   const { targetWeightKg: target, targetDay, originWeightKg: origin } = goal;
-  if (target === null || targetDay === null) {
-    return { progress: null, from: null, to: null, headline: `Losing ${paceText(goal)}`, detail: 'Set a target weight.', body };
+  const title = KIND_TITLES[goal.kind];
+  const noBar = { title, progress: null, from: null, to: null, body };
+  if (goal.kind === 'maintenance') {
+    return { ...noBar, headline: target === null ? 'Holding your weight' : `Holding ${kg(target)}`, detail: `Now ${kg(weightKg)}.` };
   }
-  const progress =
-    origin === null || origin <= target ? null : Math.min(1, Math.max(0, (origin - weightKg) / (origin - target)));
+  const gaining = goal.kind === 'muscle_gain';
+  if (target === null || targetDay === null) {
+    return { ...noBar, headline: `${gaining ? 'Gaining' : 'Losing'} ${paceText(goal)}`, detail: 'Set a target weight.' };
+  }
+  const noDistance = origin === null || (gaining ? origin >= target : origin <= target);
+  const progress = noDistance ? null : Math.min(1, Math.max(0, (origin - weightKg) / (origin - target)));
   // 100% is kept for a weight at the target, not one that only rounds to it.
   const percent = progress === null ? null : progress === 1 ? 100 : Math.min(99, Math.round(progress * 100));
   return {
+    title,
     progress,
     from: origin === null ? null : kg(origin),
     to: kg(target),
@@ -118,12 +154,14 @@ function goalDetail(
   weightKg: number,
   today: Day,
 ): string {
-  if (weightKg <= target) {
+  const gaining = goal.kind === 'muscle_gain';
+  const there = (weight: number) => (gaining ? weight >= target : weight <= target);
+  if (there(weightKg)) {
     const lastTwo = weighIns.slice(-2);
     // One weigh-in can be a dry day, so it takes two in a row.
-    return lastTwo.length === 2 && lastTwo.every((w) => w.weightKg <= target)
-      ? `You have reached ${kg(target)}.`
-      : `One more weigh-in at ${kg(target)} or under and you are there.`;
+    return lastTwo.length === 2 && lastTwo.every((w) => there(w.weightKg))
+      ? `You have reached ${kg(target)}. Change your goal to Maintain to hold it.`
+      : `One more weigh-in at ${kg(target)} or ${gaining ? 'over' : 'under'} and you are there.`;
   }
   if (today > targetDay) return `Your target date, ${formatDate(targetDay)}, has passed. Set a new one.`;
   // Counted from when the weight was taken: counting from today would lose a day every day until the next weigh-in.

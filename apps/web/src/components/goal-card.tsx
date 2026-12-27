@@ -5,12 +5,12 @@ import { noteText, panel, sectionTitle } from './ui';
 
 /** The goal on Progress: how far along, when it will be reached, and what the InBody readings say. */
 export function GoalCard({ text }: { text: GoalCardText }) {
-  const { progress, from, to, headline, detail, body } = text;
+  const { title, progress, from, to, headline, detail, body } = text;
   return (
     <section aria-labelledby="goal-title" className={`${panel} flex flex-col gap-3 px-5 pt-3 pb-5`}>
       <div className="flex items-center justify-between gap-3">
         <h2 id="goal-title" className={sectionTitle}>
-          Fat loss
+          {title}
         </h2>
         <Link
           href={goalHref('progress')}
