@@ -15,6 +15,9 @@ const same = (a: FinishedSession, b: FinishedSession) => JSON.stringify(a) === J
  * server's word that it is saved. Without a clear answer (an error, a sign-in, a dropped connection,
  * an old page after a deploy) it stays, and so does everything after it. Sending again is safe,
  * because the server saves an id once.
+ *
+ * A request given up on is still under way, and Next runs a page's server actions one after another,
+ * so nothing more is sent until it ends: each try would wait behind it and hold up the owner's next change.
  */
 export function createGymSender({
   store,
@@ -28,15 +31,25 @@ export function createGymSender({
   refresh: () => void;
 }): { sendAll(): Promise<void> } {
   let sending: Promise<void> | null = null;
+  let underWay = false;
+
+  const sendOne = async (session: FinishedSession) => {
+    underWay = true;
+    try {
+      return await send(session);
+    } finally {
+      underWay = false;
+    }
+  };
 
   const pass = async () => {
     let anySaved = false;
-    while (online()) {
+    while (online() && !underWay) {
       // Read again each time: another tab may have sent or corrected the next one.
       store.reload();
       const next = store.getState().waiting.find((w) => w.refused === null)?.session;
       if (!next) break;
-      const result = await settleWithin<SendResult | undefined>(SEND_TIMEOUT_MS, () => send(next), undefined);
+      const result = await settleWithin<SendResult | undefined>(SEND_TIMEOUT_MS, () => sendOne(next), undefined);
       if (result && 'saved' in result) {
         // By the id it was sent with. Left waiting under another spelling, it would be sent without end.
         store.sent({ ...result.saved, id: next.id }, result.book, result.loadedAt);
