@@ -351,9 +351,9 @@ test('opens a past day, and adds, edits and deletes its entries there', async ({
   const total = page.getByRole('region', { name: 'Day total' });
   const eaten = total.locator('dt:has-text("Eaten") + dd');
   await expect(eaten).toHaveText('0 kcal');
-  await expect(total.getByText(/^[\d,]+ kcal deficit$/)).toBeVisible();
-  // The e2e profile's goal intake is below its minimum, so an empty day counts at the minimum.
-  await expect(total.getByText(/^No food logged, so it counts at your minimum \([\d,]+\)\.$/)).toBeVisible();
+  // A missed day earns no deficit.
+  await expect(total.getByText('No deficit', { exact: true })).toBeVisible();
+  await expect(total.getByText('No food logged, so this day counts as no deficit.')).toBeVisible();
 
   // Add food logs on the day shown.
   await page.getByRole('button', { name: 'Add food', expanded: false }).click();
@@ -363,7 +363,7 @@ test('opens a past day, and adds, edits and deletes its entries there', async ({
   await addFood.getByLabel('Energy (kcal)').fill('300');
   await addFood.getByRole('button', { name: 'Log food' }).click();
   await expect(eaten).toHaveText('300 kcal');
-  await expect(total.getByText(/^Only 300 kcal logged, so it counts at your minimum \([\d,]+\)\.$/)).toBeVisible();
+  await expect(total.getByText('Only 300 kcal logged, so this day counts as no deficit.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Edit Old toast' }).click();
   const edit = page.getByRole('form', { name: 'Edit Old toast' });
@@ -386,6 +386,56 @@ test('opens a past day, and adds, edits and deletes its entries there', async ({
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Today' }).press('Enter');
   await expect(page).toHaveURL(/\/today$/);
   await expect(page.getByRole('heading', { name: 'Today', exact: true })).toBeVisible();
+});
+
+test('rates a day gone by, and the day and week follow', async ({ page }) => {
+  test.slow(); // many page loads
+  await setProfile(page);
+  const day = dayOffset(-20);
+  await page.goto(`/today?day=${day}`);
+  const total = page.getByRole('region', { name: 'Day total' });
+  const rate = page.getByRole('group', { name: 'How did this day really go?' });
+  const option = (name: string) => rate.getByRole('button', { name, exact: true });
+  await expect(option('Normal')).toHaveAttribute('aria-pressed', 'true');
+  // Nothing is logged, so there is no log to go by.
+  await expect(option('As logged')).toHaveCount(0);
+
+  await option('Blowout').click();
+  await expect(option('Blowout')).toHaveAttribute('aria-pressed', 'true');
+  await expect(total.getByText('1,000 kcal over', { exact: true })).toBeVisible();
+  await expect(total.getByText('You rated this day Blowout, so it counts as 1,000 kcal over what you burnt.')).toBeVisible();
+  await expect(page.locator(`a[href="/today?day=${day}"]`).filter({ hasText: '+1,000' })).toBeVisible();
+
+  // The next day keeps its own, automatic choice.
+  await page.getByRole('link', { name: 'Next day' }).click();
+  await expect(page).toHaveURL(new RegExp(`day=${dayOffset(-19)}`));
+  await expect(option('Normal')).toHaveAttribute('aria-pressed', 'true');
+  await expect(option('Blowout')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('link', { name: 'Previous day' }).click();
+  await expect(option('Blowout')).toHaveAttribute('aria-pressed', 'true');
+
+  // A light day logged in full gets its deficit back.
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  await page.getByText('Enter kcal yourself', { exact: true }).click();
+  const addFood = page.getByRole('form', { name: 'Add food' });
+  await addFood.getByLabel('Name').fill('Rated soup');
+  await addFood.getByLabel('Energy (kcal)').fill('300');
+  await addFood.getByRole('button', { name: 'Log food' }).click();
+  await option('As logged').click();
+  await expect(option('As logged')).toHaveAttribute('aria-pressed', 'true');
+  await expect(total.getByText(/^[\d,]+ kcal deficit$/)).toBeVisible();
+  await expect(total.getByText(/^Only 300 kcal logged, so it counts at your minimum \([\d,]+\)\.$/)).toBeVisible();
+});
+
+test('rating a day needs a connection', async ({ page, context }) => {
+  await setProfile(page);
+  await page.goto(`/today?day=${dayOffset(-21)}`);
+  const rate = page.getByRole('group', { name: 'How did this day really go?' });
+  await expect(rate.getByRole('button', { name: 'Big' })).toBeEnabled();
+  await context.setOffline(true);
+  await expect(rate.getByRole('button', { name: 'Big' })).toBeDisabled();
+  await expect(rate.getByText('Rating a day needs a connection.')).toBeVisible();
+  await context.setOffline(false);
 });
 
 test('sends today and days ahead to the plain Today address', async ({ page }) => {
