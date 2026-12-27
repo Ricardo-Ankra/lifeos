@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { formatLongDay, type Day } from '@/domain/dates';
 import { formatEnergy } from '@/domain/energy';
 import { typedNumber } from '@/domain/typed-number';
 import { CloseIcon } from '../icons';
@@ -32,6 +33,7 @@ export function FinishPanel({
   minutes,
   typed,
   onType,
+  otherDay,
   unticked,
   blocked,
   estimate,
@@ -43,6 +45,8 @@ export function FinishPanel({
   minutes: number | null;
   typed: FinishTyped;
   onType: (change: Partial<FinishTyped>) => void;
+  /** The day the session will be saved on, when that is not today. */
+  otherDay: Day | null;
   unticked: number;
   /** Why the session cannot be saved yet. */
   blocked: string | null;
@@ -116,6 +120,9 @@ export function FinishPanel({
           </button>
         )}
       </div>
+      {otherDay !== null && (
+        <p className="text-sm font-bold">This session will be saved on {formatLongDay(otherDay)}.</p>
+      )}
       <div className="grid grid-cols-2 gap-2">
         {field('minutes', 'Minutes', 'numeric', minutesText, (text) => onType({ minutes: text }))}
         {field('kcal', 'Burnt (kcal)', 'decimal', kcal, (text) => onType({ kcal: text }))}

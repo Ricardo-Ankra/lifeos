@@ -5,6 +5,8 @@ import type { GymStore } from './gym-store';
 
 /** How long one session may take to send, or a saved one to change, before it is given up for now. */
 export const SEND_TIMEOUT_MS = 30_000;
+/** How often a waiting session is tried again. On weak signal the phone never counts as offline, so nothing else sets off a try. */
+const RETRY_MS = 60_000;
 
 const same = (a: FinishedSession, b: FinishedSession) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -57,5 +59,35 @@ export function createGymSender({
       });
       return sending;
     },
+  };
+}
+
+/**
+ * Sends again every minute while a session that was not refused is waiting and the page is on the
+ * screen. The timer exists only while there is one. Returns what ends it.
+ */
+export function retryWhileWaiting({
+  store,
+  sendAll,
+  visible,
+}: {
+  store: GymStore;
+  sendAll: () => unknown;
+  visible: () => boolean;
+}): () => void {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const stop = () => {
+    clearInterval(timer);
+    timer = undefined;
+  };
+  const follow = () => {
+    if (!store.getState().waiting.some(({ refused }) => refused === null)) stop();
+    else timer ??= setInterval(() => visible() && sendAll(), RETRY_MS);
+  };
+  const unsubscribe = store.subscribe(follow);
+  follow();
+  return () => {
+    unsubscribe();
+    stop();
   };
 }

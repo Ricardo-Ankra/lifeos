@@ -9,6 +9,7 @@ import { DayRatingPicker } from '@/components/day-rating';
 import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
 import { FoodRow, WorkoutRow } from '@/components/entry-forms';
+import { workoutTime } from '@/components/entry-state';
 import {
   DayNoteLine,
   dayFlagNotes,
@@ -247,6 +248,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
           <Header day={day} today={today} />
           <ProfileGate missing={week.missing} />
+          <GymStatus />
         </main>
         <DayWatch renderedDay={today} />
         <BottomTabs active="today" />
@@ -284,7 +286,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // One list in the order things happened, like a statement.
   const entries = [
     ...food.map((f) => ({ kind: 'food' as const, at: f.loggedAt.getTime(), f })),
-    ...workouts.map((w) => ({ kind: 'workout' as const, at: w.createdAt.getTime(), w })),
+    ...workouts.map((w) => ({ kind: 'workout' as const, at: (workoutTime(w) ?? w.createdAt).getTime(), w })),
   ].sort((a, b) => a.at - b.at);
 
   return (
@@ -399,7 +401,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                       isEstimate: e.w.isEstimate,
                       activity: e.w.activity,
                       day: e.w.day,
-                      loggedAt: e.w.createdAt.toISOString(),
+                      at: workoutTime(e.w)?.toISOString() ?? null,
                       gymSessionId: e.w.gymSessionId,
                     }}
                   />

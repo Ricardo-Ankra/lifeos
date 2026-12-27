@@ -393,6 +393,134 @@ async function openGymYesterday(page: Page) {
   await expect(page).toHaveURL(new RegExp(`/gym\\?day=${yesterday()}$`));
 }
 
+const finishPanel = (page: Page) => page.getByRole('region', { name: 'Time and burn' });
+
+test('a session left open past 04:00 names the day it will be saved on, wherever it shows', async ({ page, context }) => {
+  await setProfile(page);
+  const day = logDayFor(new Date());
+  const dayName = formatLongDay(day);
+  await page.clock.install({ time: new Date(`${day}T18:00:00+02:00`) });
+  await startWith(page, 'Bench press');
+  await fillSet(page, 'Bench press');
+  await page.getByRole('button', { name: 'Finish' }).click();
+  const today = await context.newPage();
+  await today.goto('/today');
+  const status = today.getByRole('region', { name: 'Gym sessions' });
+
+  // Both screens stay open through the night. Until 04:00 it is still the same day.
+  await page.clock.fastForward('09:55:00');
+  await expect(status).toContainText(/59\d min/);
+  await expect(status).not.toContainText(dayName);
+  await expect(page.getByRole('timer')).toHaveText(/59\d min/);
+  await expect(page.getByText(dayName)).toHaveCount(0);
+
+  await page.clock.fastForward('10:00');
+  await expect(status).toContainText(`For ${dayName} · 60`);
+  await expect(page.locator('header').getByText(dayName, { exact: true })).toBeVisible();
+  await expect(finishPanel(page)).toContainText(`This session will be saved on ${dayName}.`);
+
+  // Opened again, it says so from the start.
+  await status.getByRole('link', { name: 'Continue' }).click();
+  await expect(today.locator('header').getByText(dayName, { exact: true })).toBeVisible();
+  await today.close();
+  await discard(page);
+});
+
+test('a session is on Today at the time it began, not when it was sent', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/today');
+  await page.getByRole('button', { name: 'Add food', expanded: false }).click();
+  await page.getByText('Enter kcal yourself', { exact: true }).click();
+  const addFood = page.getByRole('form', { name: 'Add food' });
+  await addFood.getByLabel('Name').fill('Protein shake');
+  await addFood.getByLabel('Energy (kcal)').fill('200');
+  await addFood.getByRole('button', { name: 'Log food' }).click();
+  await expect(row(page, 'Protein shake')).toHaveCount(1);
+
+  // Just after the day turns over, so it began before the shake at whatever hour this runs.
+  await page.clock.install({ time: new Date(`${logDayFor(new Date())}T04:00:30+02:00`) });
+  await startWith(page, 'Bench press');
+  await page.getByLabel('Session name').fill('Early push');
+  await fillSet(page, 'Bench press');
+  await finish(page, '40');
+  await page.getByRole('link', { name: 'Back to Today' }).click();
+  await expect(row(page, 'Early push')).toContainText(/04:0\d · 40 min/);
+  const entries = page.getByRole('region', { name: 'Today’s entries' }).getByRole('listitem');
+  await expect(entries).toHaveText([/Early push/, /Protein shake/]);
+
+  await deleteSession(page, 'Early push');
+  await page.getByRole('button', { name: 'Edit Protein shake' }).click();
+  await page.getByRole('button', { name: 'Delete Protein shake' }).click();
+  await expect(row(page, 'Protein shake')).toHaveCount(0);
+});
+
+test('a session that could not be sent is tried again a minute later', async ({ page }) => {
+  await setProfile(page);
+  await page.clock.install();
+  await startWith(page, 'Bench press');
+  await page.getByLabel('Session name').fill('Weak signal');
+  await fillSet(page, 'Bench press');
+  // The phone counts as connected throughout, so nothing else sets off another try.
+  await page.route('**/gym', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+  const failed = page.waitForEvent('requestfailed', (request) => request.method() === 'POST');
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await page.getByLabel('Minutes').fill('40');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  await failed;
+  await expect(page.getByText('Waiting to send', { exact: true })).toBeVisible();
+
+  await page.unroute('**/gym');
+  await page.clock.fastForward('01:00');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to Today' }).click();
+  await deleteSession(page, 'Weak signal');
+});
+
+test('says so when the phone will not save, and still logs the session', async ({ page }) => {
+  const warning = page.getByRole('alert').filter({
+    hasText: "This phone isn't letting LifeOS save. If the app closes, this session is lost.",
+  });
+  await setProfile(page);
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('lifeos-gym')) throw new DOMException('Full for the test.', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    };
+  });
+  await page.goto('/gym');
+  await expect(page.getByRole('heading', { name: 'Start a session', level: 1 })).toBeVisible();
+  // Nothing to lose yet.
+  await expect(warning).toHaveCount(0);
+  await page.getByRole('button', { name: 'Start empty' }).click();
+  await expect(warning).toBeVisible();
+
+  await page.getByLabel('Session name').fill('Full phone');
+  await addExercise(page, 'Bench press');
+  await fillSet(page, 'Bench press');
+  await expect(warning).toBeVisible();
+  await finish(page, '40');
+  await expect(warning).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to Today' }).click();
+  await deleteSession(page, 'Full phone');
+});
+
+test('says so when a session on the phone cannot be read, and keeps its text', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/gym');
+  await expect(page.getByRole('button', { name: 'Start empty' })).toBeVisible();
+  const warning = page.getByText("A session saved on this phone couldn't be read, so it isn't shown.");
+  await expect(warning).toHaveCount(0);
+  await page.evaluate(() => localStorage.setItem('lifeos-gym-draft', '{"v":1,"draft":{"name":"Half a sess'));
+  await page.reload();
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start empty' })).toBeVisible();
+  // Set aside before its place is used again.
+  await startWith(page, 'Bench press');
+  expect(await page.evaluate(() => localStorage.getItem('lifeos-gym-draft-unreadable'))).toContain('Half a sess');
+  await discard(page);
+});
+
 test('logs a session on an earlier day, without a clock', async ({ page, context }) => {
   await setProfile(page);
   await openGymYesterday(page);
@@ -417,6 +545,7 @@ test('logs a session on an earlier day, without a clock', async ({ page, context
   await expect(page.getByLabel('Session name')).toHaveValue('Late legs');
 
   await page.getByRole('button', { name: 'Finish' }).click();
+  await expect(finishPanel(page)).toContainText(`This session will be saved on ${dayName}.`);
   await expect(page.getByLabel('Minutes')).toHaveValue('');
   await page.getByRole('button', { name: 'Save session' }).click();
   await expect(page.getByText('Duration must be from 1 to 1,440 minutes.')).toBeVisible();
@@ -433,6 +562,8 @@ test('logs a session on an earlier day, without a clock', async ({ page, context
   await page.getByRole('link', { name: `Back to ${formatLogDay(yesterday())}` }).click();
   await expect(page).toHaveURL(new RegExp(`/today\\?day=${yesterday()}$`));
   await expect(row(page, 'Late legs')).toContainText('35 min');
+  // When on that day it was done is not known, and the time it was logged would be wrong.
+  await expect(row(page, 'Late legs')).not.toContainText(/\d{2}:\d{2}/);
   await page.goto('/today');
   await expect(page.getByRole('heading', { name: 'Today’s entries' })).toBeVisible();
   await expect(row(page, 'Late legs')).toHaveCount(0);

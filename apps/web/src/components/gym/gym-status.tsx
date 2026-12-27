@@ -1,13 +1,13 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { formatLongDay } from '@/domain/dates';
+import { formatLongDay, logDayFor } from '@/domain/dates';
 import { DEFAULT_SESSION_NAME } from '@/domain/gym-book';
 import { darkButton, errorText, panel, secondaryPair } from '../ui';
 import type { Draft } from './draft';
 import { GymLink } from './gym-link';
 import { useGym } from './gym-sync';
-import { useMinutesSince } from './use-clock';
+import { useClock, useMinutesSince } from './use-clock';
 
 const nameText = 'text-[0.9375rem] leading-5 font-bold [overflow-wrap:anywhere]';
 
@@ -22,6 +22,11 @@ function Row({ children, action }: { children: ReactNode; action?: ReactNode }) 
 
 function InProgress({ draft }: { draft: Draft }) {
   const minutes = useMinutesSince(draft.startedAt);
+  const today = useClock(() => logDayFor(new Date()));
+  const about = [
+    today !== null && draft.day !== today && `For ${formatLongDay(draft.day)}`,
+    draft.live && minutes !== null && `${minutes} min`,
+  ].filter(Boolean);
   const name = draft.name.trim() || DEFAULT_SESSION_NAME;
   return (
     <Row
@@ -32,9 +37,7 @@ function InProgress({ draft }: { draft: Draft }) {
       }
     >
       <p className={`${nameText} line-clamp-2`}>{name}</p>
-      <p className="text-xs leading-4 font-semibold text-muted">
-        {draft.live ? minutes !== null && `${minutes} min` : `For ${formatLongDay(draft.day)}`}
-      </p>
+      <p className="text-xs leading-4 font-semibold text-muted">{about.join(' · ')}</p>
     </Row>
   );
 }

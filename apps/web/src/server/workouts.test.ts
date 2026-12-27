@@ -32,7 +32,7 @@ describe('workouts', () => {
     expect(await listWorkouts(db, userId, day)).toEqual([]);
   });
 
-  it('says which workouts are gym sessions', async () => {
+  it('says which workouts are gym sessions, and when those began', async () => {
     const session = '00000000-0000-4000-8000-000000000100';
     await saveGymSession(
       db,
@@ -53,9 +53,9 @@ describe('workouts', () => {
     );
     await addWorkout(db, userId, { name: 'Run', kcal: 600, minutes: 60 }, now);
     const rows = await listWorkouts(db, userId, '2026-12-16');
-    expect(rows.map((row) => [row.name, row.gymSessionId])).toEqual([
-      ['Chest', session],
-      ['Run', null],
+    expect(rows.map((row) => [row.name, row.gymSessionId, row.startedAt])).toEqual([
+      ['Chest', session, new Date('2026-12-16T11:00:00.000Z')],
+      ['Run', null, null],
     ]);
   });
 

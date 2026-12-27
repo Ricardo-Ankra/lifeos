@@ -119,7 +119,8 @@ export type WorkoutEntry = {
   isEstimate: boolean;
   activity: string | null;
   day: string;
-  loggedAt: string;
+  /** The time to show, if there is one: see `workoutTime`. */
+  at: string | null;
   /** Set for a gym session, which opens on its own screen: here its sets and its workout could come to disagree. */
   gymSessionId: string | null;
 };
@@ -375,7 +376,7 @@ export function WorkoutRow({ entry, unit }: { entry: WorkoutEntry; unit: EnergyU
   const [editing, setEditing] = useState(false);
   const line = {
     name: entry.name,
-    detail: `${clock.format(new Date(entry.loggedAt))} · ${entry.minutes} min`,
+    detail: `${entry.at === null ? '' : `${clock.format(new Date(entry.at))} · `}${entry.minutes} min`,
     kcal: entry.kcal,
     unit,
     burnt: true,

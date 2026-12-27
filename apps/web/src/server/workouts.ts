@@ -114,7 +114,7 @@ export async function deleteWorkout(db: Db, userId: string, id: string): Promise
 export async function listWorkouts(db: Db, userId: string, day: Day) {
   checkDay(day);
   return db
-    .select({ ...getTableColumns(manualWorkout), gymSessionId: gymSession.id })
+    .select({ ...getTableColumns(manualWorkout), gymSessionId: gymSession.id, startedAt: gymSession.startedAt })
     .from(manualWorkout)
     .leftJoin(gymSession, eq(gymSession.workoutId, manualWorkout.id))
     .where(and(eq(manualWorkout.userId, userId), eq(manualWorkout.day, day)))

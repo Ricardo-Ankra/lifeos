@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import type { Day } from '@/domain/dates';
 import { DEFAULT_SESSION_NAME, type FinishedSession } from '@/domain/gym-book';
 import { setsText } from '@/domain/strength-text';
 import type { BestKind } from '@/domain/strength';
@@ -211,7 +212,12 @@ type SessionFormProps = {
   onChange: (action: DraftAction) => void;
   onFinish: (session: FinishedSession) => void;
 } & (
-  | { mode: 'live'; onDiscard: () => void }
+  | {
+      mode: 'live';
+      /** The day it will be saved on, when that is not today. */
+      otherDay: Day | null;
+      onDiscard: () => void;
+    }
   | {
       mode: 'edit';
       /** What the session was finished with. Its minutes cannot be worked out from the ticks again. */
@@ -343,6 +349,7 @@ export function SessionForm(props: SessionFormProps) {
           minutes={running ? status.minutes : null}
           typed={typed}
           onType={(change) => setTyped((before) => ({ ...before, ...change }))}
+          otherDay={props.mode === 'live' ? props.otherDay : null}
           unticked={status.unticked}
           blocked={blocked}
           estimate={estimate}

@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useSyncExternalStore } from 'react';
 import { sendGymSessionAction } from '@/app/(app)/gym/actions';
-import { createGymSender } from './gym-sender';
+import { createGymSender, retryWhileWaiting } from './gym-sender';
 import { createGymStore, type GymState, type GymStore } from './gym-store';
 
 // One store and one sender for the whole page, so every screen shows the same sessions.
@@ -58,7 +58,13 @@ export function GymSync() {
     window.addEventListener('pageshow', onVisible);
     document.addEventListener('visibilitychange', onVisible);
     sendAll();
+    const stopRetrying = retryWhileWaiting({
+      store: theStore(),
+      sendAll,
+      visible: () => document.visibilityState === 'visible',
+    });
     return () => {
+      stopRetrying();
       window.removeEventListener('online', sendAll);
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('pageshow', onVisible);

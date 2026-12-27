@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SendResult } from '@/app/(app)/gym/actions';
 import { emptyBook, type FinishedSession } from '@/domain/gym-book';
 import { SOMETHING_WRONG } from '@/server/errors';
-import { createGymSender } from './gym-sender';
+import { createGymSender, retryWhileWaiting } from './gym-sender';
 import { createGymStore } from './gym-store';
 import { DAY, finished, phoneStorage } from './gym-test-helpers';
 
@@ -225,5 +225,76 @@ describe('sendAll', () => {
     await sender.sendAll();
     expect(sent).toEqual(['a', 'a']);
     expect(waiting()).toEqual([]);
+  });
+});
+
+describe('retryWhileWaiting', () => {
+  const minute = () => vi.advanceTimersByTimeAsync(60_000);
+
+  it('tries again every minute while a session waits, and has no timer once the list is empty', async () => {
+    vi.useFakeTimers();
+    let up = false;
+    const { store, sent, sender } = setUp(async (s) => (up ? ok(s) : undefined));
+    const stop = retryWhileWaiting({ store, sendAll: sender.sendAll, visible: () => true });
+    expect(vi.getTimerCount()).toBe(0);
+
+    store.finish(finished('a'));
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sent).toEqual(['a']);
+    up = true;
+    await minute();
+    expect(sent).toEqual(['a', 'a']);
+    expect(vi.getTimerCount()).toBe(0);
+
+    // It starts again for the next one, and ends when the page goes.
+    store.finish(finished('b'));
+    expect(vi.getTimerCount()).toBe(1);
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+    store.finish(finished('c'));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('starts at once for a session already waiting, and leaves a refused one alone', async () => {
+    vi.useFakeTimers();
+    const { store, sent, sender } = setUp(async () => ({ refused: 'No.' }));
+    store.finish(finished('a'));
+    retryWhileWaiting({ store, sendAll: sender.sendAll, visible: () => true });
+    await minute();
+    expect(sent).toEqual(['a']);
+    expect(vi.getTimerCount()).toBe(0);
+    store.correct(finished('a'));
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('sends nothing while the page is hidden', async () => {
+    vi.useFakeTimers();
+    let visible = false;
+    const { store, sent, sender } = setUp(async (s) => ok(s));
+    store.finish(finished('a'));
+    retryWhileWaiting({ store, sendAll: sender.sendAll, visible: () => visible });
+    await minute();
+    expect(sent).toEqual([]);
+    visible = true;
+    await minute();
+    expect(sent).toEqual(['a']);
+  });
+
+  it('does not send a second time while a slow send is still going', async () => {
+    vi.useFakeTimers();
+    const { store, sent, sender } = setUp(async (s) => {
+      await new Promise((resolve) => setTimeout(resolve, 25_000));
+      return ok(s);
+    });
+    for (const id of ['a', 'b', 'c', 'd']) store.finish(finished(id));
+    retryWhileWaiting({ store, sendAll: sender.sendAll, visible: () => true });
+    await minute();
+    await minute(); // 60 seconds into the pass, with the third on its way
+    expect(sent).toEqual(['a', 'b', 'c']);
+    await minute();
+    expect(sent).toEqual(['a', 'b', 'c', 'd']);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

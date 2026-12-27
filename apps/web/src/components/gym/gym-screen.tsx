@@ -125,13 +125,16 @@ export function GymScreen({ book, loadedAt, pastDay }: { book: GymBook; loadedAt
       );
     }
     if (draft) {
+      // One left open since an earlier day says so, because that is the day it is saved on.
+      const otherDay = draft.day === today ? null : draft.day;
       return (
         <>
-          <GymHeader title="Gym session" day={draft.live ? null : draft.day} />
+          <GymHeader title="Gym session" day={otherDay} />
           <SessionForm
             key={draft.id}
             draft={draft}
             mode="live"
+            otherDay={otherDay}
             onChange={store.change}
             onFinish={(session) => {
               setDone({ session, bests: draftBests(draft) });
