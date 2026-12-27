@@ -5,6 +5,8 @@ import type { GymStore } from './gym-store';
 
 /** How long one session may take to send, or a saved one to change, before it is given up for now. */
 export const SEND_TIMEOUT_MS = 30_000;
+/** How long a request given up on may keep the next one back. */
+const UNDER_WAY_MS = 5 * 60_000;
 /** How often a waiting session is tried again. On weak signal the phone never counts as offline, so nothing else sets off a try. */
 const RETRY_MS = 60_000;
 
@@ -18,6 +20,7 @@ const same = (a: FinishedSession, b: FinishedSession) => JSON.stringify(a) === J
  *
  * A request given up on is still under way, and Next runs a page's server actions one after another,
  * so nothing more is sent until it ends: each try would wait behind it and hold up the owner's next change.
+ * Browsers end a dead request themselves; one that goes on past UNDER_WAY_MS is no longer waited for.
  */
 export function createGymSender({
   store,
@@ -31,20 +34,23 @@ export function createGymSender({
   refresh: () => void;
 }): { sendAll(): Promise<void> } {
   let sending: Promise<void> | null = null;
-  let underWay = false;
+  let underWaySince: number | null = null;
+  const underWay = () => underWaySince !== null && Date.now() - underWaySince < UNDER_WAY_MS;
 
   const sendOne = async (session: FinishedSession) => {
-    underWay = true;
+    const since = Date.now();
+    underWaySince = since;
     try {
       return await send(session);
     } finally {
-      underWay = false;
+      // Not when a later one has started since.
+      if (underWaySince === since) underWaySince = null;
     }
   };
 
   const pass = async () => {
     let anySaved = false;
-    while (online() && !underWay) {
+    while (online() && !underWay()) {
       // Read again each time: another tab may have sent or corrected the next one.
       store.reload();
       const next = store.getState().waiting.find((w) => w.refused === null)?.session;

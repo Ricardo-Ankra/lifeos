@@ -147,6 +147,20 @@ describe('sendAll', () => {
     expect(waiting()).toEqual([]);
   });
 
+  it('sends again after 5 minutes when a request never ends at all', async () => {
+    vi.useFakeTimers();
+    const { store, sent, sender, waiting } = setUp((s) => (sent.length === 1 ? new Promise(() => {}) : Promise.resolve(ok(s))));
+    store.finish(finished('a'));
+    void sender.sendAll();
+    await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+    await sender.sendAll();
+    expect(sent).toEqual(['a']);
+    await vi.advanceTimersByTimeAsync(1);
+    await sender.sendAll();
+    expect(sent).toEqual(['a', 'a']);
+    expect(waiting()).toEqual([]);
+  });
+
   it('sends each session once when asked twice at once', async () => {
     const { store, sent, refresh, sender } = setUp(async (s) => {
       await new Promise((resolve) => setTimeout(resolve, 2));

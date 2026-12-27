@@ -37,7 +37,7 @@ const signIn = () => answer('sign in', { redirected: true });
 /** The worker in a sandbox: `saved` is its cache by address, and `fetch` is the network. */
 function startWorker() {
   const saved = new Map<string, { body: string; kind: Kind }>();
-  const storage = { full: false };
+  const storage = { full: false, lookupMs: 0 };
   const fetch = vi.fn<(request: Asked | string) => Promise<Answer>>();
   const listeners = new Map<string, (event: unknown) => void>();
 
@@ -46,6 +46,7 @@ function startWorker() {
   const find = (key: Asked | string, ignoreSearch = false) =>
     [...saved.keys()].filter((url) => (ignoreSearch ? plain(url) === plain(absolute(key)) : url === absolute(key)));
   const match = async (key: Asked | string, options?: { ignoreSearch?: boolean }) => {
+    if (storage.lookupMs > 0) await new Promise((resolve) => setTimeout(resolve, storage.lookupMs));
     const held = saved.get(find(key, options?.ignoreSearch)[0]);
     return held && answer(held.body, held.kind);
   };
@@ -94,13 +95,13 @@ function startWorker() {
     return page;
   };
   /** Asks, as Today does once it runs, whether it came from a saved copy. Gives what the worker has said so far. */
-  const ask = (page: object) => {
+  const ask = (page: object, kept: Promise<unknown>[] = []) => {
     const said: string[] = [];
     listeners.get('message')?.({
       data: 'from-saved-copy?',
       source: { id: ids.get(page) },
       ports: [{ postMessage: (word: string) => said.push(word) }],
-      waitUntil: () => {},
+      waitUntil: (work: Promise<unknown>) => kept.push(work),
     });
     return said;
   };
@@ -353,8 +354,11 @@ describe('Today', () => {
     worker.fetch.mockImplementation(after(9000, answer('new')));
     const page = worker.open('/today');
     await wait(4500);
-    const said = worker.ask(page);
+    const kept: Promise<unknown>[] = [];
+    const said = worker.ask(page, kept);
     expect(said).toEqual(['copy']);
+    // The browser may stop a worker that asks for no time, and then the page would never hear.
+    expect(kept).toHaveLength(1);
     await wait(4499);
     expect(said).toEqual(['copy']);
     await wait(1);
@@ -372,7 +376,7 @@ describe('Today', () => {
     expect(said).toEqual(['copy', 'newer']);
   });
 
-  it('hears of a newer page even when the phone is too full to save it', async () => {
+  it('hears of no newer page when that could not be saved, as a reload would bring the old copy again', async () => {
     worker.save('/today', 'saved');
     worker.storage.full = true;
     worker.fetch.mockImplementation(after(5000, answer('new')));
@@ -380,7 +384,17 @@ describe('Today', () => {
     await wait(5000);
     const said = worker.ask(page);
     await wait(0);
-    expect(said).toEqual(['copy', 'newer']);
+    expect(said).toEqual(['copy']);
+  });
+
+  it('is not called a saved copy when the network answers while the copy is being looked up', async () => {
+    worker.save('/today', 'saved');
+    worker.storage.lookupMs = 50;
+    worker.fetch.mockImplementation(after(4020, answer('new')));
+    const page = worker.open('/today');
+    await wait(5000);
+    expect(page.body).toBe('new');
+    expect(worker.ask(page)).toEqual([]);
   });
 
   it.each([

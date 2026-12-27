@@ -339,62 +339,110 @@ test('a refused gym session opens to be fixed offline', async ({ page, context }
 });
 
 const SAVED_NOTE = 'Showing what was last loaded. Anything logged since then is not in it yet.';
+const openAddWorkout = (page: Page) => page.getByRole('button', { name: 'Add workout', expanded: false }).click();
 
-test('on weak signal Today opens from its saved copy, says so, and brings itself up to date', async ({ page, context }) => {
+/** From here, page loads of Today reach the server only once the test lets them; everything else is as quick as ever. */
+async function holdToday(page: Page) {
+  let letThrough = () => {};
+  const held = new Promise<void>((resolve) => (letThrough = resolve));
+  await page.context().route(/\/today$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return letThrough;
+}
+
+test('on weak signal Today opens from its saved copy, says so, and brings itself up to date unless it is in use', async ({
+  page,
+}) => {
   test.slow(); // the signal is slow on purpose
   await setProfile(page);
   await loadForOffline(page, '/today');
   const copyOfToday = () => page.evaluate(async () => (await (await caches.match('/today'))?.text()) ?? '');
   await expect.poll(copyOfToday).toContain('Eaten');
-  // Logged after the copy was saved, so the copy does not have it.
-  await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
   const form = page.locator('#quick-workout');
-  await form.getByLabel('Name').fill('Weak signal walk');
-  await form.getByLabel('Minutes').fill('30');
-  await form.getByLabel('Burnt (kcal)').fill('120');
-  await form.getByRole('button', { name: 'Add workout', exact: true }).click();
-  const row = entryRow(page, 'Weak signal walk');
-  await expect(row).toHaveCount(1);
+  const log = async (name: string) => {
+    await openAddWorkout(page);
+    await form.getByLabel('Name').fill(name);
+    await form.getByLabel('Minutes').fill('30');
+    await form.getByLabel('Burnt (kcal)').fill('120');
+    await form.getByRole('button', { name: 'Add workout', exact: true }).click();
+    await expect(entryRow(page, name)).toHaveCount(1);
+  };
+  const note = page.getByText(SAVED_NOTE);
+
+  // Logged after the copy was saved, so the copy does not have it.
+  await log('Weak signal walk');
   expect(await copyOfToday()).not.toContain('Weak signal walk');
-
-  // Page loads reach the server only after the test lets them; everything else is as quick as ever.
-  let letThrough = () => {};
-  const held = new Promise<void>((resolve) => (letThrough = resolve));
-  let slowLoads = 0;
-  await context.route(/\/today$/, async (route) => {
-    slowLoads += 1;
-    await held;
-    await route.continue();
-  });
+  let letThrough = await holdToday(page);
   await page.goto('/today');
-  await expect(page.getByText(SAVED_NOTE)).toBeVisible();
-  await expect(row).toHaveCount(0);
-  expect(slowLoads).toBe(1);
-  await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
-  await form.getByLabel('Name').fill('Half typed');
-
+  await expect(note).toBeVisible();
+  await expect(entryRow(page, 'Weak signal walk')).toHaveCount(0);
   letThrough();
-  await expect(row).toHaveCount(1);
-  await expect(page.getByText(SAVED_NOTE)).toHaveCount(0);
-  await expect(form.getByLabel('Name')).toHaveValue('Half typed');
+  await expect(entryRow(page, 'Weak signal walk')).toHaveCount(1);
+  await expect(note).toHaveCount(0);
   expect(await copyOfToday()).toContain('Weak signal walk');
-  await context.unroute(/\/today$/);
+  await page.context().unrouteAll();
 
-  await row.getByRole('button').click();
-  await page.getByRole('button', { name: 'Delete Weak signal walk' }).click();
-  await expect(row).toHaveCount(0);
+  // Once it is in use it waits to be asked, because a refresh that fails loads the whole page again.
+  await log('Weak signal run');
+  letThrough = await holdToday(page);
+  await page.goto('/today');
+  await expect(note).toBeVisible();
+  await openAddWorkout(page);
+  await form.getByLabel('Name').fill('Half typed');
+  letThrough();
+  await expect.poll(copyOfToday).toContain('Weak signal run');
+  await page.waitForTimeout(500);
+  await expect(note).toBeVisible();
+  await expect(entryRow(page, 'Weak signal run')).toHaveCount(0);
+  // Leaving within the app and coming back does not pass the old figures off as new ones.
+  await page.getByRole('link', { name: 'Progress' }).click();
+  await expect(page.getByRole('heading', { name: 'Progress', level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(note.or(entryRow(page, 'Weak signal run')).first()).toBeVisible();
+  if (await note.isVisible()) await page.getByRole('button', { name: 'Show the latest' }).click();
+  await expect(entryRow(page, 'Weak signal run')).toHaveCount(1);
+  await expect(note).toHaveCount(0);
+  await page.context().unrouteAll();
+
+  for (const name of ['Weak signal walk', 'Weak signal run']) {
+    await entryRow(page, name).getByRole('button').click();
+    await page.getByRole('button', { name: `Delete ${name}` }).click();
+    await expect(entryRow(page, name)).toHaveCount(0);
+  }
 });
 
-test('what is added on a saved copy from an earlier day goes to the day it is now', async ({ page, context }) => {
+test('a saved copy from an earlier day adds to the day it is now, and is not refreshed while in use', async ({ page }) => {
+  test.slow(); // the signal is slow on purpose
   await setProfile(page);
   await loadForOffline(page, '/today');
   await expect.poll(() => page.evaluate(async () => (await caches.match('/today')) !== undefined)).toBe(true);
   const tomorrow = new Date(Date.now() + 24 * 3_600_000);
-  await context.setOffline(true);
   await page.clock.setFixedTime(tomorrow);
+  const letThrough = await holdToday(page);
   await page.goto('/today');
   await expect(page.getByText(SAVED_NOTE)).toBeVisible();
-  await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
-  await expect(page.locator('#quick-workout input[name="day"]')).toHaveValue(logDayFor(tomorrow));
-  await context.setOffline(false);
+  // Next also fetches the pages behind the links in view, which it marks as such.
+  const refreshes: string[] = [];
+  page.on('request', (r) => {
+    const { rsc, ...headers } = r.headers();
+    if (rsc === '1' && !headers['next-router-prefetch']) refreshes.push(r.url());
+  });
+  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+  await openAddWorkout(page);
+  const form = page.locator('#quick-workout');
+  await expect(form.locator('input[name="day"]')).toHaveValue(logDayFor(tomorrow));
+  await form.getByLabel('Name').fill('Half typed');
+  await comeBack(); // as from the camera
+  await page.waitForTimeout(500);
+  expect(refreshes).toEqual([]);
+  await expect(form.getByLabel('Name')).toHaveValue('Half typed');
+
+  letThrough();
+  await page.getByRole('button', { name: 'Show the latest' }).click();
+  await expect(page.getByText(SAVED_NOTE)).toHaveCount(0);
+  await expect(form.getByLabel('Name')).toHaveValue('Half typed');
+  await page.context().unrouteAll();
 });

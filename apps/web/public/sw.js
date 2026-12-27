@@ -114,27 +114,30 @@ async function pageWithinWait(event) {
   let settled = false;
   const network = page.then(({ response }) => response).finally(() => (settled = true));
   // Apart from the answer: saving neither holds it up nor spoils it, and goes on after it.
-  const newer = page.then(
-    async (whole) => {
-      if (!whole.copy) return false;
-      if (url.search === '') await saveWithFiles(request, whole).catch(() => {});
+  // Newer only once saved: until then, loading the page again could bring the old copy back.
+  const newer = page
+    .then(async (whole) => {
+      if (!whole.copy || url.search !== '') return false;
+      await saveWithFiles(request, whole);
       return true;
-    },
-    () => false,
-  );
+    })
+    .catch(() => false);
   event.waitUntil(newer);
-  const saved = async () => {
-    const copy = await caches.match(request, { ignoreSearch: url.pathname === GYM });
-    if (copy) openedFromCopy.set(event.resultingClientId, newer);
+  const saved = () => caches.match(request, { ignoreSearch: url.pathname === GYM });
+  const openFrom = (copy) => {
+    openedFromCopy.set(event.resultingClientId, newer);
     return copy;
   };
-  const savedAfterWait = new Promise((resolve) => setTimeout(resolve, WAIT_MS)).then(
-    async () => (!settled && (await saved())) || network,
-  );
+  const savedAfterWait = new Promise((resolve) => setTimeout(resolve, WAIT_MS)).then(async () => {
+    const copy = !settled && (await saved());
+    // The network may have answered during the look.
+    return copy && !settled ? openFrom(copy) : network;
+  });
   try {
     return await Promise.race([network, savedAfterWait]);
   } catch {
-    return (await saved()) || (await caches.match(OFFLINE_URL));
+    const copy = await saved();
+    return copy ? openFrom(copy) : caches.match(OFFLINE_URL);
   }
 }
 

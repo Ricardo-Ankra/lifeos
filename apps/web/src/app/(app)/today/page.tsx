@@ -232,6 +232,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const db = getDb();
   const now = new Date();
   const today = logDayFor(now);
+  const renderedAt = now.toISOString();
   const asked = (await searchParams).day;
   let day: Day = today;
   if (asked !== undefined) {
@@ -294,7 +295,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     <>
       <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
         <Header day={day} today={today} />
-        {!past && <SavedCopyNote renderedAt={now.toISOString()} />}
+        {!past && <SavedCopyNote renderedAt={renderedAt} />}
 
         {outlook === null ? (
           <PastDay
@@ -340,7 +341,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <GymStatus />
 
         {/* Keyed by day, so an open form never carries one day's choice into another. Today keeps its key
-            when a saved copy of an earlier day is refreshed, so nothing typed on it is lost. */}
+            when a saved copy of an earlier day is refreshed, so that does not clear what is typed. */}
         <QuickAdd key={past ? day : 'today'} unit={unit} defaultDay={day} recipes={recipes} room={outlook === null ? null : dayHeadline(outlook, unit).room} isToday={!past} />
 
         <PlannedMeals items={plannedToday} eaters={eaters} unit={unit} today={today} />
@@ -414,7 +415,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           )}
         </section>
       </main>
-      <DayWatch renderedDay={today} />
+      <DayWatch renderedDay={today} renderedAt={renderedAt} />
       <BottomTabs active="today" />
     </>
   );
