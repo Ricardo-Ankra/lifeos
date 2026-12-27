@@ -1,6 +1,6 @@
 # LifeOS: goal planner
 
-Date: 2026-12-27. Status: draft, waiting for the owner's approval. Size: project, built in three steps.
+Date: 2026-12-27. Status: approved by the owner 2026-12-27. Size: project, built in three steps.
 
 Second of three builds from the owner's feedback of 2026-12-27. Missed days is live. Fibre follows with its own design.
 
