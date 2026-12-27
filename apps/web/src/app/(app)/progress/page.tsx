@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
@@ -6,7 +7,7 @@ import { CarryButton, CarryToggle, WeighInForm } from '@/components/entry-forms'
 import { carryOffer, DayNoteLine, dayFlagNotes, ForecastStrip, pastWeekText } from '@/components/forecast-strip';
 import { GoalCard } from '@/components/goal-card';
 import { goalCardText } from '@/components/goal-text';
-import { TrashIcon } from '@/components/icons';
+import { ChevronIcon, TrashIcon } from '@/components/icons';
 import { SettingsLink } from '@/components/settings-link';
 import { ProfileGate } from '@/components/profile-gate';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
@@ -14,6 +15,8 @@ import { weighInText } from '@/components/weigh-in-text';
 import { addDays, logDayFor, weekStartOf } from '@/domain/dates';
 import { sevenDayAverage } from '@/domain/targets';
 import { formatEnergy } from '@/domain/energy';
+import { bestDayText, bestText } from '@/domain/strength-text';
+import { listStrength } from '@/server/gym-book';
 import { carryInto, loadWeekForecast } from '@/server/week';
 import { listWeighIns } from '@/server/weigh-ins';
 import { removeWeighIn } from './actions';
@@ -23,6 +26,7 @@ const PAST_WEEKS = 4;
 const TREND_DAYS = 30;
 /** Before any weigh-in there could be. */
 const FIRST_DAY = '1900-01-01';
+const STRENGTH_ROWS = 5;
 
 const dateLabel = new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const shortDay = (day: string) => dateLabel.format(new Date(`${day}T00:00:00Z`));
@@ -74,6 +78,8 @@ export default async function ProgressPage() {
   });
   const listed = weighIns.filter((w) => w.day >= firstDay).reverse();
   const latest = trend.at(-1);
+
+  const strength = (await listStrength(db, userId, today)).slice(0, STRENGTH_ROWS);
 
   const pastStarts = Array.from({ length: PAST_WEEKS }, (_, i) => addDays(weekStart, -7 * (i + 1)));
   const pastWeeks = await Promise.all(pastStarts.map((start) => loadWeekForecast(db, userId, start, now)));
@@ -132,6 +138,47 @@ export default async function ProgressPage() {
           </div>
           <WeightTrend points={trend} />
           <WeighInForm defaultDay={today} />
+        </section>
+
+        <section aria-labelledby="strength-title" className={`${panel} px-5 pt-4 pb-2`}>
+          <h2 id="strength-title" className={`${sectionTitle} pb-1`}>
+            Strength
+          </h2>
+          {strength.length === 0 ? (
+            <p className={`${noteText} pt-1 pb-3`}>Log a gym session and your bests show here.</p>
+          ) : (
+            <ul aria-label="Bests">
+              {strength.map(({ id, name, main }) => {
+                const { figure, label } = bestText(main.kind, main.best);
+                return (
+                  <li key={id} className="border-t border-line first:border-t-0">
+                    <Link
+                      href={`/progress/exercises/${id}`}
+                      className="-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 py-2 hover:bg-ground"
+                    >
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                        <span className="block text-[0.9375rem] leading-5 font-bold">{name}</span>
+                        <span className="block text-xs font-semibold text-muted">
+                          {label} · {bestDayText(main.best.day, today)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-[0.9375rem] font-bold">{figure}</span>
+                      <ChevronIcon size={16} className="shrink-0 text-muted" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="border-t border-line">
+            <Link
+              href="/progress/exercises"
+              className="-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-2xl px-2 text-sm font-bold hover:bg-ground"
+            >
+              All exercises
+              <ChevronIcon size={16} className="shrink-0 text-muted" />
+            </Link>
+          </div>
         </section>
 
         <section aria-labelledby="weigh-ins-title" className={`${panel} px-5 pt-4 pb-2`}>

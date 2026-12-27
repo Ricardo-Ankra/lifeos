@@ -8,7 +8,10 @@ export default function OfflinePage() {
         <OfflineIcon size={26} />
       </span>
       <h1 className={pageTitle}>You’re offline.</h1>
-      <p className={noteText}>Today, Week and Progress show what was last loaded; changes need a connection.</p>
+      <p className={noteText}>
+        Today, Week and Progress show what was last loaded, and you can still log a gym session. Other changes need a
+        connection.
+      </p>
       {/* A full page load, so the service worker can answer it from what it saved. */}
       <a href="/today" className={`${darkButton} mt-3`}>
         Open Today

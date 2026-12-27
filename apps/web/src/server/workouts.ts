@@ -1,7 +1,7 @@
-import { and, asc, eq, lte } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db/client';
-import { manualWorkout, weighIn } from '@/db/schema';
+import { gymSession, manualWorkout, weighIn } from '@/db/schema';
 import { ACTIVITIES, activityOf, estimateWorkoutKcal } from '@/domain/activities';
 import { logDayFor, type Day } from '@/domain/dates';
 import { currentWeight } from '@/domain/targets';
@@ -25,7 +25,8 @@ const workoutSchema = z.object({
   day: dayString.optional(),
 });
 
-async function prepare(db: Db, userId: string, input: WorkoutInput, now: Date) {
+/** The row a workout would be saved as, with its energy estimated when none was typed. */
+export async function prepareWorkout(db: Db, userId: string, input: WorkoutInput, now: Date) {
   const result = workoutSchema.safeParse(input);
   const fields: Record<string, string> = result.success ? {} : zodFields(result.error);
   const data = result.success ? result.data : null;
@@ -76,7 +77,7 @@ export async function addWorkout(
   input: WorkoutInput,
   now: Date,
 ): Promise<{ id: string; day: Day }> {
-  const data = await prepare(db, userId, input, now);
+  const data = await prepareWorkout(db, userId, input, now);
   const [row] = await db
     .insert(manualWorkout)
     .values({ userId, ...data })
@@ -92,7 +93,7 @@ export async function updateWorkout(
   now: Date = new Date(),
 ): Promise<void> {
   checkId(id, 'Workout');
-  const data = await prepare(db, userId, input, now);
+  const data = await prepareWorkout(db, userId, input, now);
   const rows = await db
     .update(manualWorkout)
     .set(data)
@@ -113,8 +114,9 @@ export async function deleteWorkout(db: Db, userId: string, id: string): Promise
 export async function listWorkouts(db: Db, userId: string, day: Day) {
   checkDay(day);
   return db
-    .select()
+    .select({ ...getTableColumns(manualWorkout), gymSessionId: gymSession.id, startedAt: gymSession.startedAt })
     .from(manualWorkout)
+    .leftJoin(gymSession, eq(gymSession.workoutId, manualWorkout.id))
     .where(and(eq(manualWorkout.userId, userId), eq(manualWorkout.day, day)))
     .orderBy(asc(manualWorkout.createdAt));
 }

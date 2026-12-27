@@ -9,6 +9,7 @@ import { confirmPlanItem, skipPlanItem } from './plan-log';
 import { setLineGrams } from './recipes';
 import { addFoodEntry } from './food-log';
 import { saveProfile } from './profile';
+import { deleteGymSession, saveGymSession } from './gym-sessions';
 import { setGoalPace, setup } from './test-helpers';
 import { upsertWeighIn } from './weigh-ins';
 import { addWorkout } from './workouts';
@@ -97,6 +98,42 @@ describe('week forecast', () => {
     expect(r.macros).toEqual({ proteinG: 180, fatG: 72, carbsG: Math.round((1855 - 720 - 648) / 4) });
     expect(r.energyUnit).toBe('kcal');
     expect(r.carryNote).toBeNull();
+  });
+
+  it.each([undefined, 300])('counts a gym session the same as a workout with its figures (%s kcal typed)', async (kcal) => {
+    await fillProfile();
+    await addFoodEntry(db, userId, { name: 'Day', value: 2000, unit: 'kcal', day: WEEK }, now);
+    const load = async () => {
+      const r = await loadWeekForecast(db, userId, WEEK, now);
+      if (r.status !== 'ok') throw new Error('expected ok');
+      return r;
+    };
+    const without = await load();
+    const session = {
+      id: '00000000-0000-4000-8000-000000000100',
+      name: 'Chest',
+      day: WEEK,
+      startedAt: '2026-12-14T16:00:00.000Z',
+      minutes: 60,
+      hard: false,
+      kcal,
+      exercises: [
+        {
+          exercise: { id: '00000000-0000-4000-8000-000000000001', name: 'Bench press', kind: 'weighted' as const },
+          sets: [{ weightKg: 80, reps: 5 }],
+        },
+      ],
+    };
+    const saved = await saveGymSession(db, userId, session, now);
+    const withSession = await load();
+    // Less the hour of ordinary burn it took the place of.
+    const { fullBurn } = without.forecast.days[0];
+    expect(withSession.forecast.days[0].fullBurn).toBeCloseTo(fullBurn + saved.kcal - fullBurn / 24, 4);
+
+    await deleteGymSession(db, userId, session.id);
+    expect(await load()).toEqual(without);
+    await addWorkout(db, userId, { name: 'Chest', activity: 'weights', kcal, minutes: 60, day: WEEK }, now);
+    expect(await load()).toEqual(withSession);
   });
 
   it('uses weigh-ins up to the week\'s Sunday only, else the start weight', async () => {

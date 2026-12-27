@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formAlert, typedValue } from './entry-state';
+import { formAlert, typedValue, workoutTime } from './entry-state';
 
 describe('typedValue (edit form prefill)', () => {
   it('gives back exactly what a kJ owner typed', () => {
@@ -34,5 +34,26 @@ describe('formAlert (the message above a form)', () => {
   it('says nothing when every error is shown by its field, or there is none', () => {
     expect(formAlert({ eaterIds: 'Choose at least one person.' }, ['eaterIds'])).toBeUndefined();
     expect(formAlert({}, [])).toBeUndefined();
+  });
+});
+
+describe('workoutTime (the time on a workout row)', () => {
+  const day = '2026-12-21';
+  const createdAt = new Date('2026-12-23T05:10:00Z');
+  const startedAt = (time: string) => workoutTime({ day, createdAt, startedAt: new Date(time) });
+
+  it('is when a workout was logged', () => {
+    expect(workoutTime({ day, createdAt, startedAt: null })).toEqual(createdAt);
+  });
+
+  it('is when a gym session began, however late it was sent', () => {
+    expect(startedAt('2026-12-21T16:00:00Z')).toEqual(new Date('2026-12-21T16:00:00Z'));
+    // 03:30 the next morning is still that day.
+    expect(startedAt('2026-12-22T01:30:00Z')).toEqual(new Date('2026-12-22T01:30:00Z'));
+  });
+
+  it('is unknown for a gym session begun on another day, as one logged for an earlier day is', () => {
+    expect(startedAt('2026-12-22T02:00:00Z')).toBeNull();
+    expect(startedAt('2026-12-20T16:00:00Z')).toBeNull();
   });
 });

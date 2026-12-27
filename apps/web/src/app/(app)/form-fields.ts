@@ -25,7 +25,8 @@ export function optional(raw: string): number | undefined {
 
 export function revalidateScreens(): void {
   revalidatePath('/today');
-  revalidatePath('/progress');
+  revalidatePath('/progress', 'layout');
+  revalidatePath('/gym', 'layout');
   revalidatePath('/meals', 'layout');
   revalidatePath('/week');
   revalidatePath('/shop');

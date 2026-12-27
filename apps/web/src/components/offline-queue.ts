@@ -70,15 +70,15 @@ function newId(): string {
 const sameLine = (a: QueuedAction, weekStart: Day, ingredientId: string) =>
   a.kind === 'mark' && a.weekStart === weekStart && a.ingredientId === ingredientId;
 
-/** The action's outcome, or a retry when it throws or has not settled within `ms`. */
-function settleWithin(ms: number, run: () => Promise<Outcome>): Promise<Outcome> {
+/** What `run` comes to, or `otherwise` when it throws or has not settled within `ms`. */
+export function settleWithin<T>(ms: number, run: () => Promise<T>, otherwise: T): Promise<T> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve('retry'), ms);
+    const timer = setTimeout(() => resolve(otherwise), ms);
     Promise.resolve()
       .then(run)
       .then(
-        (outcome) => resolve(outcome),
-        () => resolve('retry'),
+        (result) => resolve(result),
+        () => resolve(otherwise),
       )
       .finally(() => clearTimeout(timer));
   });
@@ -178,7 +178,7 @@ export function createOfflineQueue(
         reload();
         const next = actions?.[0];
         if (!next) return;
-        const outcome = await settleWithin(actionTimeoutMs, () => run(next));
+        const outcome = await settleWithin<Outcome>(actionTimeoutMs, () => run(next), 'retry');
         if (outcome === 'retry') return;
         remove(next.id);
       }

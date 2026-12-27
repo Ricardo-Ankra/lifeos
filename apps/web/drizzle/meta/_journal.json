@@ -78,6 +78,13 @@
       "when": 1798365607110,
       "tag": "0010_goal",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798377582914,
+      "tag": "0011_gym_sessions",
+      "breakpoints": true
     }
   ]
 }

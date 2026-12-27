@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useState, type ReactNode } from 'react';
 import { addFood, addWorkoutEntry, deleteFood, deleteWorkoutEntry, updateFood, updateWorkoutEntry } from '@/app/(app)/today/actions';
 import { carryIntoNextWeek, saveWeighIn, setCarry } from '@/app/(app)/progress/actions';
@@ -26,6 +27,7 @@ export function EntryForm({
   submitLabel,
   onDone,
   extra,
+  submitClass = primaryButton,
   children,
 }: {
   label: string;
@@ -34,7 +36,10 @@ export function EntryForm({
   submitLabel: string;
   onDone?: (state: EntryState) => void;
   extra?: ReactNode;
-  children: (field: FieldFn, shows: ShowsFn, values: Initial) => ReactNode;
+  /** For a second form on a screen that already has its main button. */
+  submitClass?: string;
+  /** `errors` is for a control not made with `field`, which has to show its own. */
+  children: (field: FieldFn, shows: ShowsFn, values: Initial, errors: EntryState['errors']) => ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(async (previous: EntryState, form: FormData) => {
     const next = await action(previous, form);
@@ -78,8 +83,8 @@ export function EntryForm({
           {state.errors.form}
         </p>
       )}
-      {children(field, shows, values)}
-      <button type="submit" disabled={pending} className={`${primaryButton} w-full`}>
+      {children(field, shows, values, state.errors)}
+      <button type="submit" disabled={pending} className={`${submitClass} w-full`}>
         {pending ? 'Saving' : submitLabel}
       </button>
     </form>
@@ -114,7 +119,10 @@ export type WorkoutEntry = {
   isEstimate: boolean;
   activity: string | null;
   day: string;
-  loggedAt: string;
+  /** The time to show, if there is one: see `workoutTime`. */
+  at: string | null;
+  /** Set for a gym session, which opens on its own screen: here its sets and its workout could come to disagree. */
+  gymSessionId: string | null;
 };
 
 const energyLabel = (unit: EnergyUnit) => `Energy (${unit === 'kj' ? 'kJ' : 'kcal'})`;
@@ -176,7 +184,7 @@ function splitEnergy(kcal: number, unit: EnergyUnit): [string, string] {
   return [text.slice(0, at), text.slice(at + 1)];
 }
 
-/** A resting entry: reads like a transaction, and the whole row opens it for editing. */
+/** A resting entry: reads like a transaction, and the whole row opens it for editing, here or at `href`. */
 function EntryLine({
   name,
   detail,
@@ -185,7 +193,7 @@ function EntryLine({
   burnt,
   estimate = false,
   note = null,
-  onOpen,
+  ...open
 }: {
   name: string;
   detail: string;
@@ -194,16 +202,13 @@ function EntryLine({
   burnt: boolean;
   estimate?: boolean;
   note?: string | null;
-  onOpen: () => void;
-}) {
+} & ({ onOpen: () => void } | { href: string })) {
   const [figure, unitName] = splitEnergy(kcal, unit);
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={`Edit ${name}, ${figure} ${unitName}${burnt ? ' burnt' : ''}`}
-      className="-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 text-left transition-colors hover:bg-ground"
-    >
+  const label = `Edit ${name}, ${figure} ${unitName}${burnt ? ' burnt' : ''}`;
+  const className =
+    '-mx-2 flex min-h-16 w-[calc(100%+1rem)] items-center gap-3 rounded-2xl px-2 text-left transition-colors hover:bg-ground';
+  const content = (
+    <>
       <span
         aria-hidden="true"
         className={`grid size-10 shrink-0 place-items-center rounded-full text-sm font-bold ${
@@ -226,6 +231,15 @@ function EntryLine({
         {figure}
         <span className="ml-1 text-xs font-semibold text-muted">{burnt ? `${unitName} burnt` : unitName}</span>
       </span>
+    </>
+  );
+  return 'href' in open ? (
+    <Link href={open.href} aria-label={label} className={className}>
+      {content}
+    </Link>
+  ) : (
+    <button type="button" onClick={open.onOpen} aria-label={label} className={className}>
+      {content}
     </button>
   );
 }
@@ -360,10 +374,19 @@ export function AddWorkoutForm({ defaultDay }: { defaultDay: string }) {
 
 export function WorkoutRow({ entry, unit }: { entry: WorkoutEntry; unit: EnergyUnit }) {
   const [editing, setEditing] = useState(false);
-  const time = clock.format(new Date(entry.loggedAt));
+  const line = {
+    name: entry.name,
+    detail: `${entry.at === null ? '' : `${clock.format(new Date(entry.at))} · `}${entry.minutes} min`,
+    kcal: entry.kcal,
+    unit,
+    burnt: true,
+    estimate: entry.isEstimate,
+  };
   return (
     <li className="border-t border-line first:border-t-0">
-      {editing ? (
+      {entry.gymSessionId !== null ? (
+        <EntryLine {...line} href={`/gym/${entry.gymSessionId}`} />
+      ) : editing ? (
         <EditPanel onCancel={() => setEditing(false)} deleteAction={deleteWorkoutEntry} id={entry.id} name={entry.name}>
           <EntryForm
             label={`Edit ${entry.name}`}
@@ -391,15 +414,7 @@ export function WorkoutRow({ entry, unit }: { entry: WorkoutEntry; unit: EnergyU
           </EntryForm>
         </EditPanel>
       ) : (
-        <EntryLine
-          name={entry.name}
-          detail={`${time} · ${entry.minutes} min`}
-          kcal={entry.kcal}
-          unit={unit}
-          burnt
-          estimate={entry.isEstimate}
-          onOpen={() => setEditing(true)}
-        />
+        <EntryLine {...line} onOpen={() => setEditing(true)} />
       )}
     </li>
   );
