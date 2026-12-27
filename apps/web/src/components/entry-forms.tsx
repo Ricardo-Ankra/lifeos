@@ -27,6 +27,7 @@ export function EntryForm({
   submitLabel,
   onDone,
   extra,
+  submitClass = primaryButton,
   children,
 }: {
   label: string;
@@ -35,7 +36,10 @@ export function EntryForm({
   submitLabel: string;
   onDone?: (state: EntryState) => void;
   extra?: ReactNode;
-  children: (field: FieldFn, shows: ShowsFn, values: Initial) => ReactNode;
+  /** For a second form on a screen that already has its main button. */
+  submitClass?: string;
+  /** `errors` is for a control not made with `field`, which has to show its own. */
+  children: (field: FieldFn, shows: ShowsFn, values: Initial, errors: EntryState['errors']) => ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(async (previous: EntryState, form: FormData) => {
     const next = await action(previous, form);
@@ -79,8 +83,8 @@ export function EntryForm({
           {state.errors.form}
         </p>
       )}
-      {children(field, shows, values)}
-      <button type="submit" disabled={pending} className={`${primaryButton} w-full`}>
+      {children(field, shows, values, state.errors)}
+      <button type="submit" disabled={pending} className={`${submitClass} w-full`}>
         {pending ? 'Saving' : submitLabel}
       </button>
     </form>

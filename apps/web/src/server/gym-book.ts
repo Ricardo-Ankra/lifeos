@@ -27,7 +27,7 @@ export type ExercisePage = {
   exercise: GymExercise;
   kindFixed: boolean;
   bests: Bests;
-  trend: { day: Day; value: number }[];
+  trend: { day: Day; value: number; estimated: boolean }[]; // value unrounded
   trendKind: BestKind | null;
   sessions: { id: string; name: string; day: Day; sets: SetFigures[] }[]; // latest first
   earlier: { id: string; set: SetFigures; day: Day }[];
@@ -129,7 +129,10 @@ function trendOf(kind: ExerciseKind, sessions: { day: Day; sets: SetFigures[] }[
   const points = maxes.length > 0 ? maxes : days;
   // An estimate must always be called one, so a single estimated point names the whole line.
   const trendKind = points.find((point) => point.kind === 'estimated')?.kind ?? points[0]?.kind ?? null;
-  return { trend: points.map(({ day, value }) => ({ day, value })), trendKind };
+  return {
+    trend: points.map(({ day, kind, value }) => ({ day, value, estimated: kind === 'estimated' })),
+    trendKind,
+  };
 }
 
 export async function loadExercise(db: Db, userId: string, id: string, today: Day): Promise<ExercisePage> {

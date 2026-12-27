@@ -12,7 +12,7 @@ import type { ExerciseKind } from '@/domain/strength';
 import { EntryForm } from '../entry-forms';
 import { ChevronIcon, TrashIcon } from '../icons';
 import { MoreDetail } from '../more-detail';
-import { errorText, fieldLabel, input, noteText, panel } from '../ui';
+import { errorText, fieldLabel, input, noteText, panel, secondaryButton } from '../ui';
 import { KIND_HINTS, KIND_NAMES } from './exercise-picker';
 
 const NONE: FormError = { error: null };
@@ -147,6 +147,7 @@ export function RenameExercise({
   kind: ExerciseKind;
   kindFixed: boolean;
 }) {
+  const kindError = useId();
   return (
     <MoreDetail summary={kindFixed ? 'Rename' : 'Rename or change kind'} open={false}>
       <EntryForm
@@ -154,6 +155,8 @@ export function RenameExercise({
         action={renameExerciseAction}
         initial={{ name, kind }}
         submitLabel="Save"
+        // The earlier best's button is the screen's mint one.
+        submitClass={secondaryButton}
         extra={
           <>
             <input type="hidden" name="id" value={id} />
@@ -161,16 +164,29 @@ export function RenameExercise({
           </>
         }
       >
-        {(field, _shows, values) => (
+        {(field, _shows, values, errors) => (
           <>
             {field('name', 'Name', { type: 'text', autoComplete: 'off', maxLength: 100 })}
             {!kindFixed && (
               <label className={fieldLabel}>
                 Kind
-                <select name="kind" defaultValue={values.kind} className={input}>
+                <select
+                  name="kind"
+                  defaultValue={values.kind}
+                  aria-label="Kind"
+                  aria-invalid={errors.kind ? true : undefined}
+                  aria-describedby={errors.kind ? kindError : undefined}
+                  className={input}
+                >
                   <option value="weighted">{KIND_NAMES.weighted}</option>
                   <option value="bodyweight">{KIND_NAMES.bodyweight}</option>
                 </select>
+                {/* A set can arrive from elsewhere while the choice is still on screen. */}
+                {errors.kind && (
+                  <span id={kindError} role="alert" className={errorText}>
+                    {errors.kind}
+                  </span>
+                )}
               </label>
             )}
           </>

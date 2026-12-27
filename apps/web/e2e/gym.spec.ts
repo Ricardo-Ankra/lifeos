@@ -757,3 +757,81 @@ test('an exercise that is not there is not found', async ({ page }) => {
     await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
   }
 });
+
+/** Adds a name of its own through All exercises, so no other test has history for it. */
+async function addNamed(page: Page, name: string, kind: 'Weighted' | 'Bodyweight') {
+  await page.goto(`/progress/exercises?q=${encodeURIComponent(name)}`);
+  await page.getByRole('button', { name: kind, exact: true }).click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+}
+
+test('a kind change that came too late says why', async ({ page, context }) => {
+  await setProfile(page);
+  await addNamed(page, 'Landmine press', 'Weighted');
+  await page.getByText('Rename or change kind').click();
+  const rename = page.getByRole('form', { name: 'Rename' });
+
+  const elsewhere = await context.newPage();
+  await elsewhere.goto(page.url());
+  await addEarlierBest(elsewhere, '40', '5');
+  await expect(earlierBests(elsewhere)).toHaveCount(1);
+
+  await rename.getByLabel('Kind').selectOption('bodyweight');
+  await rename.getByRole('button', { name: 'Save' }).click();
+  const refusal = "This exercise has sets, so its kind can't change.";
+  await expect(rename.getByRole('alert')).toHaveText(refusal);
+  await expect(rename.getByLabel('Kind')).toHaveAccessibleDescription(refusal);
+  await expect(rename.getByLabel('Kind')).toHaveAttribute('aria-invalid', 'true');
+
+  await deleteEarlierBest(elsewhere);
+  await elsewhere.close();
+});
+
+test('an estimated line says so, and leaves a tested point as lifted', async ({ page }) => {
+  await setProfile(page);
+  await addNamed(page, 'Paused bench press', 'Weighted');
+  const exercisePage = page.url();
+  for (const [url, kg, count] of [
+    [`/gym?day=${yesterday()}`, '81,25', '1'],
+    ['/gym', '70', '5'],
+  ]) {
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Start empty' }).click();
+    await addExercise(page, 'Paused bench press');
+    await page.getByLabel('Session name').fill('Pause day');
+    await weight(page, 'Paused bench press', 1).fill(kg);
+    await reps(page, 'Paused bench press', 1).fill(count);
+    await done(page, 'Paused bench press', 1).check();
+    await finish(page, '20');
+  }
+
+  await page.goto(exercisePage);
+  await expect(page.getByRole('heading', { name: 'Estimated 1 rep max by session' })).toBeVisible();
+  await expect(
+    page.getByRole('img', { name: /^Paused bench press, estimated 1 rep max, from 81\.25 kg on .+ to 81\.50 kg on / }),
+  ).toBeVisible();
+
+  const sessions = page.getByRole('region', { name: 'Sessions' }).getByRole('link');
+  for (const left of [1, 0]) {
+    await sessions.first().click();
+    await page.getByRole('button', { name: 'Delete session' }).click();
+    await page.getByRole('button', { name: 'Delete for good' }).click();
+    await expect(page).toHaveURL(/\/today(\?|$)/);
+    await page.goto(exercisePage);
+    await expect(sessions).toHaveCount(left);
+  }
+});
+
+test('a bodyweight earlier best needs no added weight, and shows as reps', async ({ page }) => {
+  await setProfile(page);
+  await openExercisePage(page, 'Chin-up');
+  const form = page.getByRole('form', { name: 'Add an earlier best' });
+  await form.getByLabel('Reps').fill('7');
+  await form.getByLabel('Date').fill(lastMonth());
+  await form.getByRole('button', { name: 'Add an earlier best' }).click();
+  await expect(earlierBests(page)).toContainText('7 reps');
+  const bests = page.getByRole('region', { name: 'Bests', exact: true });
+  await expect(bests).toContainText('7 reps');
+  await expect(bests).toContainText('in one set');
+  await deleteEarlierBest(page);
+});

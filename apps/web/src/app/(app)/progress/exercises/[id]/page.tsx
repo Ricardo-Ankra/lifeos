@@ -26,8 +26,8 @@ const TREND_NAMES: Record<BestKind, string> = {
 };
 
 function Trend({ name, trend, trendKind }: Pick<ExercisePage, 'trend' | 'trendKind'> & { name: string }) {
-  // An estimate is read to the nearest 0.5 kg, as everywhere else.
-  const points = trendKind === 'estimated' ? trend.map((p) => ({ ...p, value: Math.round(p.value * 2) / 2 })) : trend;
+  // An estimate is read to the nearest 0.5 kg, as everywhere else. A lifted weight stays as it was.
+  const points = trend.map((p) => (p.estimated ? { ...p, value: Math.round(p.value * 2) / 2 } : p));
   const inReps = trendKind === 'reps';
   const fine = points.some((p) => !Number.isInteger(p.value * 10));
   const what = trendKind ? TREND_NAMES[trendKind] : null;

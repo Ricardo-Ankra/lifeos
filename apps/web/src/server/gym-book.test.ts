@@ -170,8 +170,8 @@ describe('gym book', () => {
       await save(session(4, FRI, [did(BENCH, x(200, 15))]));
       const page = await load(BENCH);
       expect(page.trend).toEqual([
-        { day: TUE, value: 90 },
-        { day: WED, value: (80 * 35) / 30 },
+        { day: TUE, value: 90, estimated: false },
+        { day: WED, value: (80 * 35) / 30, estimated: true },
       ]);
       // One estimated point is enough for the line to be called estimated.
       expect(page.trendKind).toBe('estimated');
@@ -179,7 +179,7 @@ describe('gym book', () => {
 
     it('calls the line tested when every point is', async () => {
       await save(session(1, TUE, [did(BENCH, x(90, 1))]));
-      expect(await load(BENCH)).toMatchObject({ trend: [{ day: TUE, value: 90 }], trendKind: 'tested' });
+      expect(await load(BENCH)).toMatchObject({ trend: [{ day: TUE, value: 90, estimated: false }], trendKind: 'tested' });
     });
 
     it('plots the heaviest set when no day has a max', async () => {
@@ -187,8 +187,8 @@ describe('gym book', () => {
       await save(session(2, WED, [did(BENCH, x(55, 11))]));
       expect(await load(BENCH)).toMatchObject({
         trend: [
-          { day: TUE, value: 50 },
-          { day: WED, value: 55 },
+          { day: TUE, value: 50, estimated: false },
+          { day: WED, value: 55, estimated: false },
         ],
         trendKind: 'heaviest',
       });
@@ -199,8 +199,8 @@ describe('gym book', () => {
       await save(session(2, WED, [did(PULL, x(null, 11))]));
       expect(await load(PULL)).toMatchObject({
         trend: [
-          { day: TUE, value: 9 },
-          { day: WED, value: 11 },
+          { day: TUE, value: 9, estimated: false },
+          { day: WED, value: 11, estimated: false },
         ],
         trendKind: 'reps',
       });
