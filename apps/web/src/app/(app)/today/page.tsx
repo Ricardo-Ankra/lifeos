@@ -275,8 +275,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   );
   // A past day never suggests, and its week may not hold today at all.
   const todayCommitted = past ? null : week.macroDays[todayIndex].committed;
+  const todayTotal = forecast.days[todayIndex];
+  // On maintenance and gain a workout raises what today can eat, so that counts as well as the food.
   const aimKey = todayCommitted
-    ? [forecast.days[todayIndex].committed, todayCommitted.proteinG, todayCommitted.fatG, todayCommitted.carbsG]
+    ? [todayTotal.goalIntake, todayTotal.committed, todayCommitted.proteinG, todayCommitted.fatG, todayCommitted.carbsG]
         .map((n) => Math.round(n * 10) / 10)
         .join('|')
     : '';

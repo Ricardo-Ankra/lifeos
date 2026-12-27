@@ -131,6 +131,38 @@ test('builds muscle', async ({ page }) => {
   await expect(page.getByText(/Target 220/).first()).toBeVisible();
 });
 
+test('a workout on a maintenance day clears a suggestion made for less', async ({ page }) => {
+  await choose(page, 'Maintain');
+  await page.getByRole('button', { name: 'Use this goal' }).click();
+  await expect(page).toHaveURL(/\/progress$/);
+  await page.goto('/today');
+  const macros = card(page, 'Macros');
+  const suggest = macros.getByRole('button', { name: 'Suggest a meal' });
+  const left = macros.getByText(/^For [\d,]+ kcal/);
+  const kcalLeft = async () => Number(/^For ([\d,]+) /.exec(await left.innerText())?.[1].replace(',', ''));
+  await suggest.click();
+  await expect(left).toBeVisible();
+  const before = await kcalLeft();
+
+  await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
+  const add = page.getByRole('form', { name: 'Add workout' });
+  await add.getByLabel('Name').fill('Rowing');
+  await add.getByLabel('Burnt (kcal)').fill('500');
+  await add.getByLabel('Minutes').fill('45');
+  await add.getByRole('button', { name: 'Add workout' }).click();
+  await expect(page.getByRole('button', { name: /^Edit Rowing/ })).toBeVisible();
+  await expect(left).toHaveCount(0);
+  await suggest.click();
+  await expect(left).toBeVisible();
+  expect(await kcalLeft()).toBeGreaterThan(before + 300);
+
+  // Taking it off leaves less to eat, so what was made for more goes too.
+  await page.getByRole('button', { name: /^Edit Rowing/ }).click();
+  await page.getByRole('button', { name: 'Delete Rowing' }).click();
+  await expect(page.getByRole('button', { name: /^Edit Rowing/ })).toHaveCount(0);
+  await expect(left).toHaveCount(0);
+});
+
 test('using the owner’s date sets the target on Today', async ({ page }) => {
   await target(page).fill('72,5');
   await date(page).fill(inDays(53)); // 7.5 kg takes 52.5 days at 1 kg a week
