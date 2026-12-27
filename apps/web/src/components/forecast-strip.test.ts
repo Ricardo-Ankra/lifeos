@@ -10,9 +10,11 @@ import {
   dayHeadline,
   deficitAmount,
   forecastStripLines,
+  pastDayHeadline,
   pastDayNote,
   pastWeekText,
   projectedLine,
+  ratingHelp,
   weekDayCells,
   weekStatus,
 } from './forecast-strip-lines';
@@ -301,7 +303,6 @@ describe('ForecastStrip', () => {
 });
 
 describe('dayFlagNotes', () => {
-  // The spec week's goal intake is 1,950. A minimum of 2,000 sits above it; 1,600 below it.
   const noonThursday = new Date('2026-12-17T10:00:00Z');
 
   it('counts days under the minimum and days with unconfirmed meals, each linking to its first day', () => {
@@ -310,23 +311,13 @@ describe('dayFlagNotes', () => {
       ...f,
       days: f.days.map((d, i) => ({
         ...d,
-        flags: i === 1 ? (['below-minimum', 'unconfirmed'] as const).slice() : i === 2 ? (['below-minimum'] as const).slice() : [],
+        flags: i === 1 ? (['assumed', 'unconfirmed'] as const).slice() : i === 2 ? (['assumed'] as const).slice() : [],
       })),
     };
     expect(dayFlagNotes(flagged)).toEqual([
-      { text: '2 days have less than your minimum logged and are counted at it.', href: `/today?day=${f.days[1].day}` },
+      { text: '2 days have less than your minimum logged and count as no deficit.', href: `/today?day=${f.days[1].day}` },
       { text: "1 day has meals you haven't confirmed.", href: `/today?day=${f.days[1].day}` },
     ]);
-  });
-
-  it('says the days count at the target when the goal intake is at or above the minimum', () => {
-    const f = specWeek({ now: noonThursday, floorKcal: 1600 });
-    const flagged = { ...f, days: f.days.map((d, i) => ({ ...d, flags: i < 3 ? ['below-minimum' as const] : [] })) };
-    expect(dayFlagNotes(flagged)).toEqual([
-      { text: '3 days have less than your minimum logged and are counted at your target.', href: `/today?day=${f.days[0].day}` },
-    ]);
-    const level = { ...flagged, minimumKcal: flagged.goalIntake };
-    expect(dayFlagNotes(level)[0].text).toBe('3 days have less than your minimum logged and are counted at your target.');
   });
 
   it('the unconfirmed note links to the first unconfirmed day on Today', () => {
@@ -346,14 +337,11 @@ describe('dayFlagNotes', () => {
   });
 
   it('uses the singular for one day', () => {
-    const one = (floorKcal: number) => {
-      const f = specWeek({ now: THURSDAY_END, floorKcal });
-      return { ...f, days: f.days.map((d, i) => ({ ...d, flags: i === 2 ? ['below-minimum' as const] : [] })) };
-    };
-    expect(dayFlagNotes(one(2000))).toEqual([
-      { text: '1 day has less than your minimum logged and is counted at it.', href: '/today?day=2026-12-16' },
+    const f = specWeek({ now: THURSDAY_END });
+    const one = { ...f, days: f.days.map((d, i) => ({ ...d, flags: i === 2 ? ['assumed' as const] : [] })) };
+    expect(dayFlagNotes(one)).toEqual([
+      { text: '1 day has less than your minimum logged and counts as no deficit.', href: '/today?day=2026-12-16' },
     ]);
-    expect(dayFlagNotes(one(1600))[0].text).toBe('1 day has less than your minimum logged and is counted at your target.');
   });
 });
 
@@ -363,39 +351,76 @@ describe('pastDayNote', () => {
     minimumKcal,
     goalIntake,
   });
-  const day = (f: WeekForecast, committed: number, flags: DayResult['flags']): DayResult => ({ ...f.days[0], committed, flags });
+  const f = week(1855, 1680); // burn 3,050
+  const note = (d: Partial<DayResult>, unit: 'kcal' | 'kj' = 'kcal', w = f) => pastDayNote({ ...w.days[0], flags: [], ...d }, w, unit);
+  const missed = (committed: number): Partial<DayResult> => ({
+    committed,
+    intake: 3050,
+    rating: 'normal',
+    ratedByOwner: false,
+    flags: ['assumed'],
+  });
+  const rated = (rating: DayResult['rating'], committed: number, intake: number): Partial<DayResult> => ({
+    committed,
+    intake,
+    rating,
+    ratedByOwner: true,
+  });
 
-  it('names what was logged, exactly, and the minimum it counts at instead, rounded to 10', () => {
-    const f = week(1855, 1680);
-    expect(pastDayNote(day(f, 569, ['below-minimum']), f, 'kcal')).toBe('Only 569 kcal logged, so it counts at your minimum (1,860).');
-    expect(pastDayNote(day(f, 569, ['below-minimum', 'unconfirmed']), f, 'kcal')).toBe(
-      'Only 569 kcal logged, so it counts at your minimum (1,860).',
+  it('says a missed day counts as no deficit, naming exactly what was logged', () => {
+    expect(note(missed(640))).toBe('Only 640 kcal logged, so this day counts as no deficit.');
+    expect(note(missed(640), 'kj')).toBe('Only 2,678 kJ logged, so this day counts as no deficit.');
+    expect(note(missed(0))).toBe('No food logged, so this day counts as no deficit.');
+    expect(note({ ...missed(640), flags: ['assumed', 'unconfirmed'] })).toBe(
+      'Only 640 kcal logged, so this day counts as no deficit.',
     );
   });
 
-  it('counts at the target when the goal intake is at or above the minimum', () => {
-    const f = week(1600, 1950);
-    expect(pastDayNote(day(f, 569, ['below-minimum']), f, 'kcal')).toBe('Only 569 kcal logged, so it counts at your target (1,950).');
-    expect(pastDayNote(day(f, 0, ['below-minimum']), f, 'kcal')).toBe('No food logged, so it counts at your target (1,950).');
-    const g = week(1600, 1946);
-    expect(pastDayNote(day(g, 569, ['below-minimum']), g, 'kcal')).toBe('Only 569 kcal logged, so it counts at your target (1,950).');
+  it('names the minimum, or the target when that is higher, for a light day rated As logged', () => {
+    expect(note(rated('as_logged', 569, 1855))).toBe('Only 569 kcal logged, so it counts at your minimum (1,860).');
+    expect(note(rated('as_logged', 569, 1855), 'kj')).toBe('Only 2,381 kJ logged, so it counts at your minimum (7,760).');
+    expect(note(rated('as_logged', 569, 1950), 'kcal', week(1600, 1950))).toBe(
+      'Only 569 kcal logged, so it counts at your target (1,950).',
+    );
+    expect(note(rated('as_logged', 2000, 2000))).toBeNull();
   });
 
-  it('says no food was logged for an empty day', () => {
-    const f = week(1855, 1680);
-    expect(pastDayNote(day(f, 0, ['below-minimum']), f, 'kcal')).toBe('No food logged, so it counts at your minimum (1,860).');
+  it('says when the owner’s rating decides the day, also once the log has been filled in', () => {
+    expect(note(rated('normal', 2000, 3050))).toBe('You rated this day Normal, so it counts as no deficit.');
+    expect(note(rated('big', 640, 3550))).toBe('You rated this day Big, so it counts as 500 kcal over what you burnt.');
+    expect(note(rated('blowout', 640, 4050), 'kj')).toBe(
+      'You rated this day Blowout, so it counts as 4,180 kJ over what you burnt.',
+    );
   });
 
-  it('gives both figures in kJ for a kJ owner', () => {
-    const f = week(1855, 1680);
-    // 569 kcal = 2,380.7 kJ, shown exactly; 1,855 kcal = 7,761.3 kJ, rounded to 10.
-    expect(pastDayNote(day(f, 569, ['below-minimum']), f, 'kj')).toBe('Only 2,381 kJ logged, so it counts at your minimum (7,760).');
+  it('says the log counts when it is over the rating', () => {
+    expect(note(rated('big', 3600, 3600))).toBe('You rated this day Big, but more than that is logged, so the log counts.');
   });
 
   it('notes planned meals not yet confirmed, or nothing', () => {
-    const f = week(1855, 1680);
-    expect(pastDayNote(day(f, 2100, ['unconfirmed']), f, 'kcal')).toBe('Includes planned meals you haven’t confirmed.');
-    expect(pastDayNote(day(f, 2100, []), f, 'kcal')).toBeNull();
+    const logged: Partial<DayResult> = { committed: 2100, intake: 2100, rating: 'as_logged', ratedByOwner: false };
+    expect(note({ ...logged, flags: ['unconfirmed'] })).toBe('Includes planned meals you haven’t confirmed.');
+    expect(note(logged)).toBeNull();
+  });
+});
+
+describe('pastDayHeadline', () => {
+  const headline = (deficit: number, unit: 'kcal' | 'kj' = 'kcal') =>
+    pastDayHeadline({ ...specWeek({ now: THURSDAY_END }).days[0], deficit }, unit);
+
+  it('gives the deficit, what the day went over by, or neither', () => {
+    expect(headline(1100)).toEqual({ text: '1,100 kcal deficit', over: false });
+    expect(headline(-500)).toEqual({ text: '500 kcal over', over: true });
+    expect(headline(-500, 'kj')).toEqual({ text: '2,090 kJ over', over: true });
+    expect(headline(0)).toEqual({ text: 'No deficit', over: false });
+    expect(headline(3)).toEqual({ text: 'No deficit', over: false });
+  });
+});
+
+describe('ratingHelp', () => {
+  it('says what each rating counts as, in the owner’s unit', () => {
+    expect(ratingHelp('kcal')).toBe('Normal is about what you burnt. Big is 500 kcal over, Blowout 1,000 kcal over.');
+    expect(ratingHelp('kj')).toBe('Normal is about what you burnt. Big is 2,090 kJ over, Blowout 4,180 kJ over.');
   });
 });
 
@@ -418,39 +443,38 @@ describe('carryOffer', () => {
 
 
 describe('pastWeekText', () => {
-  const pastWeek = (floorKcal = 1600) =>
-    specWeek({ now: new Date('2026-12-22T10:00:00Z'), floorKcal, foodKcal: [2075, 2075, 2075] });
-  const withNeutral = (f: WeekForecast, n: number): WeekForecast => ({
+  const pastWeek = specWeek({ now: new Date('2026-12-22T10:00:00Z'), foodKcal: [2075, 2075, 2075] });
+  const withAssumed = (f: WeekForecast, n: number): WeekForecast => ({
     ...f,
-    days: f.days.map((d, i) => ({ ...d, flags: i < n ? ['below-minimum' as const] : [] })),
+    days: f.days.map((d, i) => ({ ...d, flags: i < n ? ['assumed' as const] : [] })),
   });
 
   it('shows the final figure alone when every day had food', () => {
-    expect(pastWeekText(withNeutral(pastWeek(), 0), 'kcal')).toBe('Final 6,830 of 7,700 deficit');
+    expect(pastWeekText(withAssumed(pastWeek, 0), 'kcal')).toBe('Final 6,830 of 7,700 deficit');
   });
 
-  it('adds the number of days counted at the minimum, or at the target when that is higher', () => {
-    // Goal intake 1,950: a minimum of 2,000 sits above it, 1,600 below it.
-    expect(pastWeekText(withNeutral(pastWeek(2000), 2), 'kcal')).toBe('Final 6,830 of 7,700 deficit (2 days counted at your minimum)');
-    expect(pastWeekText(withNeutral(pastWeek(1600), 3), 'kcal')).toBe('Final 6,830 of 7,700 deficit (3 days counted at your target)');
-  });
-
-  it('uses the singular for one day', () => {
-    expect(pastWeekText(withNeutral(pastWeek(2000), 1), 'kcal')).toBe('Final 6,830 of 7,700 deficit (1 day counted at your minimum)');
-    expect(pastWeekText(withNeutral(pastWeek(1600), 1), 'kcal')).toBe('Final 6,830 of 7,700 deficit (1 day counted at your target)');
+  it('adds the number of days counted as no deficit', () => {
+    expect(pastWeekText(withAssumed(pastWeek, 2), 'kcal')).toBe('Final 6,830 of 7,700 deficit (2 days counted as no deficit)');
+    expect(pastWeekText(withAssumed(pastWeek, 1), 'kcal')).toBe('Final 6,830 of 7,700 deficit (1 day counted as no deficit)');
   });
 
   it('says over, against the target, for a week that ended in surplus', () => {
-    expect(pastWeekText({ ...withNeutral(pastWeek(), 0), soFar: -200 }, 'kcal')).toBe('Final 200 over, against 7,700 deficit');
+    expect(pastWeekText({ ...withAssumed(pastWeek, 0), soFar: -200 }, 'kcal')).toBe('Final 200 over, against 7,700 deficit');
   });
 
-  it('says no food was logged only when every day has nothing on it', () => {
-    const f = withNeutral(pastWeek(), 7);
-    const empty = { ...f, soFar: 7700, days: f.days.map((d) => ({ ...d, committed: 0 })) };
+  it('says no food was logged only when nothing is logged and no day is rated', () => {
+    const f = withAssumed(pastWeek, 7);
+    const empty = { ...f, soFar: 0, days: f.days.map((d) => ({ ...d, committed: 0, ratedByOwner: false })) };
     expect(pastWeekText(empty, 'kcal')).toBe('No food logged');
-    // Every day short of the minimum, but one has a little food: the week has a final figure.
+    // One day with a little food, or one the owner rated, gives the week a final figure.
     const short = { ...empty, days: empty.days.map((d, i) => (i === 3 ? { ...d, committed: 569 } : d)) };
-    expect(pastWeekText(short, 'kcal')).toBe('Final 7,700 of 7,700 deficit (7 days counted at your target)');
+    expect(pastWeekText(short, 'kcal')).toBe('Final 0 of 7,700 deficit (7 days counted as no deficit)');
+    const rated = {
+      ...empty,
+      soFar: -1000,
+      days: empty.days.map((d, i) => (i === 3 ? { ...d, rating: 'blowout' as const, ratedByOwner: true, flags: [] } : d)),
+    };
+    expect(pastWeekText(rated, 'kcal')).toBe('Final 1,000 over, against 7,700 deficit (6 days counted as no deficit)');
   });
 });
 
@@ -478,6 +502,7 @@ describe('dayHeadline', () => {
       detail: 'Target 550 · on target',
       room: '1,680 kcal left to eat and stay on target',
       guard: null,
+      light: null,
     });
   });
   it('reads ahead, short and over', () => {
@@ -509,7 +534,23 @@ describe('dayHeadline', () => {
       detail: 'Target 550 · 550 short',
       room: 'Nothing left to eat without going short',
       guard: null,
+      light: null,
     });
+  });
+
+  it('warns that stopping under the minimum counts as no deficit unless the day is rated', () => {
+    // Goal intake 1,680, minimum 1,855.
+    const light = (room: number, unit: 'kcal' | 'kj' = 'kcal') => dayHeadline(o(550, room, 175, 200), unit).light;
+    expect(light(0)).toBe(
+      'That is under your minimum of 1,860 kcal. If it is all you eat today, rate the day As logged tomorrow, or it counts as no deficit.',
+    );
+    expect(light(0, 'kj')).toMatch(/^That is under your minimum of 7,760 kJ\. /);
+    expect(light(-100)).not.toBeNull();
+    // Room left, or the minimum reached (as shown, rounded): nothing to warn about.
+    expect(light(300)).toBeNull();
+    expect(light(-170)).toBeNull();
+    expect(light(-175)).toBeNull();
+    expect(dayHeadline(o(550, 0), 'kcal').light).toBeNull();
   });
 
   it('treats a room that rounds to nothing as nothing left', () => {

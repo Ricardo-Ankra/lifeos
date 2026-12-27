@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { weekDays, type Day } from './dates';
+import type { DayRating } from './day-rating';
 import { netExerciseKcal } from './energy';
 import {
   computeWeekForecast,
@@ -17,6 +18,7 @@ type Overrides = {
   food?: Record<Day, number[]>;
   planned?: Record<Day, ([Slot, number] | [Slot, number, 'skipped'])[]>;
   exercise?: Record<Day, [number, number][]>;
+  rating?: Record<Day, DayRating>;
 };
 
 function week(o: Overrides = {}): WeekInput {
@@ -26,6 +28,7 @@ function week(o: Overrides = {}): WeekInput {
     food: (o.food?.[day] ?? []).map((kcal) => ({ kcal })),
     planned: (o.planned?.[day] ?? []).map(([slot, kcal, s]) => ({ kcal, slot, skipped: s === 'skipped' })),
     exercise: (o.exercise?.[day] ?? []).map(([kcal, hours]) => ({ kcal, hours })),
+    rating: o.rating?.[day] ?? null,
   }));
   return {
     weekStart,
@@ -100,7 +103,7 @@ describe('computeWeekForecast', () => {
     const f = computeWeekForecast(
       week({
         now: new Date('2026-12-16T13:00:00Z'),
-        // Over the minimum, so the day counts as logged (a past day under it counts at the minimum).
+        // Over the minimum, so the day counts as logged (a past day under it counts as no deficit).
         planned: { '2026-12-14': [['lunch', 1700], ['dinner', 700, 'skipped']] },
       }),
     );
@@ -108,12 +111,12 @@ describe('computeWeekForecast', () => {
     expect(f.days[0].flags).toEqual(['unconfirmed']);
   });
 
-  it('treats an empty past day as eating at the daily target and flags it below the minimum', () => {
+  it('treats an empty past day as no deficit and flags it', () => {
     const f = computeWeekForecast(week({ now: new Date('2026-12-16T13:00:00Z') }));
     expect(f.dailyTarget).toEqual({ intake: 1950, floorBinds: false });
-    expect(f.days[0].intake).toBe(1950);
-    expect(f.days[0].deficit).toBeCloseTo(1100, 6);
-    expect(f.days[0].flags).toEqual(['below-minimum']);
+    expect(f.days[0].intake).toBe(3050);
+    expect(f.days[0].deficit).toBe(0);
+    expect(f.days[0].flags).toEqual(['assumed']);
   });
 
   it('adds net exercise to burn', () => {
@@ -148,7 +151,8 @@ describe('computeWeekForecast', () => {
   });
 
   it('shows no per-day figure when the week is closing', () => {
-    const f = computeWeekForecast(week({ now: new Date('2026-12-20T21:00:00Z') })); // Sun 23:00
+    const food = Object.fromEntries(weekDays('2026-12-14').slice(0, 6).map((d) => [d, [1950]]));
+    const f = computeWeekForecast(week({ now: new Date('2026-12-20T21:00:00Z'), food })); // Sun 23:00
     expect(f.remainingDays).toBeLessThan(0.5);
     expect(f.perDayNeeded).toBeNull();
     expect(f.intakeNeeded).toBeNull();
@@ -178,12 +182,12 @@ describe('computeWeekForecast: emptiness and exercise', () => {
   const MON_10AM = new Date('2026-12-14T08:00:00Z');
   const netOneHourRun = 600 - 3050 / 24;
 
-  it('treats a past day with only skipped planned meals as empty: counted at the target and flagged', () => {
+  it('treats a past day with only skipped planned meals as empty: no deficit, and flagged', () => {
     const f = computeWeekForecast(
       week({ now: WED_3PM, planned: { '2026-12-14': [['lunch', 600, 'skipped'], ['dinner', 700, 'skipped']] } }),
     );
-    expect(f.days[0].intake).toBe(1950);
-    expect(f.days[0].flags).toEqual(['below-minimum']);
+    expect(f.days[0].intake).toBe(3050);
+    expect(f.days[0].flags).toEqual(['assumed']);
   });
 
   it('counts a future day with only skipped planned meals at the daily target', () => {
@@ -217,7 +221,8 @@ describe('computeWeekForecast: emptiness and exercise', () => {
     const planned: Overrides['planned'] = {
       '2026-12-16': [['breakfast', 400], ['lunch', 600], ['dinner', 1000], ['snack', 50, 'skipped']],
     };
-    const wanted = 6 * 1100 + (3050 - 2000);
+    // Monday and Tuesday have nothing logged, so they earn nothing.
+    const wanted = 4 * 1100 + (3050 - 2000);
     const before = computeWeekForecast(week({ now: WED_930AM, planned }));
     const after = computeWeekForecast(week({ now: WED_3PM, planned }));
     expect(before.days[2].intake).toBe(400);
@@ -230,14 +235,15 @@ describe('computeWeekForecast: emptiness and exercise', () => {
     const f = computeWeekForecast(
       week({ now: WED_3PM, planned: { '2026-12-16': [['dinner', 700, 'skipped']] } }),
     );
-    expect(f.projected).toBeCloseTo(7700, 4);
+    // Monday and Tuesday have nothing logged, so they earn nothing.
+    expect(f.projected).toBeCloseTo(5 * 1100, 4);
   });
 
   it('sums food and unconfirmed planned meals on a past day and flags it', () => {
     const f = computeWeekForecast(
       week({
         now: WED_3PM,
-        // Over the minimum, so the day counts as logged (a past day under it counts at the minimum).
+        // Over the minimum, so the day counts as logged (a past day under it counts as no deficit).
         food: { '2026-12-14': [900] },
         planned: { '2026-12-14': [['lunch', 800]] },
       }),
@@ -266,21 +272,21 @@ describe('computeWeekForecast: one model of today', () => {
     const empty = computeWeekForecast(week());
     expect(f.projected).toBeCloseTo(empty.projected, 6);
   });
-  it('counts a past day under the minimum at max(goal intake, minimum) and flags it', () => {
+  it('counts a past day under the minimum as no deficit and flags it', () => {
     const now = new Date('2026-12-16T08:00:00Z');
     const f = computeWeekForecast(week({ now, food: { '2026-12-14': [569] } }));
     expect(f.days[0].committed).toBe(569);
-    expect(f.days[0].intake).toBe(1950);
-    expect(f.days[0].flags).toContain('below-minimum');
+    expect(f.days[0].intake).toBe(3050);
+    expect(f.days[0].flags).toContain('assumed');
     const g = computeWeekForecast(week({ now, floorKcal: 2200, food: { '2026-12-14': [569] } }));
-    expect(g.days[0].intake).toBe(2200);
+    expect(g.days[0].intake).toBe(3050);
   });
   it('counts an empty past day the same way as a short one', () => {
     const now = new Date('2026-12-16T08:00:00Z');
     const f = computeWeekForecast(week({ now, floorKcal: 2200 }));
-    expect(f.days[0].intake).toBe(2200);
+    expect(f.days[0].intake).toBe(3050);
     expect(f.days[0].committed).toBe(0);
-    expect(f.days[0].flags).toEqual(['below-minimum']);
+    expect(f.days[0].flags).toEqual(['assumed']);
   });
   it('counts a past day at or above the minimum as logged, unflagged', () => {
     const now = new Date('2026-12-16T08:00:00Z');
@@ -291,6 +297,37 @@ describe('computeWeekForecast: one model of today', () => {
   it('exposes the goal intake, uncapped, and moves it with a carry-in', () => {
     expect(computeWeekForecast(week({ floorKcal: 2200 })).goalIntake).toBeCloseTo(1950, 6);
     expect(computeWeekForecast(week({ carryInKcal: 700 })).goalIntake).toBeCloseTo(1850, 6);
+  });
+});
+
+describe('computeWeekForecast: missed and rated days', () => {
+  const now = new Date('2026-12-16T08:00:00Z'); // Wednesday
+  const MON = '2026-12-14';
+
+  it('a missed day earns no deficit, even with a workout', () => {
+    const f = computeWeekForecast(week({ now, exercise: { [MON]: [[600, 1]] } }));
+    expect(f.days[0].deficit).toBe(0);
+    expect(f.days[0]).toMatchObject({ rating: 'normal', ratedByOwner: false, flags: ['assumed'] });
+  });
+
+  it('a rating moves the day, the week, To finish and the shortfall', () => {
+    const food = { [MON]: [1950], '2026-12-15': [1950] };
+    const plain = computeWeekForecast(week({ now, floorKcal: 1900, food }));
+    const rated = computeWeekForecast(week({ now, floorKcal: 1900, food, rating: { [MON]: 'blowout' } }));
+    expect(rated.days[0].deficit).toBe(-1000);
+    expect(rated.days[0]).toMatchObject({ committed: 1950, rating: 'blowout', ratedByOwner: true, flags: [] });
+    expect(plain.soFar - rated.soFar).toBeCloseTo(2100, 6);
+    expect(plain.projected - rated.projected).toBeCloseTo(2100, 6);
+    // Five days at the 1,900 minimum reach 5,750 at most. The week needs 7,700 + 1,000 - 1,100.
+    expect(plain.shortfall).toBe(0);
+    expect(rated.shortfall).toBeCloseTo(1850, 6);
+    expect(rated.floorBinds).toBe(true);
+  });
+
+  it('ignores a rating on today and on days ahead', () => {
+    const f = computeWeekForecast(week({ now, rating: { '2026-12-16': 'blowout', '2026-12-17': 'blowout' } }));
+    expect(f).toEqual(computeWeekForecast(week({ now })));
+    expect(f.days[2]).toMatchObject({ rating: null, ratedByOwner: false });
   });
 });
 

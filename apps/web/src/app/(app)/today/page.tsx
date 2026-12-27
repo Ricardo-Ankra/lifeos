@@ -5,6 +5,7 @@ import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { dayArrows } from '@/components/day-arrows';
+import { DayRatingPicker } from '@/components/day-rating';
 import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
 import { FoodRow, WorkoutRow } from '@/components/entry-forms';
@@ -12,8 +13,8 @@ import {
   DayNoteLine,
   dayFlagNotes,
   dayHeadline,
-  deficitAmount,
   ForecastStrip,
+  pastDayHeadline,
   pastDayNote,
   WeekPill,
 } from '@/components/forecast-strip';
@@ -113,7 +114,7 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
 
 /**
  * A day gone by, as it counts in the week: its deficit (or what it went over by) with what was
- * logged and burnt beneath it, and a note when it counts at more than was logged.
+ * logged and burnt beneath it, a note when it counts at something else, and the owner's rating.
  */
 function PastDay({
   result,
@@ -126,12 +127,11 @@ function PastDay({
   target: number;
   unit: EnergyUnit;
 }) {
-  const { figure, over } = deficitAmount(result.deficit, unit);
-  const unitName = unit === 'kj' ? 'kJ' : 'kcal';
+  const { text, over } = pastDayHeadline(result, unit);
   const note = pastDayNote(result, forecast, unit);
   return (
     <section aria-label="Day total" className="pt-2">
-      <BigLine text={`${figure} ${unitName} ${over ? 'over' : 'deficit'}`} className={over ? 'text-coral-ink' : ''} />
+      <BigLine text={text} className={over ? 'text-coral-ink' : ''} />
       <DayFigures>
         <Figure label="Target deficit">
           <EnergyText kcal={target} unit={unit} roundTo={10} className="font-bold" />
@@ -144,6 +144,16 @@ function PastDay({
         </Figure>
       </DayFigures>
       {note !== null && <p className={`${noteText} pt-2`}>{note}</p>}
+      <div className="pt-5">
+        {/* Keyed by day, so an error on one day never shows on the next. */}
+        <DayRatingPicker
+          key={result.day}
+          day={result.day}
+          rating={result.rating ?? 'normal'}
+          hasLog={result.committed > 0}
+          unit={unit}
+        />
+      </div>
     </section>
   );
 }
@@ -188,6 +198,7 @@ function Balance({
       <BigLine text={h.headline} />
       <p className={`pt-2 text-base font-semibold ${good ? 'text-mint-ink' : 'text-coral-ink'}`}>{h.detail}</p>
       <p className="pt-1 text-[0.9375rem] font-bold">{h.room}</p>
+      {h.light !== null && <p className={`${noteText} pt-1`}>{h.light}</p>}
       {h.guard !== null && <p className={`${noteText} pt-1`}>{h.guard}</p>}
       <DayFigures>
         <Figure label="Eaten">

@@ -16,6 +16,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import { DAY_RATINGS } from '../domain/day-rating';
 import * as authSchema from './auth-schema';
 import { user } from './auth-schema';
 
@@ -35,6 +36,8 @@ export const priceRunOutcomeEnum = pgEnum('price_run_outcome', ['running', 'ok',
 
 export const dishTypeEnum = pgEnum('dish_type', ['main', 'light', 'side', 'dessert', 'drink']);
 export const dishBasisEnum = pgEnum('dish_basis', ['menu', 'estimate', 'owner']);
+
+export const dayRatingEnum = pgEnum('day_rating_kind', DAY_RATINGS);
 
 export const mealSlotEnum = pgEnum('meal_slot', ['breakfast', 'lunch', 'dinner', 'snack']);
 
@@ -95,6 +98,18 @@ export const planWeek = pgTable(
     carryOff: boolean('carry_off').notNull().default(false),
   },
   (t) => [unique('plan_week_user_week_unique').on(t.userId, t.weekStart)],
+);
+
+/** How the owner says a day gone by really went. No row means the day follows its log. */
+export const dayRating = pgTable(
+  'day_rating',
+  {
+    userId: userId(),
+    day: date('day', { mode: 'string' }).notNull(),
+    rating: dayRatingEnum('rating').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })],
 );
 
 export const ingredient = pgTable(
