@@ -409,14 +409,14 @@ describe('pastDayNote', () => {
 
 describe('pastDayHeadline', () => {
   const headline = (deficit: number, unit: 'kcal' | 'kj' = 'kcal') =>
-    pastDayHeadline({ ...specWeek({ now: THURSDAY_END }).days[0], deficit }, unit);
+    pastDayHeadline({ ...specWeek({ now: THURSDAY_END }).days[0], deficit }, specWeek({ now: THURSDAY_END }), unit);
 
   it('gives the deficit, what the day went over by, or neither', () => {
-    expect(headline(1100)).toEqual({ text: '1,100 kcal deficit', over: false });
-    expect(headline(-500)).toEqual({ text: '500 kcal over', over: true });
-    expect(headline(-500, 'kj')).toEqual({ text: '2,090 kJ over', over: true });
-    expect(headline(0)).toEqual({ text: 'No deficit', over: false });
-    expect(headline(3)).toEqual({ text: 'No deficit', over: false });
+    expect(headline(1100)).toEqual({ text: '1,100 kcal deficit', warn: false });
+    expect(headline(-500)).toEqual({ text: '500 kcal over', warn: true });
+    expect(headline(-500, 'kj')).toEqual({ text: '2,090 kJ over', warn: true });
+    expect(headline(0)).toEqual({ text: 'No deficit', warn: false });
+    expect(headline(3)).toEqual({ text: 'No deficit', warn: false });
   });
 });
 
@@ -629,17 +629,17 @@ describe('weekDayCells', () => {
     const f = specWeek({ now: THURSDAY_END });
     const cells = weekDayCells(f, 'kcal');
     expect(cells.map((c) => c.name)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
-    expect(cells[0]).toEqual({ day: '2026-12-14', name: 'Mon', status: 'past', value: '980', over: false });
-    expect(cells[3]).toMatchObject({ status: 'today', value: 'Today', over: false });
-    expect(cells[4]).toEqual({ day: '2026-12-18', name: 'Fri', status: 'future', value: '', over: false });
+    expect(cells[0]).toEqual({ day: '2026-12-14', name: 'Mon', status: 'past', value: '980', label: '980 deficit', warn: false });
+    expect(cells[3]).toMatchObject({ status: 'today', value: 'Today', warn: false });
+    expect(cells[4]).toEqual({ day: '2026-12-18', name: 'Fri', status: 'future', value: '', label: '', warn: false });
   });
 
   it('shows a past deficit as a positive figure and a surplus as +N, marked over', () => {
     const f = specWeek({ now: THURSDAY_END });
     const days = f.days.map((d, i) => (i === 0 ? { ...d, deficit: 1660 } : i === 1 ? { ...d, deficit: -200 } : i === 2 ? { ...d, deficit: -3 } : d));
     const cells = weekDayCells({ ...f, days }, 'kcal');
-    expect(cells[0]).toMatchObject({ value: '1,660', over: false });
-    expect(cells[1]).toMatchObject({ value: '+200', over: true });
-    expect(cells[2]).toMatchObject({ value: '0', over: false });
+    expect(cells[0]).toMatchObject({ value: '1,660', warn: false });
+    expect(cells[1]).toMatchObject({ value: '+200', warn: true });
+    expect(cells[2]).toMatchObject({ value: '0', warn: false });
   });
 });

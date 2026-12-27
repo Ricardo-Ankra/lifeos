@@ -16,6 +16,7 @@ import {
   ForecastStrip,
   pastDayHeadline,
   pastDayNote,
+  pastDayTarget,
   WeekPill,
 } from '@/components/forecast-strip';
 import { BackIcon, ChevronIcon } from '@/components/icons';
@@ -113,29 +114,30 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * A day gone by, as it counts in the week: its deficit (or what it went over by) with what was
+ * A day gone by, as it counts in the week: its deficit, surplus or balance with what was
  * logged and burnt beneath it, a note when it counts at something else, and the owner's rating.
  */
 function PastDay({
   result,
   forecast,
-  target,
   unit,
 }: {
   result: DayResult;
   forecast: WeekForecast;
-  target: number;
   unit: EnergyUnit;
 }) {
-  const { text, over } = pastDayHeadline(result, unit);
+  const { text, warn } = pastDayHeadline(result, forecast, unit);
+  const target = pastDayTarget(forecast);
   const note = pastDayNote(result, forecast, unit);
   return (
     <section aria-label="Day total" className="pt-2">
-      <BigLine text={text} className={over ? 'text-coral-ink' : ''} />
+      <BigLine text={text} className={warn ? 'text-coral-ink' : ''} />
       <DayFigures>
-        <Figure label="Target deficit">
-          <EnergyText kcal={target} unit={unit} roundTo={10} className="font-bold" />
-        </Figure>
+        {target !== null && (
+          <Figure label={target.label}>
+            <EnergyText kcal={target.kcal} unit={unit} roundTo={10} className="font-bold" />
+          </Figure>
+        )}
         <Figure label="Eaten">
           <EnergyText kcal={result.committed} unit={unit} className="font-bold" />
         </Figure>
@@ -298,7 +300,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           <PastDay
             result={forecast.days[dayIndex]}
             forecast={forecast}
-            target={forecast.targetDeficit / 7}
             unit={unit}
           />
         ) : (
