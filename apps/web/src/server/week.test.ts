@@ -9,7 +9,7 @@ import { confirmPlanItem, skipPlanItem } from './plan-log';
 import { setLineGrams } from './recipes';
 import { addFoodEntry } from './food-log';
 import { saveProfile } from './profile';
-import { setGoalPace, setup } from './test-helpers';
+import { setGoal, setGoalPace, setup } from './test-helpers';
 import { upsertWeighIn } from './weigh-ins';
 import { addWorkout } from './workouts';
 import type { Day } from '@/domain/dates';
@@ -416,5 +416,89 @@ describe('week forecast with a plan', () => {
     expect(res.macroDays[0].kcalWithoutMacros).toBe(200);
     expect(res.macroDays[1].eaten.proteinG).toBe(0);
     expect(res.macroDays[1].committed.proteinG).toBe(10);
+  });
+
+  describe('maintenance and muscle gain', () => {
+    const sunday = new Date('2026-12-27T13:00:00Z');
+    const LAST = '2026-12-21';
+
+    /** The worked example in the design: burn 2,106, minimum 1,755. */
+    async function example(typed: { carbsG: number | null } = { carbsG: null }) {
+      await saveProfile(
+        db,
+        userId,
+        {
+          sex: 'male', birthDate: '1991-06-15', heightCm: 180, startWeightKg: 80, ownerFloorKcal: null,
+          proteinG: null, fatG: null, carbsG: typed.carbsG, energyUnit: 'kcal',
+        },
+        sunday,
+      );
+    }
+    async function load(start: Day = LAST, at = sunday) {
+      const r = await loadWeekForecast(db, userId, start, at);
+      if (r.status !== 'ok') throw new Error('expected ok');
+      return r;
+    }
+
+    it('judges a maintenance week by the burn, and adds a workout to that day’s carbs', async () => {
+      await example();
+      await setGoal(db, userId, { kind: 'maintenance', paceValue: 0, targetWeightKg: 80 });
+      await addWorkout(db, userId, { name: 'Run', kcal: 300, minutes: 60, day: '2026-12-27' }, sunday);
+      const w = await load();
+      expect(w.forecast).toMatchObject({ kind: 'maintenance', targetDeficit: 0, shortfall: 0 });
+      expect(w.forecast.days[6].goalIntake).toBeCloseTo(2318.25, 6); // 300 less the 87.75 burnt anyway
+      expect(w.macros).toEqual({ proteinG: 128, fatG: 64, carbsG: 255 });
+      expect(w.macroTargets[6]).toEqual({ proteinG: 128, fatG: 64, carbsG: 308 });
+      expect(w.macroTargets[0]).toEqual(w.macros);
+    });
+
+    it('adds the workout to typed carbs too', async () => {
+      await example({ carbsG: 200 });
+      await setGoal(db, userId, { kind: 'maintenance', paceValue: 0, targetWeightKg: 80 });
+      await addWorkout(db, userId, { name: 'Run', kcal: 300, minutes: 60, day: '2026-12-27' }, sunday);
+      expect((await load()).macroTargets[6].carbsG).toBe(253);
+    });
+
+    it('eats a surplus on a gain', async () => {
+      await example();
+      await setGoal(db, userId, { kind: 'muscle_gain', paceKind: 'percent', paceValue: 0.25, targetWeightKg: 82 });
+      const w = await load();
+      expect(w.forecast.targetDeficit).toBeCloseTo(-1540, 6);
+      expect(w.forecast.goalIntake).toBeCloseTo(2326, 6);
+      expect(w.macros).toEqual({ proteinG: 144, fatG: 64, carbsG: 294 });
+    });
+
+    it('leaves fat-loss macros alone after a workout', async () => {
+      await example();
+      await setGoal(db, userId);
+      await addWorkout(db, userId, { name: 'Run', kcal: 300, minutes: 60, day: '2026-12-27' }, sunday);
+      const w = await load();
+      expect(w.macroTargets[6]).toEqual(w.macros);
+    });
+
+    it('ignores a stored carry unless the goal is fat loss, and has it again on a change back', async () => {
+      await example();
+      await setGoal(db, userId, { kind: 'maintenance', startDay: '2026-12-27', paceValue: 0, targetWeightKg: 80 });
+      await db.insert(planWeek).values({ userId, weekStart: LAST, carryInKcal: 500, carryNote: 'x' });
+      const held = await load();
+      expect(held).toMatchObject({ carryInKcal: 0, undoneCarryKcal: 0, carryNote: null, carryLimitKcal: 0 });
+      expect(held.forecast.targetDeficit).toBe(0);
+      expect(await carryShortfall(db, userId, LAST, sunday)).toEqual({ carried: 0, dropped: 0 });
+      await setGoal(db, userId, { startDay: '2026-12-27' });
+      const losing = await load();
+      expect(losing).toMatchObject({ carryInKcal: 500, carryNote: 'x' });
+      expect(losing.forecast.targetDeficit).toBe(8200);
+    });
+
+    it('keeps a closed week’s fat-loss result after a change to gain', async () => {
+      await example();
+      await setGoal(db, userId);
+      await addFoodEntry(db, userId, { name: 'Day', value: 1900, unit: 'kcal', day: '2026-12-16' }, sunday);
+      const before = await load('2026-12-14');
+      await setGoal(db, userId, { kind: 'muscle_gain', startDay: '2026-12-27', paceValue: 0.25, targetWeightKg: 82 });
+      // Only what it could pass on differs: the week after it now takes no carry.
+      expect(await load('2026-12-14')).toEqual({ ...before, carryLimitKcal: 0 });
+      expect((await load()).forecast.kind).toBe('muscle_gain');
+    });
   });
 });

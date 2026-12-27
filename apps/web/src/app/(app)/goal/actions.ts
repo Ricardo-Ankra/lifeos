@@ -22,6 +22,7 @@ export async function saveGoalAction(input: {
       getDb(),
       userId,
       {
+        kind: 'fat_loss',
         choice: input.choice,
         targetWeightKg: typedNumber(String(input.targetWeight)),
         targetDay: input.choice === 'own' && input.targetDay !== '' ? input.targetDay : null,

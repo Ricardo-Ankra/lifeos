@@ -211,6 +211,7 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
       figure={dish.figure}
       leftKcal={left}
       minimumGapKcal={gap}
+      kind={day.kind}
       unit={unit}
       onLog={() => log(key, { dishId: dish.id }, null)}
       pending={logging || !online}
@@ -313,6 +314,7 @@ export function EatOutScreen({ restaurant, day, unit }: { restaurant: Restaurant
         unit={unit}
         leftKcal={left}
         minimumGapKcal={gap}
+        kind={day.kind}
         online={online}
         logging={logging}
         onLog={log}

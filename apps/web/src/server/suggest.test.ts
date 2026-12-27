@@ -10,7 +10,7 @@ import { addPlanItems } from './plan';
 import { PLAN_CHANGED, skipPlanItem } from './plan-log';
 import { saveProfile } from './profile';
 import { saveRecipe } from './recipes';
-import { addTestRecipe, setGoalPace, setup } from './test-helpers';
+import { addTestRecipe, setGoal, setGoalPace, setup } from './test-helpers';
 import { cardFor, loadSuggestAim, suggestFromAi, suggestFromSaved } from './suggest';
 import { ingredient } from '@/db/schema';
 import { MealAiUnavailableError } from './meal-ai';
@@ -19,6 +19,7 @@ import { eq } from 'drizzle-orm';
 import { suggestMeals } from '@/domain/suggest';
 import { createFakeUsdaClient } from './usda-fake';
 import { loadWeekForecast } from './week';
+import { addWorkout } from './workouts';
 
 vi.mock('./ingredients', async (importOriginal) => {
   const real = await importOriginal<typeof import('./ingredients')>();
@@ -372,4 +373,16 @@ describe('suggestFromAi', () => {
     expect(await suggestFromAi(db, userId, NOW, null, services)).toEqual({ status: 'incomplete' });
     expect(calls.suggest).toBe(0);
   });
+});
+
+it('leaves room and carbs for a workout on a maintenance day', async () => {
+  const { db, userId } = await world();
+  await setGoal(db, userId, { kind: 'maintenance', paceValue: 0, targetWeightKg: 95 });
+  const before = (await loadSuggestAim(db, userId, NOW, null))!.aim;
+  await addWorkout(db, userId, { name: 'Run', kcal: 600, minutes: 60, day: TODAY }, NOW);
+  const after = (await loadSuggestAim(db, userId, NOW, null))!.aim;
+  const net = 600 - (1905 * 1.2) / 24;
+  expect(after.kcalCeiling - before.kcalCeiling).toBeCloseTo(net, 6);
+  expect(after.carbsG - before.carbsG).toBe(Math.round(net / 4));
+  expect(after.proteinG).toBe(before.proteinG);
 });

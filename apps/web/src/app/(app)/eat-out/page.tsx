@@ -81,10 +81,12 @@ export default async function EatOutPage({ searchParams }: { searchParams: Promi
   }
 
   const restaurant = await restaurantFor(db, userId, params);
+  const { kind, days, minimumKcal } = week.forecast;
+  const dailyTargetKcal = days.find((d) => d.status === 'today')?.goalIntake ?? week.forecast.goalIntake;
   // The goal intake is the figure Today and Week use, with the minimum beside it. Both stay on
   // the server side of every AI request.
   const [day, recent] = await Promise.all([
-    loadEatOutDay(db, userId, week.forecast.goalIntake, week.forecast.minimumKcal, now),
+    loadEatOutDay(db, userId, { kind, dailyTargetKcal, minimumKcal }, now),
     recentRestaurants(db, userId),
   ]);
 

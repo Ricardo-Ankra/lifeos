@@ -4,8 +4,8 @@ import type { Db } from '@/db/client';
 import { goal, weighIn } from '@/db/schema';
 import { logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
-import type { GoalVersion } from '@/domain/goal';
-import { planFatLoss, type GoalContext } from '@/domain/goal-plan';
+import { GOAL_KINDS, type GoalKind, type GoalVersion } from '@/domain/goal';
+import { planFatLoss, planMaintenance, planMuscleGain, type GoalContext } from '@/domain/goal-plan';
 import { loadBody, type Missing } from './body';
 import { ValidationError, zodFields } from './errors';
 import { getProfile } from './profile';
@@ -66,56 +66,80 @@ export async function loadGoalScreen(
   };
 }
 
-export type GoalChoice = { choice: 'recommended' | 'own'; targetWeightKg: number; targetDay: Day | null };
+/** `choice` and `targetDay` count for nothing on maintenance, which has one plan and no date. */
+export type GoalChoice = { kind: GoalKind; choice: 'recommended' | 'own'; targetWeightKg: number; targetDay: Day | null };
 
 const choiceSchema = z.object({
+  kind: z.enum(GOAL_KINDS, { error: 'Choose what you want to do.' }),
   choice: z.enum(['recommended', 'own'], { error: 'Choose the recommended plan or your own date.' }),
   targetWeightKg: z.number({ error: 'Enter a target weight in kg.' }),
   targetDay: dayString.nullable(),
 });
 
 /**
- * Saves one of the two plans the Goal screen shows as a new version, worked out again from
+ * Saves a plan the Goal screen shows as a new version, worked out again from
  * today's figures: the screen may have been open since yesterday.
  */
 export async function saveGoal(db: Db, userId: string, input: GoalChoice, now: Date): Promise<void> {
   const parsed = choiceSchema.safeParse(input);
   if (!parsed.success) throw new ValidationError(zodFields(parsed.error));
-  const { choice, targetWeightKg } = parsed.data;
-  const targetDay = choice === 'own' ? parsed.data.targetDay : null;
+  const { kind, targetWeightKg } = parsed.data;
 
   const screen = await loadGoalScreen(db, userId, now);
   if (screen.status === 'incomplete') {
     throw new ValidationError({ form: 'Finish your profile in Settings before setting a goal.' });
   }
-  const { context, current } = screen;
-  const plan = planFatLoss(context, { targetWeightKg, targetDay });
-  if (plan.targetError !== null) throw new ValidationError({ targetWeightKg: plan.targetError });
-  if (plan.dateError !== null) throw new ValidationError({ targetDay: plan.dateError.text });
-  const option = plan[choice];
-  if (option === null) throw new ValidationError({ targetDay: 'Choose a date.' });
+  const { context } = screen;
+  const pace = chosenPace(context, parsed.data);
 
   // The same effort carries on through a change of target or pace, so progress keeps its start.
-  const carriesOn = current?.kind === 'fat_loss' && current.originDay !== null && current.originWeightKg !== null;
+  const effort = effortCarriedOn(await listGoals(db, userId), kind, context.today);
   // Read again, so a first weight that was mistyped and since corrected does not stay as the start.
-  const originWeightKg = carriesOn
-    ? ((await weightUpTo(db, userId, current.originDay!)) ??
+  const originWeightKg = effort
+    ? ((await weightUpTo(db, userId, effort.originDay)) ??
       (await getProfile(db, userId)).startWeightKg ??
-      current.originWeightKg)
+      effort.originWeightKg)
     : context.weightKg;
-  const values = {
-    kind: 'fat_loss' as const,
-    originDay: carriesOn ? current.originDay : context.today,
-    originWeightKg,
-    targetWeightKg,
-    targetDay: option.finishDay,
-    paceKind: option.paceKind,
-    paceValue: option.paceValue,
-  };
+  const values = { kind, originDay: effort?.originDay ?? context.today, originWeightKg, targetWeightKg, ...pace };
   await db
     .insert(goal)
     .values({ userId, startDay: context.today, ...values })
     .onConflictDoUpdate({ target: [goal.userId, goal.startDay], set: values });
+}
+
+type ChosenPace = Pick<GoalVersion, 'targetDay' | 'paceKind' | 'paceValue'>;
+
+/** The pace and date of the plan chosen, or a `ValidationError` naming the box that stops it. */
+function chosenPace(context: GoalContext, input: GoalChoice): ChosenPace {
+  const { kind, choice, targetWeightKg } = input;
+  if (kind === 'maintenance') {
+    const { targetError } = planMaintenance(context, targetWeightKg);
+    if (targetError !== null) throw new ValidationError({ targetWeightKg: targetError });
+    return { targetDay: null, paceKind: 'fixed', paceValue: 0 };
+  }
+  const targetDay = choice === 'own' ? input.targetDay : null;
+  const plan = (kind === 'muscle_gain' ? planMuscleGain : planFatLoss)(context, { targetWeightKg, targetDay });
+  if (plan.targetError !== null) throw new ValidationError({ targetWeightKg: plan.targetError });
+  if (plan.dateError !== null) throw new ValidationError({ targetDay: plan.dateError.text });
+  const option = plan[choice];
+  if (option === null) throw new ValidationError({ targetDay: 'Choose a date.' });
+  return { targetDay: option.finishDay, paceKind: option.paceKind, paceValue: option.paceValue };
+}
+
+/**
+ * Where the effort being saved began, when it goes on from an earlier version of the same kind. A
+ * version saved today is about to be replaced, so one of another kind is looked past: changing the
+ * kind and back on one day keeps the start.
+ */
+function effortCarriedOn(
+  versions: GoalVersion[],
+  kind: GoalKind,
+  today: Day,
+): { originDay: Day; originWeightKg: number } | null {
+  const current = versions.at(-1);
+  const from = current && current.kind !== kind && current.startDay === today ? versions.at(-2) : current;
+  if (!from || from.kind !== kind || from.originDay === null || from.originWeightKg === null) return null;
+  return { originDay: from.originDay, originWeightKg: from.originWeightKg };
 }
 
 /** The latest weighed weight on or before a day, or null when there was none. */

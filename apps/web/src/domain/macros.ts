@@ -72,8 +72,9 @@ export type WeekMacroSummary = {
   rows: { key: MacroKey; average: number; target: number; onTargetDays: number }[];
 };
 
-export function weekMacroSummary(days: DayMacros[], target: Macros): WeekMacroSummary {
-  const sofar = days.filter((d) => d.status !== 'future');
+/** `targets` holds each day's own targets, in the order of `days`. A row shows the counted days' average. */
+export function weekMacroSummary(days: DayMacros[], targets: Macros[]): WeekMacroSummary {
+  const sofar = days.map((d, i) => ({ ...d, target: targets[i] })).filter((d) => d.status !== 'future');
   const counted = sofar.filter((d) => d.hasEntries);
   const empty = sofar.filter((d) => !d.hasEntries);
   return {
@@ -82,8 +83,8 @@ export function weekMacroSummary(days: DayMacros[], target: Macros): WeekMacroSu
     rows: MACRO_KEYS.map((key) => ({
       key,
       average: counted.length === 0 ? 0 : counted.reduce((a, d) => a + d.eaten[key], 0) / counted.length,
-      target: target[key],
-      onTargetDays: counted.filter((d) => onTarget(key, d.eaten[key], target[key])).length,
+      target: counted.length === 0 ? targets[0][key] : counted.reduce((a, d) => a + d.target[key], 0) / counted.length,
+      onTargetDays: counted.filter((d) => onTarget(key, d.eaten[key], d.target[key])).length,
     })),
   };
 }
