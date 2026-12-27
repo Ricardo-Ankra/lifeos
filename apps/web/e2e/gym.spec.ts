@@ -137,3 +137,127 @@ test('the clock is right after time away, and only a day gone by has its own add
   await page.getByRole('button', { name: 'Discard session' }).click();
   await expect(page.getByRole('heading', { name: 'Start a session', level: 1 })).toBeVisible();
 });
+
+/** An empty session with one exercise in it, straight from the session screen. */
+async function startWith(page: Page, exercise: string) {
+  await page.goto('/gym');
+  await page.getByRole('button', { name: 'Start empty' }).click();
+  await addExercise(page, exercise);
+}
+
+async function addExercise(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Add exercise' }).click();
+  await page.getByRole('button', { name, exact: true }).click();
+}
+
+async function discard(page: Page) {
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.getByRole('button', { name: 'Discard session' }).click();
+  await expect(page.getByRole('heading', { name: 'Start a session', level: 1 })).toBeVisible();
+}
+
+test('what was typed to finish with outlasts adding an exercise, and closing the panel', async ({ page }) => {
+  await setProfile(page);
+  await page.clock.install();
+  await startWith(page, 'Bench press');
+  await weight(page, 'Bench press', 1).fill('80');
+  await reps(page, 'Bench press', 1).fill('5');
+  await page.clock.fastForward('10:00');
+  await done(page, 'Bench press', 1).check();
+
+  const minutes = page.getByLabel('Minutes');
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await expect(minutes).toHaveValue('10');
+  // Minutes nobody typed follow the ticks, across the list of exercises too.
+  await addExercise(page, 'Deadlift');
+  await expect(minutes).toHaveValue('10');
+  await weight(page, 'Deadlift', 1).fill('100');
+  await reps(page, 'Deadlift', 1).fill('5');
+  await page.clock.fastForward('05:00');
+  await done(page, 'Deadlift', 1).check();
+  await expect(minutes).toHaveValue('15');
+
+  await minutes.fill('40');
+  await page.getByLabel('Burnt (kcal)').fill('300');
+  await page.getByRole('radio', { name: 'Hard' }).check({ force: true });
+  const expectTyped = async () => {
+    await expect(minutes).toHaveValue('40');
+    await expect(page.getByLabel('Burnt (kcal)')).toHaveValue('300');
+    await expect(page.getByRole('radio', { name: 'Hard' })).toBeChecked();
+  };
+  await addExercise(page, 'Shrug');
+  await expectTyped();
+  await page.getByRole('button', { name: 'Back to the sets' }).click();
+  await expect(minutes).toHaveCount(0);
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await expectTyped();
+
+  await discard(page);
+});
+
+test('a ticked set is never removed without asking', async ({ page }) => {
+  await setProfile(page);
+  await startWith(page, 'Bench press');
+  for (const [i, kg] of ['80', '82,5', '85'].entries()) {
+    if (i > 0) await page.getByRole('button', { name: 'Add set to Bench press' }).click();
+    await weight(page, 'Bench press', i + 1).fill(kg);
+    await reps(page, 'Bench press', i + 1).fill('5');
+  }
+  await done(page, 'Bench press', 2).check();
+  const more = page.getByRole('button', { name: 'More for Bench press' });
+  const bin = (set: number) => page.getByRole('button', { name: `Remove Bench press set ${set}` });
+  const boxes = page.getByRole('checkbox');
+
+  // Ticked: asked first, and Keep it goes back to the bin.
+  await more.click();
+  await bin(2).click();
+  await expect(weight(page, 'Bench press', 2)).toHaveValue('82,5');
+  await page.getByRole('button', { name: 'Keep it' }).click();
+  await expect(bin(2)).toBeFocused();
+  await more.click();
+  await expect(done(page, 'Bench press', 2)).toBeChecked();
+  await expect(boxes).toHaveCount(3);
+
+  // Not ticked: one tap, and the bins are put away.
+  await more.click();
+  await bin(1).click();
+  await expect(boxes).toHaveCount(2);
+  await expect(weight(page, 'Bench press', 1)).toHaveValue('82,5');
+  await expect(done(page, 'Bench press', 1)).toBeChecked();
+
+  await more.click();
+  await bin(1).click();
+  await page.getByRole('button', { name: 'Remove set', exact: true }).click();
+  await expect(boxes).toHaveCount(1);
+  await expect(weight(page, 'Bench press', 1)).toHaveValue('85');
+
+  // A set takes its error with it.
+  await page.getByRole('button', { name: 'Add set to Bench press' }).click();
+  await page.getByRole('button', { name: 'Add set to Bench press' }).click();
+  for (const set of [2, 3]) await reps(page, 'Bench press', set).fill('');
+  await done(page, 'Bench press', 2).click();
+  const error = page.getByText('Reps must be a whole number from 1 to 200.');
+  await expect(error).toBeVisible();
+  await more.click();
+  await bin(2).click();
+  await expect(boxes).toHaveCount(2);
+  await expect(error).toHaveCount(0);
+
+  // Moving puts the bins away too, so the next tap where the tick was ticks.
+  await addExercise(page, 'Deadlift');
+  await more.click();
+  await page.getByRole('button', { name: 'Move Bench press down' }).click();
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Deadlift', 'Bench press']);
+  await done(page, 'Bench press', 1).check();
+  await expect(weight(page, 'Bench press', 1)).toHaveValue('85');
+
+  // Keep it returns to whichever button asked.
+  await more.click();
+  await page.getByRole('button', { name: 'Remove Bench press', exact: true }).click();
+  await page.getByRole('button', { name: 'Keep it' }).click();
+  await expect(page.getByRole('button', { name: 'Remove Bench press', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.getByRole('button', { name: 'Keep it' }).click();
+  await expect(page.getByRole('button', { name: 'Discard' })).toBeFocused();
+  await discard(page);
+});

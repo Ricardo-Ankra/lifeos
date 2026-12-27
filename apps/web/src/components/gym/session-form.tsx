@@ -29,7 +29,7 @@ import {
   type DraftExercise,
 } from './draft';
 import { ExercisePicker, KIND_HINTS } from './exercise-picker';
-import { FinishPanel, type FinishFigures } from './finish-panel';
+import { FinishPanel, typedFrom, type FinishFigures } from './finish-panel';
 import { SetRow } from './set-row';
 import { useClock } from './use-clock';
 
@@ -85,16 +85,35 @@ function ExercisePanel({
   const { id, name, kind } = exercise;
   const titleId = useId();
   const [changing, setChanging] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  // What is about to go, once confirmed: the exercise, or the set at an index.
+  const [asking, setAsking] = useState<'exercise' | number | null>(null);
+  // Part of each row's key. The rows close up after a removal, and what one showed is not the next one's.
+  const [removals, setRemovals] = useState(0);
   const ticked = sets.filter((set) => set.doneAt).length;
 
+  /** Puts the ticks back, so the next tap where one was does not meet a bin. */
+  const doneChanging = () => {
+    setChanging(false);
+    setAsking(null);
+  };
   const remove = () => {
     focusNext('add-exercise');
     onChange({ type: 'removeExercise', exercise: position });
   };
+  const removeSet = (set: number) => {
+    doneChanging();
+    setRemovals(removals + 1);
+    focusNext(`title ${id}`);
+    onChange({ type: 'removeSet', exercise: position, set });
+  };
   const move = (by: -1 | 1) => {
+    doneChanging();
     focusNext(`title ${id}`);
     onChange({ type: 'move', exercise: position, by });
+  };
+  const keep = (key: string) => {
+    focusNext(key);
+    setAsking(null);
   };
 
   return (
@@ -112,7 +131,7 @@ function ExercisePanel({
           aria-expanded={changing}
           onClick={() => {
             setChanging(!changing);
-            setRemoving(false);
+            setAsking(null);
           }}
           className="-mr-1 grid size-11 shrink-0 place-items-center rounded-full text-lg font-bold text-ink hover:bg-sunken"
         >
@@ -120,7 +139,7 @@ function ExercisePanel({
         </button>
       </div>
 
-      {changing && !removing && (
+      {changing && asking !== 'exercise' && (
         <div className="-mx-2 flex flex-wrap items-center">
           {position > 0 && (
             <button type="button" aria-label={`Move ${name} up`} onClick={() => move(-1)} className={quietButton}>
@@ -135,19 +154,20 @@ function ExercisePanel({
           <button
             type="button"
             aria-label={`Remove ${name}`}
-            onClick={() => (ticked > 0 ? setRemoving(true) : remove())}
+            data-focus={`remove ${id}`}
+            onClick={() => (ticked > 0 ? setAsking('exercise') : remove())}
             className={dangerButton}
           >
             Remove
           </button>
         </div>
       )}
-      {removing && (
+      {asking === 'exercise' && (
         <Confirm
           text={`Remove ${name} and its ${tickedSets(ticked)}?`}
           yes="Remove exercise"
           onYes={remove}
-          onNo={() => setRemoving(false)}
+          onNo={() => keep(`remove ${id}`)}
         />
       )}
 
@@ -155,7 +175,7 @@ function ExercisePanel({
         <ul className="flex flex-col gap-2">
           {sets.map((set, i) => (
             <SetRow
-              key={i}
+              key={`${removals} ${i}`}
               exercise={name}
               kind={kind}
               number={i + 1}
@@ -163,13 +183,22 @@ function ExercisePanel({
               mark={marks[i]}
               removing={changing}
               tickKey={`tick ${id} ${i}`}
+              binKey={`bin ${id} ${i}`}
               onType={(field, text) => onChange({ type: 'type', exercise: position, set: i, field, text })}
               onTick={() => onChange({ type: 'tick', exercise: position, set: i, at: new Date().toISOString() })}
-              onRemove={() => {
-                focusNext(`title ${id}`);
-                onChange({ type: 'removeSet', exercise: position, set: i });
-              }}
-            />
+              onRemove={() => (set.doneAt ? setAsking(i) : removeSet(i))}
+            >
+              {asking === i && (
+                <div className="pt-2">
+                  <Confirm
+                    text={`Remove set ${i + 1}? It is ticked.`}
+                    yes="Remove set"
+                    onYes={() => removeSet(i)}
+                    onNo={() => keep(`bin ${id} ${i}`)}
+                  />
+                </div>
+              )}
+            </SetRow>
           ))}
         </ul>
       )}
@@ -178,8 +207,7 @@ function ExercisePanel({
           type="button"
           aria-label={`Add set to ${name}`}
           onClick={() => {
-            setChanging(false);
-            setRemoving(false);
+            doneChanging();
             focusNext(`tick ${id} ${sets.length}`);
             onChange({ type: 'addSet', exercise: position });
           }}
@@ -218,9 +246,12 @@ export function SessionForm({
 }) {
   const nameId = useId();
   const root = useRef<HTMLDivElement>(null);
-  const wanted = useRef<string | null>(null);
+  // A new object for each request, so asking for the same place twice works.
+  const [wanted, setWanted] = useState<{ key: string } | null>(null);
   const [picking, setPicking] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  // Kept here, so what was typed outlasts the panel when it closes for the list of exercises.
+  const [typed, setTyped] = useState(() => typedFrom(figures));
   const [discarding, setDiscarding] = useState(false);
 
   const live = mode === 'live';
@@ -231,21 +262,20 @@ export function SessionForm({
   if (status.invalid > 0) blocked = 'Fix the figures marked in red first.';
   else if (status.ticked === 0) blocked = 'Tick a set to finish.';
 
-  const focusNext = (key: string) => {
-    wanted.current = key;
-  };
-  // After every render, since what to focus may only exist once a change has come back in `draft`.
+  // Asked for in the same tap as the change that shows the element, so by the effect it is there.
+  const focusNext = (key: string) => setWanted({ key });
   useEffect(() => {
-    const key = wanted.current;
-    if (key === null) return;
-    wanted.current = null;
+    if (wanted === null) return;
+    const { key } = wanted;
     const target = [...(root.current?.querySelectorAll<HTMLElement>('[data-focus]') ?? [])].find(
       (element) => element.dataset.focus === key,
     );
     target?.focus({ preventScroll: true });
+    // A heading brings its whole panel into view, a button only its row.
+    const box = target?.tagName === 'H2' ? target.closest('section') : (target?.closest('li') ?? target);
     // The list of exercises is taller than the screen, so its top is what has to show.
-    target?.closest('li, section')?.scrollIntoView({ block: key === 'picker' ? 'start' : 'nearest', behavior: scrollBehavior() });
-  });
+    box?.scrollIntoView({ block: key === 'picker' ? 'start' : 'nearest', behavior: scrollBehavior() });
+  }, [wanted]);
 
   const lastLine = ({ exercise }: DraftExercise): string | null => {
     if (!live) return null;
@@ -302,83 +332,87 @@ export function SessionForm({
             setPicking(false);
           }}
         />
+      ) : draft.exercises.length < MAX_EXERCISES ? (
+        <button
+          type="button"
+          data-focus="add-exercise"
+          onClick={() => {
+            focusNext('picker');
+            setPicking(true);
+          }}
+          className={`${secondaryButton} w-full`}
+        >
+          <PlusIcon size={18} />
+          Add exercise
+        </button>
       ) : (
-        <>
-          {draft.exercises.length < MAX_EXERCISES ? (
-            <button
-              type="button"
-              data-focus="add-exercise"
-              onClick={() => {
-                focusNext('picker');
-                setPicking(true);
-              }}
-              className={`${secondaryButton} w-full`}
-            >
-              <PlusIcon size={18} />
-              Add exercise
-            </button>
-          ) : (
-            <p className={noteText}>A session takes up to {MAX_EXERCISES} exercises.</p>
-          )}
+        <p className={noteText}>A session takes up to {MAX_EXERCISES} exercises.</p>
+      )}
 
-          {finishing || !live ? (
-            <FinishPanel
-              minutes={running ? status.minutes : null}
-              figures={figures}
-              unticked={status.unticked}
-              blocked={blocked}
-              submitLabel={live ? 'Save session' : 'Save'}
-              onSave={(finish) => onFinish(toFinished(draft, finish))}
-              onClose={
-                live
-                  ? () => {
-                      focusNext('finish-button');
-                      setFinishing(false);
-                    }
-                  : undefined
-              }
-            />
-          ) : (
-            <div className="flex flex-col gap-2">
-              {blocked && (
-                <p id={`${nameId}-blocked`} className={`${status.invalid > 0 ? errorText : noteText} text-center`}>
-                  {blocked}
-                </p>
-              )}
-              <button
-                type="button"
-                data-focus="finish-button"
-                disabled={blocked !== null}
-                aria-describedby={blocked ? `${nameId}-blocked` : undefined}
-                onClick={() => {
-                  focusNext('finish');
-                  setFinishing(true);
-                }}
-                className={`${primaryButton} w-full`}
-              >
-                Finish
-              </button>
-            </div>
-          )}
-
-          {onDiscard &&
-            (discarding ? (
-              <Confirm
-                text={
-                  status.ticked > 0
-                    ? `Discard this session and its ${tickedSets(status.ticked)}?`
-                    : 'Discard this session?'
+      {(!live || (finishing && !picking)) && (
+        <FinishPanel
+          minutes={running ? status.minutes : null}
+          typed={typed}
+          onType={(change) => setTyped((before) => ({ ...before, ...change }))}
+          unticked={status.unticked}
+          blocked={blocked}
+          submitLabel={live ? 'Save session' : 'Save'}
+          onSave={(finish) => onFinish(toFinished(draft, finish))}
+          onClose={
+            live
+              ? () => {
+                  focusNext('finish-button');
+                  setFinishing(false);
                 }
-                yes="Discard session"
-                onYes={onDiscard}
-                onNo={() => setDiscarding(false)}
-              />
-            ) : (
-              <button type="button" onClick={() => setDiscarding(true)} className={`${dangerButton} self-center`}>
-                Discard
-              </button>
-            ))}
-        </>
+              : undefined
+          }
+        />
+      )}
+      {live && !finishing && !picking && (
+        <div className="flex flex-col gap-2">
+          {blocked && (
+            <p id={`${nameId}-blocked`} className={`${status.invalid > 0 ? errorText : noteText} text-center`}>
+              {blocked}
+            </p>
+          )}
+          <button
+            type="button"
+            data-focus="finish-button"
+            disabled={blocked !== null}
+            aria-describedby={blocked ? `${nameId}-blocked` : undefined}
+            onClick={() => {
+              focusNext('finish');
+              setFinishing(true);
+            }}
+            className={`${primaryButton} w-full`}
+          >
+            Finish
+          </button>
+        </div>
+      )}
+
+      {onDiscard && !picking && discarding && (
+        <Confirm
+          text={
+            status.ticked > 0 ? `Discard this session and its ${tickedSets(status.ticked)}?` : 'Discard this session?'
+          }
+          yes="Discard session"
+          onYes={onDiscard}
+          onNo={() => {
+            focusNext('discard');
+            setDiscarding(false);
+          }}
+        />
+      )}
+      {onDiscard && !picking && !discarding && (
+        <button
+          type="button"
+          data-focus="discard"
+          onClick={() => setDiscarding(true)}
+          className={`${dangerButton} self-center`}
+        >
+          Discard
+        </button>
       )}
     </div>
   );

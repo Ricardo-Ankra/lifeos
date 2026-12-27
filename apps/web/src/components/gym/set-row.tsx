@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { NEW_BEST_NAMES } from '@/domain/strength-text';
 import type { BestKind, ExerciseKind } from '@/domain/strength';
 import { CheckIcon, TrashIcon } from '../icons';
@@ -16,9 +16,11 @@ export function SetRow({
   mark,
   removing,
   tickKey,
+  binKey,
   onType,
   onTick,
   onRemove,
+  children,
 }: {
   exercise: string;
   kind: ExerciseKind;
@@ -26,11 +28,14 @@ export function SetRow({
   set: DraftSet;
   mark: BestKind | null;
   removing: boolean;
-  /** Names the tick for `data-focus`. */
+  /** Names the tick and the bin for `data-focus`. */
   tickKey: string;
+  binKey: string;
   onType: (field: 'weight' | 'reps', text: string) => void;
   onTick: () => void;
   onRemove: () => void;
+  /** Shown under the row, such as the question before it goes. */
+  children?: ReactNode;
 }) {
   const errorId = useId();
   const [refused, setRefused] = useState(false);
@@ -95,6 +100,7 @@ export function SetRow({
             type="button"
             onClick={onRemove}
             aria-label={`Remove ${label}`}
+            data-focus={binKey}
             className="grid size-12 shrink-0 place-items-center rounded-full text-danger hover:bg-danger-soft"
           >
             <TrashIcon size={20} />
@@ -125,6 +131,7 @@ export function SetRow({
         ))}
         {mark && <p className="pt-1 text-sm font-bold text-mint-ink">New best: {NEW_BEST_NAMES[mark]}</p>}
       </div>
+      {children}
     </li>
   );
 }

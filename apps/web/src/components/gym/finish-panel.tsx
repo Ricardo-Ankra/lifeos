@@ -5,6 +5,9 @@ import { errorText, fieldLabel, input, noteText, panel, primaryButton, sectionTi
 
 export type FinishFigures = { minutes: number; hard: boolean; kcal?: number };
 
+/** What the panel holds, as typed. Minutes are null until typed, so they follow the ticks. */
+export type FinishTyped = { minutes: string | null; kcal: string; hard: boolean };
+
 const MAX_MINUTES = 1440;
 const MAX_KCAL = 5000;
 
@@ -16,10 +19,17 @@ function minutesError(minutes: number): string | null {
 
 const asText = (figure: number | undefined) => (figure === undefined || Number.isNaN(figure) ? '' : String(figure));
 
-/** The last questions about a session: how long, how hard, and what it burnt. */
+export const typedFrom = (figures?: FinishFigures): FinishTyped => ({
+  minutes: figures ? asText(figures.minutes) : null,
+  kcal: asText(figures?.kcal),
+  hard: figures?.hard ?? false,
+});
+
+/** The last questions about a session: how long, how hard, and what it burnt. The answers are kept by the form around it. */
 export function FinishPanel({
   minutes,
-  figures,
+  typed,
+  onType,
   unticked,
   blocked,
   submitLabel,
@@ -28,8 +38,8 @@ export function FinishPanel({
 }: {
   /** The time worked out from the ticks. Null when there is none to go by, so it has to be typed. */
   minutes: number | null;
-  /** What a session being edited was finished with. */
-  figures?: FinishFigures;
+  typed: FinishTyped;
+  onType: (change: Partial<FinishTyped>) => void;
   unticked: number;
   /** Why the session cannot be saved yet. */
   blocked: string | null;
@@ -38,13 +48,10 @@ export function FinishPanel({
   onClose?: () => void;
 }) {
   const id = useId();
-  // Null until typed, so the minutes follow a set ticked while the panel is open.
-  const [typedMinutes, setTypedMinutes] = useState<string | null>(figures ? asText(figures.minutes) : null);
-  const [kcal, setKcal] = useState(asText(figures?.kcal));
-  const [hard, setHard] = useState(figures?.hard ?? false);
   const [refused, setRefused] = useState(false);
 
-  const minutesText = typedMinutes ?? asText(minutes ?? undefined);
+  const { kcal, hard } = typed;
+  const minutesText = typed.minutes ?? asText(minutes ?? undefined);
   const burn = kcal.trim() === '' ? undefined : typedNumber(kcal);
   const errors = {
     minutes: minutesError(typedNumber(minutesText)),
@@ -61,7 +68,7 @@ export function FinishPanel({
     label: string,
     inputMode: 'numeric' | 'decimal',
     value: string,
-    onType: (text: string) => void,
+    onText: (text: string) => void,
   ) => {
     const error = refused ? errors[name] : null;
     return (
@@ -73,7 +80,7 @@ export function FinishPanel({
           autoComplete="off"
           enterKeyHint="done"
           value={value}
-          onChange={(e) => onType(e.target.value)}
+          onChange={(e) => onText(e.target.value)}
           aria-invalid={error ? true : undefined}
           className={input}
         />
@@ -105,8 +112,8 @@ export function FinishPanel({
         )}
       </div>
       <div className="grid grid-cols-2 gap-2">
-        {field('minutes', 'Minutes', 'numeric', minutesText, setTypedMinutes)}
-        {field('kcal', 'Burnt (kcal)', 'decimal', kcal, setKcal)}
+        {field('minutes', 'Minutes', 'numeric', minutesText, (text) => onType({ minutes: text }))}
+        {field('kcal', 'Burnt (kcal)', 'decimal', kcal, (text) => onType({ kcal: text }))}
       </div>
       <p className={noteText}>You can leave the energy blank. It is then estimated from your weight.</p>
       <fieldset className="flex flex-col gap-1.5">
@@ -121,7 +128,7 @@ export function FinishPanel({
                 type="radio"
                 name={`${id}-effort`}
                 checked={hard === option}
-                onChange={() => setHard(option)}
+                onChange={() => onType({ hard: option })}
                 className="sr-only"
               />
               {option ? 'Hard' : 'Normal'}
