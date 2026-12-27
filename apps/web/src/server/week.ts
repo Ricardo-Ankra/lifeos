@@ -6,6 +6,7 @@ import { baselineBurn, bmr, formatEnergy, type EnergyUnit } from '@/domain/energ
 import { computeDayMacros, type DayMacros } from '@/domain/macros';
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
 import { currentWeight, defaultMacros, safetyFloor, weeklyTargetDeficit } from '@/domain/targets';
+import { listDayRatings } from './day-ratings';
 import { ValidationError } from './errors';
 import { ownerPlannedForForecast } from './plan';
 import { getProfile } from './profile';
@@ -107,6 +108,8 @@ async function build(
       ),
     );
 
+  const ratings = await listDayRatings(db, userId, weekStart, weekEnd);
+
   const forecast = computeWeekForecast({
     weekStart,
     now,
@@ -121,6 +124,7 @@ async function build(
       exercise: workouts
         .filter((w) => w.day === day)
         .map((w) => ({ kcal: w.kcal, hours: w.minutes / 60 })),
+      rating: ratings.get(day) ?? null,
     })),
   });
 
