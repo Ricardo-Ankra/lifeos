@@ -43,6 +43,8 @@ What a past day's intake counts as. "Burn" is the whole day's burn, workouts inc
 | Blowout | the burn plus 1,000 kcal |
 
 - Normal, Big and Blowout never count less than what was logged.
+- "At or above the minimum" means the minimum as shown, which is rounded to 10. A log within 5 kcal of the exact figure reaches it.
+- Once the goal intake is eaten and it is below the minimum, Today says that stopping there counts as no deficit unless the day is rated As logged.
 - "As logged" keeps an honest light day from losing its deficit. It is offered only when something is logged; if every entry is later removed, the day goes back to having no rating.
 - 500 and 1,000 are starting guesses, not research figures. They are kept in one place so they are easy to change.
 - A rating can be changed at any time, in closed weeks too.

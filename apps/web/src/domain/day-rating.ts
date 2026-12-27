@@ -12,6 +12,14 @@ export const RATING_LABELS: Record<DayRating, string> = {
   blowout: 'Blowout',
 };
 
+/** Every screen shows the minimum rounded to 10, in kcal or kJ, so it can read up to 5 kcal low. */
+const ROUNDING_KCAL = 5;
+
+/** Whether what is logged reaches the minimum as the owner sees it. */
+export function reachesMinimum(committed: number, minimumKcal: number): boolean {
+  return committed > 0 && committed + ROUNDING_KCAL >= minimumKcal;
+}
+
 export type CountedDay = {
   /** The intake the day counts at. */
   intake: number;
@@ -36,7 +44,7 @@ export function countPastDay(d: {
 }): CountedDay {
   const { committed, burn, floorKcal, goalIntake } = d;
   // A minimum set above the burn must not turn a logged surplus into "no deficit".
-  const fullLog = committed >= Math.min(floorKcal, burn);
+  const fullLog = reachesMinimum(committed, Math.min(floorKcal, burn));
   // With nothing logged there is no log to go by, so As logged says nothing.
   const rating = d.rating === 'as_logged' && committed <= 0 ? null : d.rating;
 

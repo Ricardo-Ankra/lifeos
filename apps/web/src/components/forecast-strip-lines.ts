@@ -1,4 +1,4 @@
-import { OVER_BURN_KCAL, RATING_LABELS } from '@/domain/day-rating';
+import { OVER_BURN_KCAL, RATING_LABELS, reachesMinimum } from '@/domain/day-rating';
 import { formatEnergy, formatEnergyNumber, roundedEnergy, type EnergyUnit } from '@/domain/energy';
 import { splitShortfall, type DayOutlook, type DayResult, type WeekForecast } from '@/domain/forecast';
 
@@ -212,6 +212,8 @@ export type DayHeadline = {
   detail: string;
   room: string;
   guard: string | null;
+  /** Said once the goal is eaten up below the minimum: stopping here counts as a missed day. */
+  light: string | null;
 };
 
 /**
@@ -244,12 +246,23 @@ export function dayHeadline(o: DayOutlook, unit: EnergyUnit): DayHeadline {
     detail = `Target ${targetText} · ${grouped.format(-diff)} short`;
   }
 
-  const room =
-    roundedEnergy(o.room, unit, 10) > 0
-      ? `${withUnit(o.room, unit)} left to eat and stay on target`
-      : 'Nothing left to eat without going short';
+  const roomLeft = roundedEnergy(o.room, unit, 10) > 0;
+  const room = roomLeft
+    ? `${withUnit(o.room, unit)} left to eat and stay on target`
+    : 'Nothing left to eat without going short';
 
-  return { tone, headline, detail, room, guard: guardLine(o, unit) };
+  return { tone, headline, detail, room, guard: guardLine(o, unit), light: roomLeft ? null : lightLine(o, unit) };
+}
+
+/**
+ * Today says there is nothing left to eat once the goal intake is reached, which can be below the
+ * minimum. A day that ends there counts as no deficit until the owner rates it As logged.
+ */
+function lightLine(o: DayOutlook, unit: EnergyUnit): string | null {
+  if (o.guardGap === null) return null;
+  const minimumKcal = o.goalIntake + o.guardGap;
+  if (reachesMinimum(o.goalIntake - o.room, minimumKcal)) return null;
+  return `That is under your minimum of ${withUnit(minimumKcal, unit)}. If it is all you eat today, rate the day ${RATING_LABELS.as_logged} tomorrow, or it counts as no deficit.`;
 }
 
 /**

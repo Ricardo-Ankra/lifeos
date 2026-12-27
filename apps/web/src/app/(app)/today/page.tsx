@@ -198,6 +198,7 @@ function Balance({
       <BigLine text={h.headline} />
       <p className={`pt-2 text-base font-semibold ${good ? 'text-mint-ink' : 'text-coral-ink'}`}>{h.detail}</p>
       <p className="pt-1 text-[0.9375rem] font-bold">{h.room}</p>
+      {h.light !== null && <p className={`${noteText} pt-1`}>{h.light}</p>}
       {h.guard !== null && <p className={`${noteText} pt-1`}>{h.guard}</p>}
       <DayFigures>
         <Figure label="Eaten">

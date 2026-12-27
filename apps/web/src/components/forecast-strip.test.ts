@@ -502,6 +502,7 @@ describe('dayHeadline', () => {
       detail: 'Target 550 · on target',
       room: '1,680 kcal left to eat and stay on target',
       guard: null,
+      light: null,
     });
   });
   it('reads ahead, short and over', () => {
@@ -533,7 +534,23 @@ describe('dayHeadline', () => {
       detail: 'Target 550 · 550 short',
       room: 'Nothing left to eat without going short',
       guard: null,
+      light: null,
     });
+  });
+
+  it('warns that stopping under the minimum counts as no deficit unless the day is rated', () => {
+    // Goal intake 1,680, minimum 1,855.
+    const light = (room: number, unit: 'kcal' | 'kj' = 'kcal') => dayHeadline(o(550, room, 175, 200), unit).light;
+    expect(light(0)).toBe(
+      'That is under your minimum of 1,860 kcal. If it is all you eat today, rate the day As logged tomorrow, or it counts as no deficit.',
+    );
+    expect(light(0, 'kj')).toMatch(/^That is under your minimum of 7,760 kJ\. /);
+    expect(light(-100)).not.toBeNull();
+    // Room left, or the minimum reached (as shown, rounded): nothing to warn about.
+    expect(light(300)).toBeNull();
+    expect(light(-170)).toBeNull();
+    expect(light(-175)).toBeNull();
+    expect(dayHeadline(o(550, 0), 'kcal').light).toBeNull();
   });
 
   it('treats a room that rounds to nothing as nothing left', () => {
