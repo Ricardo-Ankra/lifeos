@@ -34,8 +34,8 @@ A personal fat-loss companion built around one week: a forecast that says mid-we
 
 ## Capabilities and Constraints
 
-- Built now (plan 1 and 1b): Google sign-in, profile and goal (Settings), weigh-ins, manual food and workout entries, the Today screen with the weekly forecast, the Progress screen with past weeks and weigh-in trend, an offline page, home-screen install.
-- Planned (plans 2 to 6): meal builder with AI ingredient parsing, week planner, shopping list priced at both shops, cheat-meal helper for restaurants, Strava sync.
+- Built now (plan 1 and 1b): Google sign-in, profile and goal (Settings), weigh-ins, manual food and workout entries, the Today screen with the weekly forecast, the Progress screen with past weeks and weigh-in trend, an offline page, home-screen install. Gym sessions, logged set by set and with or without a connection, and strength bests on Progress.
+- Planned (plans 2 to 6): meal builder with AI ingredient parsing, week planner, shopping list priced at both shops, cheat-meal helper for restaurants, Strava sync. Then planning workouts with consistency, then runs and Hyrox.
 - Forecast maths: Mifflin-St Jeor BMR at sedentary level plus logged exercise; 7,700 kcal per kg; pace, gap and per-day need for the rest of the week; a safety floor of max(BMR, 1,500 kcal men or 1,200 kcal women, owner floor). A shortfall that cannot be closed safely rolls into next week once.
 - Locale: South African English, rand (R), metric units. Energy shown in kcal by default with a kJ setting (SA labels use kJ).
 - Strava data never goes into any AI prompt (Strava API terms).

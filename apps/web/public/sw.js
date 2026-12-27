@@ -1,7 +1,10 @@
 // LifeOS service worker. Bump CACHE whenever the caching rules below change, or the offline page does.
-const CACHE = 'lifeos-v4';
+const CACHE = 'lifeos-v5';
 const OFFLINE_URL = '/offline';
-const READABLE_PAGES = ['/today', '/week', '/progress', '/shop'];
+const GYM = '/gym';
+const READABLE_PAGES = ['/today', '/week', '/progress', '/shop', GYM];
+// How long the session screen waits for a weak signal before it opens from its saved copy.
+const GYM_WAIT_MS = 4000;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -38,14 +41,18 @@ async function cacheFirst(request) {
   return response;
 }
 
+async function fetchAndSave(request) {
+  const response = await fetch(request);
+  if (isCacheable(response)) {
+    const cache = await caches.open(CACHE);
+    await cache.put(request, response.clone());
+  }
+  return response;
+}
+
 async function pageNetworkFirst(request) {
   try {
-    const response = await fetch(request);
-    if (isCacheable(response)) {
-      const cache = await caches.open(CACHE);
-      await cache.put(request, response.clone());
-    }
-    return response;
+    return await fetchAndSave(request);
   } catch {
     return (await caches.match(request)) || (await sameWeek(request)) || (await caches.match(OFFLINE_URL));
   }
@@ -69,12 +76,39 @@ async function sameWeek(request) {
   return match && cache.match(match);
 }
 
+// In a gym the signal is often too weak to answer but not gone, so the session screen does not wait
+// for the network to fail. Only the plain address is saved: its copy also answers `?fix=`, which the
+// screen reads for itself.
+async function gymPage(event) {
+  const { request } = event;
+  const saved = () => caches.match(request, { ignoreSearch: true });
+  const network = new URL(request.url).search ? fetch(request) : fetchAndSave(request);
+  // An answer that comes too late for this visit is still saved for the next one.
+  event.waitUntil(network.catch(() => {}));
+  const savedAfterWait = new Promise((resolve) => setTimeout(resolve, GYM_WAIT_MS))
+    .then(saved)
+    .then((copy) => copy || network);
+  try {
+    return await Promise.race([network, savedAfterWait]);
+  } catch {
+    return (await saved()) || (await caches.match(OFFLINE_URL));
+  }
+}
+
 async function otherNavigation(request) {
   try {
     return await fetch(request);
   } catch {
     return caches.match(OFFLINE_URL);
   }
+}
+
+function answerPage(event, url) {
+  const { request } = event;
+  // The session screen for an earlier day holds that day's history, so no saved copy can stand in for it.
+  const isPastGymDay = url.pathname === GYM && url.searchParams.has('day');
+  if (!READABLE_PAGES.includes(url.pathname) || isPastGymDay) return otherNavigation(request);
+  return url.pathname === GYM ? gymPage(event) : pageNetworkFirst(request);
 }
 
 self.addEventListener('fetch', (event) => {
@@ -87,7 +121,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/')) {
     event.respondWith(cacheFirst(request));
   } else if (request.mode === 'navigate') {
-    event.respondWith(READABLE_PAGES.includes(url.pathname) ? pageNetworkFirst(request) : otherNavigation(request));
+    event.respondWith(answerPage(event, url));
   }
   // Anything else, including /api/*, is not intercepted.
 });
