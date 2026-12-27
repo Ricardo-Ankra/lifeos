@@ -1,6 +1,6 @@
 # LifeOS: gym sessions and strength bests
 
-Status: draft for the owner's approval, 2026-12-27.
+Status: approved by the owner, 2026-12-27.
 Parent design: `2026-12-14-lifeos-design.md`. Builds on the workout estimate (`2026-12-16-lifeos-workout-estimate-design.md`) and the "today" model (`2026-12-18-lifeos-one-today-design.md`).
 
 Items marked *(Claude's call)* were not decided by the owner and are open to correction.
