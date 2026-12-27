@@ -119,9 +119,15 @@ export async function updateGymSession(db: Db, userId: string, input: FinishedSe
       .for('update');
     if (!row) throw new NotFoundError('Gym session');
     const { workout, sets } = await prepareSession(tx, userId, session, now);
-    await tx.update(manualWorkout).set(workout).where(eq(manualWorkout.id, row.workoutId));
+    await tx
+      .update(manualWorkout)
+      .set(workout)
+      .where(and(eq(manualWorkout.id, row.workoutId), eq(manualWorkout.userId, userId)));
     if (session.startedAt) {
-      await tx.update(gymSession).set({ startedAt: new Date(session.startedAt) }).where(eq(gymSession.id, id));
+      await tx
+        .update(gymSession)
+        .set({ startedAt: new Date(session.startedAt) })
+        .where(and(eq(gymSession.id, id), eq(gymSession.userId, userId)));
     }
     await tx.delete(gymSet).where(eq(gymSet.sessionId, id));
     await tx.insert(gymSet).values(sets.map((set) => ({ ...set, sessionId: id })));
@@ -138,7 +144,7 @@ export async function deleteGymSession(db: Db, userId: string, id: string): Prom
     .where(and(eq(gymSession.id, id), eq(gymSession.userId, userId)));
   const rows = await db
     .delete(manualWorkout)
-    .where(inArray(manualWorkout.id, workoutOfSession))
+    .where(and(inArray(manualWorkout.id, workoutOfSession), eq(manualWorkout.userId, userId)))
     .returning({ id: manualWorkout.id });
   if (rows.length === 0) throw new NotFoundError('Gym session');
 }

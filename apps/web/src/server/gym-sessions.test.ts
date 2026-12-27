@@ -229,4 +229,15 @@ describe('gym sessions', () => {
     expect(await stored()).toEqual(before);
     await expect(get('bad')).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it('will not touch another user\'s workout, even through the owner\'s own session', async () => {
+    const other = await addOtherUser(db);
+    await save();
+    await db.update(manualWorkout).set({ userId: other });
+    const { workouts } = await stored();
+    await updateGymSession(db, userId, finished({ name: 'Back', kcal: 1 }), now);
+    expect((await stored()).workouts).toEqual(workouts);
+    await expect(deleteGymSession(db, userId, id(100))).rejects.toBeInstanceOf(NotFoundError);
+    expect((await stored()).workouts).toEqual(workouts);
+  });
 });

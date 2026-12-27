@@ -106,7 +106,7 @@ export async function updateExercise(
     const [best] = await db
       .select({ id: earlierBest.id })
       .from(earlierBest)
-      .where(eq(earlierBest.exerciseId, id))
+      .where(and(eq(earlierBest.exerciseId, id), eq(earlierBest.userId, userId)))
       .limit(1);
     if (set || best) throw new ValidationError({ kind: "This exercise has sets, so its kind can't change." });
   }

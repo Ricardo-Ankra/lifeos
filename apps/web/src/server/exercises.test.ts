@@ -104,6 +104,14 @@ describe('exercises', () => {
     expect(await stored()).toMatchObject([{ name: 'Flat bench', kind: 'weighted' }]);
   });
 
+  it('does not count another user\'s earlier best when the kind changes', async () => {
+    const other = await addOtherUser(db);
+    const id = await open('Bench press');
+    await db.insert(earlierBest).values({ userId: other, exerciseId: id, weightKg: 80, reps: 5, day: DAY });
+    await update(id, 'Bench press', 'bodyweight');
+    expect(await stored()).toMatchObject([{ kind: 'bodyweight' }]);
+  });
+
   it('adds and deletes an earlier best, up to today', async () => {
     const id = await open('Pull-up', 'bodyweight');
     await add(id, { weightKg: null });
