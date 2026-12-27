@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { BestKind, SetFigures } from './strength';
-import { bestText, NEW_BEST_NAMES, setsText } from './strength-text';
+import { bestDayText, bestText, NEW_BEST_NAMES, setsText } from './strength-text';
 
 const s = (weightKg: number | null, reps: number) => ({ weightKg, reps });
 const best = (value: number, set: SetFigures) => ({ value, set, day: '2026-12-14' });
@@ -32,3 +32,8 @@ it('names each kind of new best', () =>
     reps: 'most reps',
     added: 'heaviest added weight',
   }));
+
+it('gives the year of a day only when it is not this one', () => {
+  expect(bestDayText('2026-12-01', '2026-12-27')).toBe('1 Dec');
+  expect(bestDayText('2024-03-09', '2026-12-27')).toBe('9 Mar 2024');
+});

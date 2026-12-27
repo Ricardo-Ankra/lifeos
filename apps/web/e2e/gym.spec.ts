@@ -645,3 +645,115 @@ test('nothing can be changed while a save is on its way, and a failed one keeps 
   await page.goto(url);
   await expect(page.getByText('That session no longer exists.')).toBeVisible();
 });
+
+/** All exercises, searched, and that exercise's page: a link once it exists, a button for an unused starter. */
+async function openExercisePage(page: Page, name: string) {
+  await page.goto('/progress/exercises');
+  await page.getByRole('searchbox', { name: 'Search exercises' }).fill(name);
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/\?q=/);
+  await page.getByRole('link', { name, exact: true }).or(page.getByRole('button', { name, exact: true })).click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+}
+
+const lastMonth = () => addDays(`${logDayFor(new Date()).slice(0, 7)}-01`, -10);
+
+async function addEarlierBest(page: Page, kg: string, count: string) {
+  const form = page.getByRole('form', { name: 'Add an earlier best' });
+  await form.getByLabel('Weight (kg)').fill(kg);
+  await form.getByLabel('Reps').fill(count);
+  await form.getByLabel('Date').fill(lastMonth());
+  await form.getByRole('button', { name: 'Add an earlier best' }).click();
+}
+
+const earlierBests = (page: Page) => page.getByRole('list', { name: 'Earlier bests' }).getByRole('listitem');
+
+async function deleteEarlierBest(page: Page) {
+  await page.getByRole('button', { name: /^Delete earlier best/ }).click();
+  await expect(earlierBests(page)).toHaveCount(0);
+}
+
+test('an earlier best shows on Progress and is one to beat', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/progress');
+  const strength = page.getByRole('region', { name: 'Strength' });
+  await expect(strength).toContainText('Log a gym session and your bests show here.');
+  await expect(strength.getByRole('link', { name: 'All exercises' })).toBeVisible();
+
+  await strength.getByRole('link', { name: 'All exercises' }).click();
+  await expect(page.getByRole('heading', { name: 'All exercises', level: 1 })).toBeVisible();
+  await openExercisePage(page, 'Deadlift');
+  const exercisePage = page.url();
+
+  // Refused as a set would be, with what was typed kept.
+  await addEarlierBest(page, '140', '1,5');
+  await expect(page.getByText('Reps must be a whole number from 1 to 200.')).toBeVisible();
+  await expect(page.getByLabel('Weight (kg)')).toHaveValue('140');
+  await addEarlierBest(page, '140', '1');
+  const bests = page.getByRole('region', { name: 'Bests', exact: true });
+  await expect(earlierBests(page)).toHaveCount(1);
+  await expect(bests).toContainText('140 kg');
+  await expect(bests).toContainText('tested 1 rep max');
+
+  await page.goto('/progress');
+  await expect(strength.getByRole('link', { name: /^Deadlift/ })).toContainText('140 kg');
+
+  await startWith(page, 'Deadlift');
+  await page.getByLabel('Session name').fill('Pull day');
+  await weight(page, 'Deadlift', 1).fill('145');
+  await reps(page, 'Deadlift', 1).fill('1');
+  await done(page, 'Deadlift', 1).check();
+  await expect(page.getByText('New best')).toBeVisible();
+  await expect(page.getByText(/^last:/)).toHaveCount(0);
+  await finish(page, '20');
+
+  await page.goto(exercisePage);
+  await expect(bests).toContainText('145 kg');
+  await page.getByRole('region', { name: 'Sessions' }).getByRole('link', { name: /145 kg x 1/ }).click();
+  await expect(page.getByRole('heading', { name: 'Edit session', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete session' }).click();
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page).toHaveURL(/\/today(\?|$)/);
+
+  await page.goto(exercisePage);
+  await deleteEarlierBest(page);
+  await expect(bests).toContainText('No bests yet.');
+  await page.goto('/progress');
+  await expect(strength).toContainText('Log a gym session and your bests show here.');
+});
+
+test('a new name is added with its kind, and a renamed exercise keeps its history', async ({ page }) => {
+  await setProfile(page);
+  // Made here if no test before has, so the name is there to clash with.
+  await openExercisePage(page, 'Bench press');
+
+  await page.goto('/progress/exercises?q=Zercher%20squat');
+  await page.getByRole('button', { name: 'Weighted', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Zercher squat', level: 1 })).toBeVisible();
+
+  await openExercisePage(page, 'Deadlift');
+  await addEarlierBest(page, '100', '5');
+  // An estimate is always called one.
+  await expect(page.getByRole('region', { name: 'Bests', exact: true })).toContainText('estimated 1 rep max');
+
+  await page.getByText('Rename', { exact: true }).click();
+  const rename = page.getByRole('form', { name: 'Rename' });
+  await rename.getByLabel('Name').fill(' bench  PRESS ');
+  await rename.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('You already have an exercise called Bench press.')).toBeVisible();
+
+  await rename.getByLabel('Name').fill('Conventional deadlift');
+  await rename.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: 'Conventional deadlift', level: 1 })).toBeVisible();
+  await expect(earlierBests(page)).toHaveCount(1);
+  await expect(earlierBests(page)).toContainText('100 kg x 5');
+  await deleteEarlierBest(page);
+});
+
+test('an exercise that is not there is not found', async ({ page }) => {
+  await setProfile(page);
+  for (const id of ['nonsense', '00000000-0000-4000-8000-000000000000']) {
+    await page.goto(`/progress/exercises/${id}`);
+    await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
+  }
+});

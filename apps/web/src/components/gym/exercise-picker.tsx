@@ -6,7 +6,7 @@ import type { ExerciseKind } from '@/domain/strength';
 import { CloseIcon } from '../icons';
 import { fieldLabel, input, noteText, panel, sectionTitle } from '../ui';
 
-const KIND_NAMES: Record<ExerciseKind, string> = { weighted: 'Weighted', bodyweight: 'Bodyweight' };
+export const KIND_NAMES: Record<ExerciseKind, string> = { weighted: 'Weighted', bodyweight: 'Bodyweight' };
 
 /** What the weight field stands for. */
 export const KIND_HINTS: Record<ExerciseKind, string> = {

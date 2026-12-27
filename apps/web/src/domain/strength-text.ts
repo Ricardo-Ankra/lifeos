@@ -1,3 +1,4 @@
+import { formatShortDay, type Day } from './dates';
 import type { Best, BestKind, ExerciseKind, SetFigures } from './strength';
 
 export const NEW_BEST_NAMES: Record<BestKind, string> = {
@@ -7,6 +8,12 @@ export const NEW_BEST_NAMES: Record<BestKind, string> = {
   reps: 'most reps',
   added: 'heaviest added weight',
 };
+
+/** "21 Dec", with the year once it is not this one: an earlier best can be years old. */
+export function bestDayText(day: Day, today: Day): string {
+  const year = day.slice(0, 4);
+  return year === today.slice(0, 4) ? formatShortDay(day) : `${formatShortDay(day)} ${year}`;
+}
 
 const repsText = (reps: number) => `${reps} ${reps === 1 ? 'rep' : 'reps'}`;
 
