@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/client';
 import { closeTestDbs } from '@/db/test-db';
 import { profile, weighIn } from '@/db/schema';
+import { saveGymSession } from './gym-sessions';
 import { addOtherUser, setup } from './test-helpers';
 import {
   addWorkout,
@@ -29,6 +30,33 @@ describe('workouts', () => {
     expect(row).toMatchObject({ name: 'Long run', kcal: 800, minutes: 90 });
     await deleteWorkout(db, userId, id);
     expect(await listWorkouts(db, userId, day)).toEqual([]);
+  });
+
+  it('says which workouts are gym sessions', async () => {
+    const session = '00000000-0000-4000-8000-000000000100';
+    await saveGymSession(
+      db,
+      userId,
+      {
+        id: session,
+        name: 'Chest',
+        day: '2026-12-16',
+        startedAt: '2026-12-16T11:00:00.000Z',
+        minutes: 60,
+        hard: false,
+        kcal: 300,
+        exercises: [
+          { exercise: { id: '00000000-0000-4000-8000-000000000001', name: 'Dip', kind: 'bodyweight' }, sets: [{ weightKg: null, reps: 8 }] },
+        ],
+      },
+      now,
+    );
+    await addWorkout(db, userId, { name: 'Run', kcal: 600, minutes: 60 }, now);
+    const rows = await listWorkouts(db, userId, '2026-12-16');
+    expect(rows.map((row) => [row.name, row.gymSessionId])).toEqual([
+      ['Chest', session],
+      ['Run', null],
+    ]);
   });
 
   it('rejects 0 minutes, 1,441 minutes and 5,001 kcal', async () => {

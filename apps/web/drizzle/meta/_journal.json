@@ -71,6 +71,13 @@
       "when": 1798356778862,
       "tag": "0009_day_rating",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798367110272,
+      "tag": "0010_gym_sessions",
+      "breakpoints": true
     }
   ]
 }

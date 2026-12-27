@@ -17,6 +17,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { DAY_RATINGS } from '../domain/day-rating';
+import { EXERCISE_KINDS } from '../domain/strength';
 import * as authSchema from './auth-schema';
 import { user } from './auth-schema';
 
@@ -38,6 +39,8 @@ export const dishTypeEnum = pgEnum('dish_type', ['main', 'light', 'side', 'desse
 export const dishBasisEnum = pgEnum('dish_basis', ['menu', 'estimate', 'owner']);
 
 export const dayRatingEnum = pgEnum('day_rating_kind', DAY_RATINGS);
+
+export const exerciseKindEnum = pgEnum('exercise_kind', EXERCISE_KINDS);
 
 export const mealSlotEnum = pgEnum('meal_slot', ['breakfast', 'lunch', 'dinner', 'snack']);
 
@@ -399,6 +402,68 @@ export const manualWorkout = pgTable(
   (t) => [index('manual_workout_user_day_idx').on(t.userId, t.day)],
 );
 
+export const exercise = pgTable(
+  'exercise',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: userId(),
+    name: text('name').notNull(),
+    normName: text('norm_name').notNull(),
+    kind: exerciseKindEnum('kind').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('exercise_user_name_unique').on(t.userId, t.normName)],
+);
+
+/** The sets behind one workout. Its name, day, minutes, activity and energy live only on the workout. */
+export const gymSession = pgTable('gym_session', {
+  // Made by the phone, so a session sent twice is saved once.
+  id: uuid('id').primaryKey(),
+  userId: userId(),
+  workoutId: uuid('workout_id')
+    .notNull()
+    .unique()
+    .references(() => manualWorkout.id, { onDelete: 'cascade' }),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
+
+export const gymSet = pgTable(
+  'gym_set',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => gymSession.id, { onDelete: 'cascade' }),
+    exerciseId: uuid('exercise_id')
+      .notNull()
+      .references(() => exercise.id, { onDelete: 'cascade' }),
+    exercisePosition: integer('exercise_position').notNull(),
+    position: integer('position').notNull(),
+    // For a bodyweight exercise, the added weight, which may be none.
+    weightKg: doublePrecision('weight_kg'),
+    reps: integer('reps').notNull(),
+  },
+  (t) => [index('gym_set_session_idx').on(t.sessionId), index('gym_set_exercise_idx').on(t.exerciseId)],
+);
+
+/** A best from before the owner used LifeOS. It is not a session or a workout. */
+export const earlierBest = pgTable(
+  'earlier_best',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: userId(),
+    exerciseId: uuid('exercise_id')
+      .notNull()
+      .references(() => exercise.id, { onDelete: 'cascade' }),
+    weightKg: doublePrecision('weight_kg'),
+    reps: integer('reps').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('earlier_best_exercise_idx').on(t.exerciseId)],
+);
+
 export const restaurant = pgTable(
   'restaurant',
   {
@@ -463,6 +528,10 @@ export const schema = {
   foodLog,
   foodLogLine,
   manualWorkout,
+  exercise,
+  gymSession,
+  gymSet,
+  earlierBest,
   restaurant,
   restaurantDish,
 };
