@@ -1,6 +1,6 @@
 # LifeOS: missed and bad days
 
-Date: 2026-12-27. Status: draft for the owner's approval. Size: small change.
+Date: 2026-12-27. Status: approved by the owner 2026-12-27. Size: small change.
 
 First of three builds from the owner's feedback of 2026-12-27. The goal planner and fibre follow, each with its own design.
 
@@ -36,7 +36,8 @@ What a past day's intake counts as. "Burn" is the whole day's burn, workouts inc
 |---|---|
 | None, logged at or above the minimum | what was logged |
 | None, logged below the minimum | the burn, so no deficit |
-| As logged | what was logged, but never less than the minimum or the goal intake, whichever is higher (today's rule) |
+| As logged, at or above the minimum | what was logged |
+| As logged, below the minimum | the minimum or the goal intake, whichever is higher (today's rule) |
 | Normal | the burn |
 | Big | the burn plus 500 kcal |
 | Blowout | the burn plus 1,000 kcal |
