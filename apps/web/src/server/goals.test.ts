@@ -112,7 +112,9 @@ describe('goals', () => {
 
   it('refuses a goal before the profile is complete', async () => {
     expect(Object.keys(await fieldsOf(save('recommended', 72)))).toEqual(['form']);
-    expect(await loadGoalScreen(db, userId, now)).toEqual({ status: 'incomplete' });
+    expect(await loadGoalScreen(db, userId, now)).toEqual({
+      status: 'incomplete', missing: ['sex', 'birthDate', 'heightCm', 'weight'],
+    });
   });
 
   it('keeps one owner’s goals from another', async () => {

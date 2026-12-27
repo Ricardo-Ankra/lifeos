@@ -42,7 +42,7 @@ export default async function ProgressPage() {
       <>
         <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
           {header}
-          <ProfileGate />
+          <ProfileGate missing={week.missing} />
         </main>
         <DayWatch renderedDay={today} />
         <BottomTabs active="progress" />

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { setProfile } from './profile';
 
 test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
@@ -12,17 +13,15 @@ test.describe('signed out', () => {
 test.describe('signed in', () => {
   test.use({ storageState: 'e2e/.auth/owner.json' });
 
-  test('saves the profile, warns on a steep goal, enforces the floor, and persists', async ({ page }) => {
-    await page.goto('/settings');
-    await page.getByLabel('Sex').selectOption('male');
-    await page.getByLabel('Date of birth').fill('1990-12-15');
-    await page.getByLabel('Height (cm)').fill('180');
-    await page.getByLabel('Starting weight (kg)').fill('90');
-    await page.getByLabel('Weekly fat-loss goal (kg)').fill('1.0');
+  test('saves the profile, shows the goal, enforces the floor, and persists', async ({ page }) => {
+    await setProfile(page);
+    await page.goto('/settings?from=week');
+    const goal = page.getByRole('region', { name: 'Goal' });
+    await expect(goal).toContainText(/Fat loss to 80 kg by \d+ \w+ \d{4}, 0.5 kg a week\./);
+    await expect(goal.getByRole('link', { name: 'Change goal' })).toHaveAttribute('href', '/goal?from=settings&tab=week');
+    await page.getByLabel('Starting weight (kg)').fill('91');
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(
-      page.getByText('That is more than 1% of your body weight a week. It may cost muscle; consider a smaller goal.'),
-    ).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
 
     // No reload: the defaults must refresh after the first save.
     await expect(page.getByLabel('Protein (g)')).toHaveAttribute('placeholder', /^\d+$/);
@@ -35,11 +34,19 @@ test.describe('signed in', () => {
     await expect(page.getByLabel('Sex')).toHaveValue('male');
     await expect(page.getByLabel('Date of birth')).toHaveValue('1990-12-15');
     await expect(page.getByLabel('Height (cm)')).toHaveValue('180');
-    await expect(page.getByLabel('Starting weight (kg)')).toHaveValue('90');
-    await expect(page.getByLabel('Weekly fat-loss goal (kg)')).toHaveValue('1');
+    await expect(page.getByLabel('Starting weight (kg)')).toHaveValue('91');
     await expect(page.getByLabel('Minimum daily intake (kcal)')).toHaveValue('');
     await expect(page.getByLabel('Minimum daily intake (kcal)')).toHaveAttribute('placeholder', /^\d+$/);
   });
+
+  test('the goal link comes back to Settings, and Settings to its tab', async ({ page }) => {
+    await page.goto('/settings?from=week');
+    await page.getByRole('link', { name: 'Change goal' }).click();
+    await expect(page.getByRole('heading', { name: 'Goal', level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Back to Settings' }).click();
+    await expect(page).toHaveURL(/\/settings\?from=week$/);
+  });
+
   test('manages the household', async ({ page }) => {
     await page.goto('/settings');
     const household = page.getByRole('region', { name: 'Household' });

@@ -61,6 +61,7 @@ export async function saveSettings(
     revalidatePath('/settings');
     revalidatePath('/today');
     revalidatePath('/progress');
+    revalidatePath('/goal');
     return { errors: {}, saved: true, values };
   } catch (err) {
     if (err instanceof ValidationError) {

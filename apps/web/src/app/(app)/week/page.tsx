@@ -178,7 +178,7 @@ export default async function WeekPage({
       <>
         <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
           <Header weekStart={weekStart} now={now} />
-          <ProfileGate />
+          <ProfileGate missing={week.missing} />
         </main>
         <DayWatch renderedDay={today} />
         <BottomTabs active="week" />

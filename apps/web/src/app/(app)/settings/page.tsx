@@ -2,12 +2,14 @@ import Link from 'next/link';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BackIcon } from '@/components/icons';
-import { settingsBack } from '@/components/nav-links';
-import { pagePad, pageTitle } from '@/components/ui';
+import { goalSummary } from '@/components/goal-text';
+import { goalHref, knownTab, settingsBack } from '@/components/nav-links';
+import { noteText, pagePad, pageTitle, panel, secondaryButton, sectionTitle } from '@/components/ui';
 import { formatLogDay, localDay, localMinutes, logDayFor, weekStartOf } from '@/domain/dates';
 import { defaultMacros, minOwnerFloor } from '@/domain/targets';
 import { loadBody } from '@/server/body';
 import { eaterDeleteImpact, listEaters } from '@/server/eaters';
+import { listGoals } from '@/server/goals';
 import { getProfile } from '@/server/profile';
 import { latestRuns } from '@/server/shop/refresh';
 import { loadWeekForecast } from '@/server/week';
@@ -45,7 +47,9 @@ export default async function SettingsPage({
   searchParams: Promise<{ from?: string | string[] }>;
 }) {
   const { userId } = await requireOwner();
-  const back = settingsBack((await searchParams).from);
+  const { from } = await searchParams;
+  const back = settingsBack(from);
+  const goal = (await listGoals(getDb(), userId)).at(-1) ?? null;
   const profile = await getProfile(getDb(), userId);
   const defaults = await loadDefaults(userId, new Date());
   const eaters = await listEaters(getDb(), userId);
@@ -75,6 +79,17 @@ export default async function SettingsPage({
         </Link>
         <h1 className={pageTitle}>Settings</h1>
       </header>
+      <section aria-labelledby="goal-title" className={`${panel} flex flex-col gap-4 p-5`}>
+        <div className="flex flex-col gap-1">
+          <h2 id="goal-title" className={sectionTitle}>
+            Goal
+          </h2>
+          <p className={noteText}>{goalSummary(goal)}</p>
+        </div>
+        <Link href={goalHref('settings', knownTab(from)?.id)} className={secondaryButton}>
+          {goal === null ? 'Set a goal' : 'Change goal'}
+        </Link>
+      </section>
       <SettingsForm initial={initial} defaults={defaults} />
       <Household eaters={eaters} impacts={impacts} />
       <Prices

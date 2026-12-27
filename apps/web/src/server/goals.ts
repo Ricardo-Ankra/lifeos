@@ -6,7 +6,7 @@ import { logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import type { GoalVersion } from '@/domain/goal';
 import { planFatLoss, type GoalContext } from '@/domain/goal-plan';
-import { loadBody } from './body';
+import { loadBody, type Missing } from './body';
 import { ValidationError, zodFields } from './errors';
 import { dayString } from './schemas';
 
@@ -44,10 +44,10 @@ export async function loadGoalScreen(
   db: Db,
   userId: string,
   now: Date,
-): Promise<GoalScreen | { status: 'incomplete' }> {
+): Promise<GoalScreen | { status: 'incomplete'; missing: Missing[] }> {
   const today = logDayFor(now);
   const body = await loadBody(db, userId, weekStartOf(today));
-  if (body.status === 'incomplete') return { status: 'incomplete' };
+  if (body.status === 'incomplete') return body;
   const { profile } = body;
   return {
     status: 'ok',
