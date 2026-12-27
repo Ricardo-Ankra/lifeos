@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type { Day } from './dates';
 import {
-  checkGoal,
+  averageBodyFat,
+  carryLimit,
   currentWeight,
   dailyTargetIntake,
   defaultMacros,
+  leanKg,
   minOwnerFloor,
   safetyFloor,
   sevenDayAverage,
@@ -34,6 +37,16 @@ describe('weeklyTargetDeficit', () => {
   });
 });
 
+describe('carryLimit', () => {
+  it('is a quarter of the target', () => {
+    expect(carryLimit(7700, 2226)).toBe(1925);
+  });
+  it('never takes the goal intake below zero', () => {
+    expect(carryLimit(7700, 1150)).toBe(350); // 7 x 1,150 less 7,700
+    expect(carryLimit(7700, 1000)).toBe(0);
+  });
+});
+
 describe('dailyTargetIntake', () => {
   it('uses the floor when the target would go below it', () => {
     expect(dailyTargetIntake(3050, 7700, 1600)).toEqual({ intake: 1950, floorBinds: false });
@@ -47,15 +60,6 @@ describe('defaultMacros', () => {
   });
   it('never gives negative carbs', () => {
     expect(defaultMacros(90, 1200).carbsG).toBe(0);
-  });
-});
-
-describe('checkGoal', () => {
-  it('accepts 0.25 to 1.0 and warns above 1% of body weight', () => {
-    expect(checkGoal(1.2, 90)).toEqual({ ok: false, warning: false });
-    expect(checkGoal(0.2, 90)).toEqual({ ok: false, warning: false });
-    expect(checkGoal(1.0, 90)).toEqual({ ok: true, warning: true });
-    expect(checkGoal(0.5, 90)).toEqual({ ok: true, warning: false });
   });
 });
 
@@ -80,5 +84,20 @@ describe('currentWeight', () => {
     expect(currentWeight(w, 100)).toBe(89);
     expect(currentWeight([], 100)).toBe(100);
     expect(currentWeight([], null)).toBeNull();
+  });
+});
+
+describe('averageBodyFat', () => {
+  it('averages body fat over the 56 days ending on the day asked', () => {
+    const w = (day: Day, bodyFatPct: number | null) => ({ day, weightKg: 80, bodyFatPct });
+    const all = [w('2026-10-25', 30), w('2026-10-26', 20), w('2026-12-01', null), w('2026-12-20', 18), w('2026-12-21', 5)];
+    expect(averageBodyFat(all, '2026-12-20')).toBe(19); // 25 Oct is day 57, 21 Dec is later
+    expect(averageBodyFat([w('2026-12-20', null)], '2026-12-20')).toBeNull();
+  });
+});
+
+describe('leanKg', () => {
+  it('is the weight that is not fat', () => {
+    expect(leanKg({ weightKg: 80, bodyFatPct: 20 })).toBe(64);
   });
 });

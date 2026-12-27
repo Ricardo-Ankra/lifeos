@@ -409,10 +409,20 @@ export function WeighInForm({ defaultDay }: { defaultDay: string }) {
   return (
     <EntryForm key={defaultDay} label="Add weigh-in" action={saveWeighIn} initial={{ day: defaultDay }} submitLabel="Save weigh-in">
       {(field) => (
-        <div className="grid grid-cols-2 gap-2">
-          {field('weightKg', 'Weight (kg)', numberProps)}
-          {field('day', 'Day', dayProps)}
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            {field('weightKg', 'Weight (kg)', numberProps)}
+            {field('day', 'Day', dayProps)}
+          </div>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="pb-1.5 text-sm font-bold">From an InBody scan (optional)</legend>
+            <div className="grid grid-cols-2 items-end gap-2">
+              {field('bodyFatPct', 'Body fat (%)', numberProps)}
+              {field('muscleKg', 'Skeletal muscle (kg)', numberProps)}
+            </div>
+            <p className={noteText}>Scan at the same time of day, before training and eating.</p>
+          </fieldset>
+        </>
       )}
     </EntryForm>
   );

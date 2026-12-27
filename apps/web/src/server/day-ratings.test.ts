@@ -6,7 +6,7 @@ import type { DayRating } from '@/domain/day-rating';
 import { listDayRatings, setDayRating } from './day-ratings';
 import { ValidationError } from './errors';
 import { saveProfile } from './profile';
-import { addOtherUser, setup } from './test-helpers';
+import { addOtherUser, setGoalPace, setup } from './test-helpers';
 import { loadWeekForecast } from './week';
 
 const now = new Date('2026-12-16T13:00:00Z'); // Wednesday 15:00 local
@@ -18,8 +18,8 @@ describe('day ratings', () => {
   beforeEach(async () => ({ db, userId } = await setup()));
   afterEach(closeTestDbs);
 
-  const fillProfile = () =>
-    saveProfile(
+  const fillProfile = async () => {
+    await saveProfile(
       db,
       userId,
       {
@@ -27,7 +27,6 @@ describe('day ratings', () => {
         birthDate: '1990-12-15',
         heightCm: 180,
         startWeightKg: 95,
-        goalKgPerWeek: 1.0,
         ownerFloorKcal: null,
         proteinG: null,
         fatG: null,
@@ -36,6 +35,8 @@ describe('day ratings', () => {
       },
       now,
     );
+    await setGoalPace(db, userId, 1);
+  };
 
   async function load(weekStart: string) {
     const r = await loadWeekForecast(db, userId, weekStart, now);

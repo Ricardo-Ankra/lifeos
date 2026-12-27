@@ -14,7 +14,6 @@ const FIELD_NAMES = [
   'birthDate',
   'heightCm',
   'startWeightKg',
-  'goalKgPerWeek',
   'proteinG',
   'fatG',
   'carbsG',
@@ -50,7 +49,6 @@ export async function saveSettings(
     birthDate: values.birthDate,
     heightCm: required(values.heightCm),
     startWeightKg: required(values.startWeightKg),
-    goalKgPerWeek: required(values.goalKgPerWeek),
     ownerFloorKcal: optional(values.ownerFloorKcal),
     proteinG: optional(values.proteinG),
     fatG: optional(values.fatG),
@@ -59,14 +57,15 @@ export async function saveSettings(
   } as ProfileInput;
 
   try {
-    const { goalWarning } = await saveProfile(getDb(), userId, input, new Date());
+    await saveProfile(getDb(), userId, input, new Date());
     revalidatePath('/settings');
     revalidatePath('/today');
     revalidatePath('/progress');
-    return { errors: {}, saved: true, goalWarning, values };
+    revalidatePath('/goal');
+    return { errors: {}, saved: true, values };
   } catch (err) {
     if (err instanceof ValidationError) {
-      return { errors: err.fields, saved: false, goalWarning: false, values };
+      return { errors: err.fields, saved: false, values };
     }
     throw err;
   }

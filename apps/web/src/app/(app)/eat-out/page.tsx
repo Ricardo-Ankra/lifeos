@@ -72,7 +72,7 @@ export default async function EatOutPage({ searchParams }: { searchParams: Promi
       <>
         <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
           <LibraryHeader current="restaurants" />
-          <ProfileGate />
+          <ProfileGate missing={week.missing} />
         </main>
         <DayWatch renderedDay={today} />
         <BottomTabs active="meals" />

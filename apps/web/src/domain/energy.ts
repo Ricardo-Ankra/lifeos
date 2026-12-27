@@ -8,6 +8,17 @@ export function bmr(p: { sex: Sex; weightKg: number; heightCm: number; age: numb
   return p.sex === 'male' ? base + 5 : base - 161;
 }
 
+/** Resting burn from lean mass (Cunningham 1991) when body fat is known, else Mifflin-St Jeor. */
+export function restingBurn(p: {
+  sex: Sex;
+  weightKg: number;
+  heightCm: number;
+  age: number;
+  bodyFatPct: number | null;
+}): number {
+  return p.bodyFatPct === null ? bmr(p) : 370 + 21.6 * p.weightKg * (1 - p.bodyFatPct / 100);
+}
+
 export function baselineBurn(bmrKcal: number): number {
   return bmrKcal * 1.2;
 }

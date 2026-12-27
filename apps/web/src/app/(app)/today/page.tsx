@@ -248,7 +248,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       <>
         <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
           <Header day={day} today={today} />
-          <ProfileGate />
+          <ProfileGate missing={week.missing} />
         </main>
         <DayWatch renderedDay={today} />
         <BottomTabs active="today" />

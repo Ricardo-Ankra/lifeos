@@ -192,16 +192,17 @@ export function dayFlagNotes(f: WeekForecast): DayNote[] {
 
 /**
  * What the carry button would move into next week: the shortfall less anything already
- * carried in (the rest is dropped), matching `carryShortfall`. `label` is the figure
+ * carried in, up to the limit (the rest is dropped), matching `carryShortfall`. `label` is the figure
  * rounded to 10 in the owner's unit, or null when there is nothing worth carrying.
  */
 export function carryOffer(
   f: WeekForecast,
   carryInKcal: number,
+  limitKcal: number,
   unit: EnergyUnit,
 ): { label: string; carriedKcal: number } | null {
   if (f.shortfall <= 0) return null;
-  const carriedKcal = Math.round(splitShortfall(f.shortfall, carryInKcal).carryable);
+  const carriedKcal = Math.round(splitShortfall(f.shortfall, carryInKcal, limitKcal).carryable);
   const label = figure(carriedKcal, unit);
   return label === '0' ? null : { label, carriedKcal };
 }

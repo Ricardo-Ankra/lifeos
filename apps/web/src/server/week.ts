@@ -1,26 +1,30 @@
 import { and, eq, gt, gte, lte } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { foodLog, manualWorkout, planWeek, weighIn } from '@/db/schema';
-import { addDays, ageOn, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
-import { baselineBurn, bmr, formatEnergy, type EnergyUnit } from '@/domain/energy';
+import { foodLog, manualWorkout, planWeek } from '@/db/schema';
+import { addDays, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
+import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { computeDayMacros, type DayMacros } from '@/domain/macros';
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
-import { currentWeight, defaultMacros, safetyFloor, weeklyTargetDeficit } from '@/domain/targets';
+import { goalInForce, paceKgPerWeek, type GoalVersion } from '@/domain/goal';
+import { carryLimit, defaultMacros, weeklyTargetDeficit } from '@/domain/targets';
+import { loadBody, type Missing } from './body';
 import { listDayRatings } from './day-ratings';
 import { ValidationError } from './errors';
+import { listGoals } from './goals';
 import { ownerPlannedForForecast } from './plan';
-import { getProfile } from './profile';
 import { checkWeekStart } from './schemas';
 
 export { NotFoundError, ValidationError } from './errors';
-
-type Missing = 'sex' | 'birthDate' | 'heightCm' | 'weight';
 
 export type WeekResult =
   | { status: 'incomplete'; missing: Missing[] }
   | {
       status: 'ok';
       forecast: WeekForecast;
+      /** The goal this week is judged by. */
+      goal: GoalVersion;
+      /** The weight the week's sums use: the latest up to its Sunday. */
+      weightKg: number;
       bmrKcal: number;
       macros: { proteinG: number; fatG: number; carbsG: number };
       /** Macros eaten and committed per day, Monday first. */
@@ -31,6 +35,8 @@ export type WeekResult =
       carryInKcal: number;
       /** A carry into this week the owner undid, which can be put back; else 0. */
       undoneCarryKcal: number;
+      /** The most this week can carry into the next one. */
+      carryLimitKcal: number;
     };
 
 type Built = Extract<WeekResult, { status: 'ok' }>;
@@ -42,41 +48,12 @@ async function build(
   now: Date,
 ): Promise<Built | { status: 'incomplete'; missing: Missing[] }> {
   const weekEnd = addDays(weekStart, 6);
-  const profile = await getProfile(db, userId);
-
-  const weighIns = await db
-    .select({ day: weighIn.day, weightKg: weighIn.weightKg })
-    .from(weighIn)
-    .where(and(eq(weighIn.userId, userId), lte(weighIn.day, weekEnd)));
-  const weight = currentWeight(weighIns, profile.startWeightKg);
-
-  const missing: Missing[] = [];
-  if (profile.sex === null) missing.push('sex');
-  if (profile.birthDate === null) missing.push('birthDate');
-  if (profile.heightCm === null) missing.push('heightCm');
-  if (weight === null) missing.push('weight');
-  if (
-    missing.length > 0 ||
-    profile.sex === null ||
-    profile.birthDate === null ||
-    profile.heightCm === null ||
-    weight === null
-  ) {
-    return { status: 'incomplete', missing };
-  }
-
-  const bmrKcal = bmr({
-    sex: profile.sex,
-    weightKg: weight,
-    heightCm: profile.heightCm,
-    age: ageOn(profile.birthDate, weekStart),
-  });
-  const baselineKcal = baselineBurn(bmrKcal);
-  const floorKcal = safetyFloor({
-    sex: profile.sex,
-    bmrKcal,
-    ownerFloorKcal: profile.ownerFloorKcal,
-  });
+  const body = await loadBody(db, userId, weekStart);
+  if (body.status === 'incomplete') return body;
+  const goals = await listGoals(db, userId);
+  const goal = goalInForce(goals, weekStart);
+  if (goal === null) return { status: 'incomplete', missing: ['goal'] };
+  const { profile, weightKg, bmrKcal, baselineKcal, floorKcal } = body;
 
   const [plan] = await db
     .select()
@@ -115,7 +92,7 @@ async function build(
     now,
     baselineKcal,
     floorKcal,
-    goalDeficitKcal: weeklyTargetDeficit(profile.goalKgPerWeek, 0),
+    goalDeficitKcal: weeklyTargetDeficit(paceKgPerWeek(goal, weightKg), 0),
     carryInKcal,
     days: weekDays(weekStart).map((day) => ({
       day,
@@ -139,10 +116,13 @@ async function build(
     now,
   );
 
-  const defaults = defaultMacros(weight, forecast.dailyTarget.intake);
+  const nextGoal = goalInForce(goals, addDays(weekStart, 7)) ?? goal;
+  const defaults = defaultMacros(weightKg, forecast.dailyTarget.intake);
   return {
     status: 'ok',
     forecast,
+    goal,
+    weightKg,
     bmrKcal,
     macroDays,
     macros: {
@@ -155,6 +135,7 @@ async function build(
     carryNote: carryOff ? null : (plan?.carryNote ?? null),
     carryInKcal,
     undoneCarryKcal: carryOff ? storedCarry : 0,
+    carryLimitKcal: carryLimit(weeklyTargetDeficit(paceKgPerWeek(nextGoal, weightKg), 0), baselineKcal),
   };
 }
 
@@ -169,6 +150,8 @@ export async function loadWeekForecast(
   return {
     status: 'ok',
     forecast: built.forecast,
+    goal: built.goal,
+    weightKg: built.weightKg,
     bmrKcal: built.bmrKcal,
     macros: built.macros,
     macroDays: built.macroDays,
@@ -176,6 +159,7 @@ export async function loadWeekForecast(
     carryNote: built.carryNote,
     carryInKcal: built.carryInKcal,
     undoneCarryKcal: built.undoneCarryKcal,
+    carryLimitKcal: built.carryLimitKcal,
   };
 }
 
@@ -197,15 +181,15 @@ export async function carryShortfall(
   }
   const built = await build(db, userId, weekStart, now);
   if (built.status === 'incomplete') {
-    throw new ValidationError({ profile: 'Complete your profile before carrying a shortfall.' });
+    throw new ValidationError({ profile: 'Finish your profile and set a goal before carrying a shortfall.' });
   }
-  const { carryable, dropped } = splitShortfall(built.forecast.shortfall, built.carryInKcal);
+  const { carryable, dropped } = splitShortfall(built.forecast.shortfall, built.carryInKcal, built.carryLimitKcal);
   const carried = Math.round(carryable);
   const droppedRounded = Math.round(dropped);
   if (carried === 0 && droppedRounded === 0) return { carried: 0, dropped: 0 };
   const carryNote =
     droppedRounded > 0
-      ? `${formatEnergy(droppedRounded, 'kcal')} from an earlier week could not be carried again and was dropped.`
+      ? `${formatEnergy(droppedRounded, 'kcal')} could not be carried into this week and was dropped.`
       : null;
 
   await db

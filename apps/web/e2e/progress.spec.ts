@@ -41,3 +41,26 @@ test('rejects a weight out of range under the field', async ({ page }) => {
   await form.getByRole('button', { name: 'Save weigh-in' }).click();
   await expect(form.getByRole('alert')).toContainText('Weight must be from 30 to 300 kg.');
 });
+
+test('an InBody reading is saved with a weigh-in', async ({ page }) => {
+  await setProfile(page);
+  await page.goto('/progress');
+  const form = page.getByRole('form', { name: 'Add weigh-in' });
+  const first = page.getByRole('list', { name: 'Weigh-ins' }).getByRole('listitem').first();
+
+  await form.getByLabel('Weight (kg)').fill('90');
+  await form.getByLabel('Body fat (%)').fill('20');
+  await form.getByLabel('Skeletal muscle (kg)').fill('40');
+  await form.getByRole('button', { name: 'Save weigh-in' }).click();
+  await expect(first).toContainText('90 kg, 20% fat, 40 kg muscle');
+
+  // The same day again, weight only: the scan stays.
+  await expect(form.getByLabel('Body fat (%)')).toHaveValue('');
+  await form.getByLabel('Weight (kg)').fill('89,5');
+  await form.getByRole('button', { name: 'Save weigh-in' }).click();
+  await expect(first).toContainText('89.5 kg, 20% fat, 40 kg muscle');
+
+  // Later specs expect no reading.
+  await first.getByRole('button', { name: /Delete weigh-in/ }).click();
+  await expect(first).not.toContainText('fat');
+});

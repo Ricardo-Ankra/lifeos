@@ -30,6 +30,8 @@ export function revalidateScreens(): void {
   revalidatePath('/week');
   revalidatePath('/shop');
   revalidatePath('/eat-out');
+  revalidatePath('/goal');
+  revalidatePath('/settings');
 }
 
 export function succeeded(previous: EntryState, logged?: LoggedEntry): EntryState {

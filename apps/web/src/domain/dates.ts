@@ -139,3 +139,13 @@ export function formatLongDay(day: Day): string {
 export function formatShortWeekday(day: Day): string {
   return shortWeekdayFormatter.format(new Date(toUtcMs(day))).replace('.', '');
 }
+
+/** "21 Feb 2027", for days that may be a year away. */
+export function formatDate(day: Day): string {
+  return `${formatShortDay(day)} ${day.slice(0, 4)}`;
+}
+
+/** Whole days from one day to another; negative when `to` is earlier. */
+export function daysBetween(from: Day, to: Day): number {
+  return Math.round((toUtcMs(to) - toUtcMs(from)) / DAY_MS);
+}
