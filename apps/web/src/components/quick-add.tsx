@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { EnergyUnit } from '@/domain/energy';
 import { AddWorkoutForm } from './entry-forms';
 import type { LoggedEntry } from './entry-state';
+import { GymLink } from './gym/gym-link';
 import { scrollBehavior } from './scroll-behavior';
 import { LoggedNote } from './logged-note';
 import { FoodPanel, type RecipeOption } from './food-panel';
@@ -29,7 +30,7 @@ export function QuickAdd({
   recipes: RecipeOption[];
   /** The room line Today shows, or null on a past day. */
   room: string | null;
-  /** False on a past day: eating out logs to today. */
+  /** False on a past day: eating out, and a gym session as it happens, are for today. */
   eatOut?: boolean;
 }) {
   const [open, setOpenRaw] = useState<Open>(null);
@@ -108,7 +109,13 @@ export function QuickAdd({
           {logged && <LoggedNote key={logged.id} entry={logged} room={room} unit={unit} defaultDay={defaultDay} />}
         </div>,
       )}
-      {sheet('workout', 'Add workout', workoutRef, <AddWorkoutForm defaultDay={defaultDay} />)}
+      {sheet(
+        'workout',
+        'Add workout',
+        workoutRef,
+        <AddWorkoutForm defaultDay={defaultDay} />,
+        eatOut && <GymLink className={`${secondaryButton} w-full`}>Start a gym session</GymLink>,
+      )}
       {eatOut && (
         <Link href="/eat-out" className={`${secondaryButton} mt-3 w-full`}>
           Eating out

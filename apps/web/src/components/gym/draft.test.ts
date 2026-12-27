@@ -8,7 +8,7 @@ import {
   type SessionRecord,
 } from '@/domain/gym-book';
 import type { ExerciseKind } from '@/domain/strength';
-import { changeDraft, draftMarks, draftStatus, fromFinished, readSet, startDraft, toFinished, type Draft } from './draft';
+import { changeDraft, draftBests, draftMarks, draftStatus, fromFinished, readSet, startDraft, toFinished, type Draft } from './draft';
 
 const DAY = '2026-12-16';
 const START = new Date('2026-12-16T11:00:00Z');
@@ -227,6 +227,25 @@ describe('draftMarks', () => {
     expect(draftMarks(fresh)).toEqual([[null]]);
     const bad = type(tick(type(copied(), 0, 0, '100'), 0, 0), 0, 0, '1000');
     expect(draftMarks(bad)[0]).toEqual([null, null]);
+  });
+});
+
+describe('draftBests', () => {
+  it('names each new best of an exercise once, in order', () => {
+    // Two better estimates, then a single: no tested max to beat, but the heaviest yet.
+    let draft = changeDraft(type(type(copied(), 0, 0, '85', '5'), 0, 1, '90', '5'), { type: 'addSet', exercise: 0 });
+    draft = type(type(draft, 0, 2, '95', '1'), 1, 0, null, '10');
+    draft = tick(tick(tick(tick(draft, 0, 0), 0, 1), 0, 2), 1, 0);
+    expect(draftMarks(draft)).toEqual([['estimated', 'estimated', 'heaviest'], ['reps']]);
+    expect(draftBests(draft)).toEqual([
+      { exercise: 'Bench press', kind: 'estimated' },
+      { exercise: 'Bench press', kind: 'heaviest' },
+      { exercise: 'Pull-ups', kind: 'reps' },
+    ]);
+  });
+
+  it('has none for a session without marks', () => {
+    expect(draftBests(tick(copied(), 0, 0))).toEqual([]);
   });
 });
 

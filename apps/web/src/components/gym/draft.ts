@@ -34,8 +34,8 @@ export type DraftAction =
   | { type: 'removeExercise'; exercise: number }
   | { type: 'move'; exercise: number; by: -1 | 1 };
 
-const MAX_EXERCISES = 50;
-const MAX_SETS = 50;
+export const MAX_EXERCISES = 50;
+export const MAX_SETS = 50;
 const MAX_WEIGHT_KG = 500;
 const MAX_REPS = 200;
 const MAX_MINUTES = 1440;
@@ -51,7 +51,8 @@ const asText = ({ weightKg, reps }: SetFigures, doneAt: string | null = null): D
 
 const wholeMinutes = (minutes: number) => Math.min(MAX_MINUTES, Math.max(1, Math.round(minutes) || 1));
 
-function heldIn(book: GymBook, { id, name }: GymExercise): BookExercise | undefined {
+/** What the history holds for an exercise, by id or else by name. */
+export function heldIn(book: GymBook, { id, name }: GymExercise): BookExercise | undefined {
   return book.exercises.find((held) => held.id === id) ?? findExercise(book, name);
 }
 
@@ -181,6 +182,15 @@ export function draftMarks(draft: Draft): (BestKind | null)[][] {
       heldIn(draft.book, exercise)?.bests ?? {},
       sets.map((set) => (set.doneAt ? figuresOf(exercise.kind, set) : null)),
     ),
+  );
+}
+
+export type NewBest = { exercise: string; kind: BestKind };
+
+/** Each new best of the session once, in the order they came. */
+export function draftBests(draft: Draft): NewBest[] {
+  return draftMarks(draft).flatMap((marks, i) =>
+    [...new Set(marks)].flatMap((kind) => (kind ? [{ exercise: draft.exercises[i].exercise.name, kind }] : [])),
   );
 }
 
