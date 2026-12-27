@@ -110,11 +110,13 @@ Fat loss keeps today's rules exactly. A workout there adds to the deficit and le
 
 For maintenance and gain:
 
-- A workout raises the room to eat by its net burn, because the aim is a set balance. The extra calories go to that day's carbs target.
+- A workout raises the room to eat by its net burn, because the aim is a set balance. The extra calories go to that day's carbs target, on top of carbs typed in Settings as well **(my call)**.
 - Today or a day ahead counts at no less than that day's goal intake, workouts included, or the minimum if higher.
 - Past days follow the missed-days rules: no full log means the day counts at the burn. For a gain goal that is a day with no surplus. A light day rated As logged counts at what was logged or the minimum, whichever is higher.
 - There is no carry and no "short this week". A carry already stored for such a week is ignored.
-- A week is **on target** when its average so far is within 100 kcal a day of the target **(my call)**. Outside that it says how far over or under. Eating too much on a gain goal is flagged as well, since the extra is mostly fat.
+- Each day keeps its own normal target. The rest of the week does not make up for a day that went over or under **(my call)**: catching up on a missed surplus mostly adds fat, and maintenance should not follow a big day with a strict one. The week card therefore has no "To finish" line for these goals. "So far" gives the average a day against the burn ("60 a day over your burn") and "Projected" gives the same average for the whole week.
+- The average so far covers days gone and today. Today counts as a whole day at no less than its goal intake, so a morning with nothing logged does not read as far under.
+- A week is **on target** when that average is within 100 kcal a day of the target **(my call)**. Outside that it says how far over or under. Eating too much on a gain goal is flagged as well, since the extra is mostly fat.
 
 Wording by kind:
 
@@ -238,6 +240,8 @@ shows about 350. Lower your estimated burn by 250 kcal a day?
 ```
 
 **What it compares.** The weigh-ins since the later of the goal's origin plus 7 days (the first week is mostly water) and 56 days ago. A straight line through them gives the actual change per week. The logged balance is the average daily deficit or surplus the app counted from the first of those weigh-ins to the last, recalculated with the burn adjustment now in force so an accepted change is not suggested twice.
+
+Days counted on the automatic rule are a guess: they earn no deficit, but nobody knows what was eaten. So the balance is worked out twice, once with those days as counted and once leaving them out. The app speaks only when both versions pass the rules below and point the same way, and it uses the smaller gap **(my call)**. Without this, ten missed days in six weeks could look like a wrong burn estimate. Days the owner rated count as rated in both. The card quotes the version it used.
 
 **When it may speak.** All of these:
 - at least 5 weigh-ins covering at least 28 days, the last within 10 days;
