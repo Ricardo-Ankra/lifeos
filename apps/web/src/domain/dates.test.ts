@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logDayFor, weekStartOf, weekDays, elapsedFraction, ageOn, addDays, localDay, logDayHasChanged, formatLogDay, formatWeekRange, formatLongDay, formatShortWeekday, formatShortDay } from './dates';
+import { logDayFor, weekStartOf, weekDays, elapsedFraction, ageOn, addDays, localDay, logDayHasChanged, formatLogDay, formatWeekRange, formatLongDay, formatShortWeekday, formatShortDay, formatDate, daysBetween } from './dates';
 
 describe('logDayFor', () => {
   it('keeps 23:59 on the same day', () => {
@@ -95,5 +95,17 @@ describe('formatShortDay', () => {
   it('names a day by number and month', () => {
     expect(formatShortDay('2026-12-06')).toBe('6 Dec');
     expect(formatShortDay('2026-12-16')).toBe('16 Dec');
+  });
+});
+
+describe('whole dates', () => {
+  it('formats a day with its year', () => {
+    expect(formatDate('2027-02-21')).toBe('21 Feb 2027');
+    expect(formatDate('2027-01-02')).toBe('2 Jan 2027');
+  });
+  it('counts days between two days, across a year end', () => {
+    expect(daysBetween('2026-12-27', '2027-02-21')).toBe(56);
+    expect(daysBetween('2026-12-27', '2026-12-27')).toBe(0);
+    expect(daysBetween('2026-12-27', '2026-12-20')).toBe(-7);
   });
 });
