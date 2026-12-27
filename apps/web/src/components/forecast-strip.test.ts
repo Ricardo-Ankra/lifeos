@@ -170,7 +170,7 @@ describe('forecastStripLines', () => {
     });
     expect(forecastStripLines(lastAfternoon, 'kcal', 6)[2].text).toBe('The week closes tonight, 250 kcal short.');
     expect(weekStatus(lastAfternoon, 'kcal', 6).text).toBe('250 short this week');
-    expect(carryOffer(lastAfternoon, 0, 'kcal')).toEqual({ label: '250', carriedKcal: 250 });
+    expect(carryOffer(lastAfternoon, 0, 10_000, 'kcal')).toEqual({ label: '250', carriedKcal: 250 });
     const onTarget = { ...lastAfternoon, shortfall: 0 };
     expect(forecastStripLines(onTarget, 'kcal', 6)[2].text).toBe('The week closes tonight.');
   });
@@ -428,16 +428,21 @@ describe('carryOffer', () => {
   const floored = () => specWeek({ now: THURSDAY_END, floorKcal: 1900 }); // shortfall 350
 
   it('offers the whole shortfall when nothing was carried in', () => {
-    expect(carryOffer(floored(), 0, 'kcal')).toEqual({ label: '350', carriedKcal: 350 });
+    expect(carryOffer(floored(), 0, 10_000, 'kcal')).toEqual({ label: '350', carriedKcal: 350 });
   });
 
   it('offers only what carryShortfall will carry when there is a carry-in', () => {
-    expect(carryOffer(floored(), 200, 'kcal')).toEqual({ label: '150', carriedKcal: 150 });
+    expect(carryOffer(floored(), 200, 10_000, 'kcal')).toEqual({ label: '150', carriedKcal: 150 });
+  });
+
+  it('offers no more than the limit', () => {
+    expect(carryOffer(floored(), 0, 100, 'kcal')).toEqual({ label: '100', carriedKcal: 100 });
+    expect(carryOffer(floored(), 0, 0, 'kcal')).toBeNull();
   });
 
   it('offers nothing when the carry-in already covers the shortfall, or the floor does not bind', () => {
-    expect(carryOffer(floored(), 350, 'kcal')).toBeNull();
-    expect(carryOffer(specWeek({ now: THURSDAY_END }), 0, 'kcal')).toBeNull();
+    expect(carryOffer(floored(), 350, 10_000, 'kcal')).toBeNull();
+    expect(carryOffer(specWeek({ now: THURSDAY_END }), 0, 10_000, 'kcal')).toBeNull();
   });
 });
 

@@ -2,15 +2,17 @@ import Link from 'next/link';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BackIcon } from '@/components/icons';
-import { settingsBack } from '@/components/nav-links';
-import { pagePad, pageTitle } from '@/components/ui';
+import { goalSummary } from '@/components/goal-text';
+import { goalHref, knownTab, settingsBack } from '@/components/nav-links';
+import { noteText, pagePad, pageTitle, panel, secondaryButton, sectionTitle } from '@/components/ui';
 import { formatLogDay, localDay, localMinutes, logDayFor, weekStartOf } from '@/domain/dates';
-import { currentWeight, defaultMacros, minOwnerFloor } from '@/domain/targets';
+import { defaultMacros, minOwnerFloor } from '@/domain/targets';
+import { loadBody } from '@/server/body';
 import { eaterDeleteImpact, listEaters } from '@/server/eaters';
+import { listGoals } from '@/server/goals';
 import { getProfile } from '@/server/profile';
 import { latestRuns } from '@/server/shop/refresh';
 import { loadWeekForecast } from '@/server/week';
-import { listWeighIns } from '@/server/weigh-ins';
 import { Household } from './household';
 import { Prices } from './prices';
 import { SettingsForm, type SettingsDefaults } from './settings-form';
@@ -28,16 +30,14 @@ function stamp(at: Date): string {
 
 async function loadDefaults(userId: string, now: Date): Promise<SettingsDefaults> {
   const db = getDb();
-  const today = logDayFor(now);
-  const week = await loadWeekForecast(db, userId, weekStartOf(today), now);
-  if (week.status !== 'ok') return { macros: null, floorKcal: null };
-  const profile = await getProfile(db, userId);
-  const weighIns = await listWeighIns(db, userId, '1900-01-01', today);
-  const weight = currentWeight(weighIns, profile.startWeightKg);
-  if (weight === null || profile.sex === null) return { macros: null, floorKcal: null };
+  const weekStart = weekStartOf(logDayFor(now));
+  const body = await loadBody(db, userId, weekStart);
+  if (body.status !== 'ok' || body.profile.sex === null) return { macros: null, floorKcal: null, needsGoal: false };
+  const week = await loadWeekForecast(db, userId, weekStart, now);
   return {
-    macros: defaultMacros(weight, week.forecast.dailyTarget.intake),
-    floorKcal: Math.ceil(minOwnerFloor(profile.sex, week.bmrKcal)),
+    macros: week.status === 'ok' ? defaultMacros(body.weightKg, week.forecast.dailyTarget.intake) : null,
+    floorKcal: Math.ceil(minOwnerFloor(body.profile.sex, body.bmrKcal)),
+    needsGoal: week.status !== 'ok',
   };
 }
 
@@ -47,7 +47,9 @@ export default async function SettingsPage({
   searchParams: Promise<{ from?: string | string[] }>;
 }) {
   const { userId } = await requireOwner();
-  const back = settingsBack((await searchParams).from);
+  const { from } = await searchParams;
+  const back = settingsBack(from);
+  const goal = (await listGoals(getDb(), userId)).at(-1) ?? null;
   const profile = await getProfile(getDb(), userId);
   const defaults = await loadDefaults(userId, new Date());
   const eaters = await listEaters(getDb(), userId);
@@ -59,7 +61,6 @@ export default async function SettingsPage({
     birthDate: profile.birthDate ?? '',
     heightCm: profile.heightCm?.toString() ?? '',
     startWeightKg: profile.startWeightKg?.toString() ?? '',
-    goalKgPerWeek: profile.goalKgPerWeek.toString(),
     proteinG: profile.proteinG?.toString() ?? '',
     fatG: profile.fatG?.toString() ?? '',
     carbsG: profile.carbsG?.toString() ?? '',
@@ -78,6 +79,17 @@ export default async function SettingsPage({
         </Link>
         <h1 className={pageTitle}>Settings</h1>
       </header>
+      <section aria-labelledby="goal-title" className={`${panel} flex flex-col gap-4 p-5`}>
+        <div className="flex flex-col gap-1">
+          <h2 id="goal-title" className={sectionTitle}>
+            Goal
+          </h2>
+          <p className={noteText}>{goalSummary(goal)}</p>
+        </div>
+        <Link href={goalHref('settings', knownTab(from)?.id)} className={secondaryButton}>
+          {goal === null ? 'Set a goal' : 'Change goal'}
+        </Link>
+      </section>
       <SettingsForm initial={initial} defaults={defaults} />
       <Household eaters={eaters} impacts={impacts} />
       <Prices

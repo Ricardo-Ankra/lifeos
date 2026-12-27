@@ -18,6 +18,7 @@ import {
 import { sql } from 'drizzle-orm';
 import { DAY_RATINGS } from '../domain/day-rating';
 import { EXERCISE_KINDS } from '../domain/strength';
+import { GOAL_KINDS, PACE_KINDS } from '../domain/goal';
 import * as authSchema from './auth-schema';
 import { user } from './auth-schema';
 
@@ -41,6 +42,8 @@ export const dishBasisEnum = pgEnum('dish_basis', ['menu', 'estimate', 'owner'])
 export const dayRatingEnum = pgEnum('day_rating_kind', DAY_RATINGS);
 
 export const exerciseKindEnum = pgEnum('exercise_kind', EXERCISE_KINDS);
+export const goalKindEnum = pgEnum('goal_kind', GOAL_KINDS);
+export const goalPaceKindEnum = pgEnum('goal_pace_kind', PACE_KINDS);
 
 export const mealSlotEnum = pgEnum('meal_slot', ['breakfast', 'lunch', 'dinner', 'snack']);
 
@@ -67,6 +70,7 @@ export const profile = pgTable('profile', {
   birthDate: date('birth_date', { mode: 'string' }),
   heightCm: doublePrecision('height_cm'),
   startWeightKg: doublePrecision('start_weight_kg'),
+  // No longer read: goals live in the goal table since migration 0010.
   goalKgPerWeek: doublePrecision('goal_kg_per_week').notNull().default(1.0),
   ownerFloorKcal: integer('owner_floor_kcal'),
   // Null macro targets mean "use the default".
@@ -84,9 +88,31 @@ export const weighIn = pgTable(
     userId: userId(),
     day: date('day', { mode: 'string' }).notNull(),
     weightKg: doublePrecision('weight_kg').notNull(),
+    // From an InBody scan, when there was one.
+    bodyFatPct: doublePrecision('body_fat_pct'),
+    muscleKg: doublePrecision('muscle_kg'),
     createdAt: createdAt(),
   },
   (t) => [unique('weigh_in_user_day_unique').on(t.userId, t.day)],
+);
+
+/** One row per change of goal. A week uses the latest version started by its Sunday. */
+export const goal = pgTable(
+  'goal',
+  {
+    userId: userId(),
+    kind: goalKindEnum('kind').notNull(),
+    startDay: date('start_day', { mode: 'string' }).notNull(),
+    originDay: date('origin_day', { mode: 'string' }),
+    originWeightKg: doublePrecision('origin_weight_kg'),
+    targetWeightKg: doublePrecision('target_weight_kg'),
+    targetDay: date('target_day', { mode: 'string' }),
+    paceKind: goalPaceKindEnum('pace_kind').notNull(),
+    // Percent of body weight a week, or kg a week.
+    paceValue: doublePrecision('pace_value').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.startDay] })],
 );
 
 export const planWeek = pgTable(
@@ -512,6 +538,7 @@ export const schema = {
   ...authSchema,
   profile,
   weighIn,
+  goal,
   planWeek,
   ingredient,
   product,

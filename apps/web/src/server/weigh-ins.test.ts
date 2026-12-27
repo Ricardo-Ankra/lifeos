@@ -63,4 +63,47 @@ describe('weigh-ins', () => {
     await deleteWeighIn(db, userId, row.id);
     expect(await listWeighIns(db, userId, '2026-12-14', '2026-12-14')).toEqual([]);
   });
+
+  describe('InBody readings', () => {
+    const DAY = '2026-12-14';
+    const save = (weightKg: number, readings?: { bodyFatPct?: number; muscleKg?: number }) =>
+      upsertWeighIn(db, userId, DAY, weightKg, NOW, readings);
+    const fieldsOf = async (p: Promise<unknown>) => (await p.then(() => ({ fields: {} }), (e) => e)).fields;
+
+    it('saves both, and keeps them when the day is saved again without them', async () => {
+      await save(78.6, { bodyFatPct: 18.9, muscleKg: 35.6 });
+      expect((await listWeighIns(db, userId, DAY, DAY))[0]).toMatchObject({ weightKg: 78.6, bodyFatPct: 18.9, muscleKg: 35.6 });
+      await save(78.4);
+      expect((await listWeighIns(db, userId, DAY, DAY))[0]).toMatchObject({ weightKg: 78.4, bodyFatPct: 18.9, muscleKg: 35.6 });
+    });
+
+    it('lists null for a weigh-in without them', async () => {
+      await save(80);
+      expect((await listWeighIns(db, userId, DAY, DAY))[0]).toMatchObject({ bodyFatPct: null, muscleKg: null });
+    });
+
+    it('refuses readings out of range', async () => {
+      for (const bodyFatPct of [2.9, 60.1, Number.NaN]) {
+        expect(await fieldsOf(save(80, { bodyFatPct }))).toEqual({ bodyFatPct: 'Body fat must be from 3 to 60%.' });
+      }
+      for (const muscleKg of [9, 71]) {
+        expect(await fieldsOf(save(80, { muscleKg }))).toEqual({ muscleKg: 'Muscle must be from 10 to 70 kg.' });
+      }
+      expect(await listWeighIns(db, userId, DAY, DAY)).toEqual([]);
+    });
+
+    it('refuses muscle that is not below the lean mass', async () => {
+      expect(await fieldsOf(save(80, { bodyFatPct: 20, muscleKg: 64 }))).toEqual({
+        muscleKg: 'Muscle must be less than your lean mass (64 kg).',
+      });
+      await save(80, { bodyFatPct: 20, muscleKg: 63.9 });
+    });
+
+    it('checks muscle sent alone against the body fat already stored', async () => {
+      await save(80, { bodyFatPct: 20 });
+      expect(await fieldsOf(save(80, { muscleKg: 65 }))).toEqual({
+        muscleKg: 'Muscle must be less than your lean mass (64 kg).',
+      });
+    });
+  });
 });

@@ -10,7 +10,7 @@ import { addPlanItems } from './plan';
 import { PLAN_CHANGED, skipPlanItem } from './plan-log';
 import { saveProfile } from './profile';
 import { saveRecipe } from './recipes';
-import { addTestRecipe, setup } from './test-helpers';
+import { addTestRecipe, setGoalPace, setup } from './test-helpers';
 import { cardFor, loadSuggestAim, suggestFromAi, suggestFromSaved } from './suggest';
 import { ingredient } from '@/db/schema';
 import { MealAiUnavailableError } from './meal-ai';
@@ -47,7 +47,6 @@ async function world(complete = true) {
         birthDate: '1990-12-15',
         heightCm: 180,
         startWeightKg: 95,
-        goalKgPerWeek: 1.0,
         ownerFloorKcal: null,
         proteinG: 176,
         fatG: 70,
@@ -56,6 +55,7 @@ async function world(complete = true) {
       },
       NOW,
     );
+    await setGoalPace(db, userId, 1);
   }
   return { db, userId };
 }

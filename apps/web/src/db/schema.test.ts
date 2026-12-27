@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { eq, sql } from 'drizzle-orm';
+import { migrationsFolder } from './client';
 import { closeTestDbs, createTestDb } from './test-db';
 import { addOtherUser, setup } from '../server/test-helpers';
 import {
   eater,
   foodLog,
+  goal,
   ingredient,
   ingredientProduct,
   planItem,
@@ -209,5 +213,28 @@ describe('db schema', () => {
     await expect(db.insert(restaurantDish).values(dish)).rejects.toThrow();
     await db.delete(restaurant).where(eq(restaurant.id, r.id));
     expect(await db.select().from(restaurantDish)).toHaveLength(0);
+  });
+
+  it('allows one goal version per owner per day', async () => {
+    const { db, userId } = await setup();
+    const row = { userId, kind: 'fat_loss' as const, startDay: '2026-12-27', paceKind: 'fixed' as const, paceValue: 1 };
+    await db.insert(goal).values(row);
+    await expect(db.insert(goal).values(row)).rejects.toThrow();
+  });
+
+  it('migration 0010 turns the old weekly figure into a goal, for complete profiles only', async () => {
+    const { db, userId } = await setup();
+    const otherId = await addOtherUser(db);
+    await db.insert(profile).values({ userId, sex: 'male', birthDate: '1990-12-15', heightCm: 180, goalKgPerWeek: 0.8 });
+    await db.insert(profile).values({ userId: otherId }); // opened the app once, never filled it in
+    const sqlText = readFileSync(join(migrationsFolder, '0010_goal.sql'), 'utf8');
+    const backfill = sqlText.split('--> statement-breakpoint').find((s) => s.includes('INSERT INTO "goal"'));
+    await db.execute(sql.raw(backfill!));
+    const rows = await db.select().from(goal);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      userId, kind: 'fat_loss', startDay: '2000-01-01', paceKind: 'fixed', paceValue: 0.8,
+      originDay: null, originWeightKg: null, targetWeightKg: null, targetDay: null,
+    });
   });
 });

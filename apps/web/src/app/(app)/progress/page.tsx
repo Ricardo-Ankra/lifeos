@@ -5,10 +5,13 @@ import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
 import { CarryButton, CarryToggle, WeighInForm } from '@/components/entry-forms';
 import { carryOffer, DayNoteLine, dayFlagNotes, ForecastStrip, pastWeekText } from '@/components/forecast-strip';
+import { GoalCard } from '@/components/goal-card';
+import { goalCardText } from '@/components/goal-text';
 import { ChevronIcon, TrashIcon } from '@/components/icons';
 import { SettingsLink } from '@/components/settings-link';
 import { ProfileGate } from '@/components/profile-gate';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
+import { weighInText } from '@/components/weigh-in-text';
 import { addDays, logDayFor, weekStartOf } from '@/domain/dates';
 import { sevenDayAverage } from '@/domain/targets';
 import { formatEnergy } from '@/domain/energy';
@@ -21,6 +24,8 @@ import { WeightTrend } from './weight-trend';
 
 const PAST_WEEKS = 4;
 const TREND_DAYS = 30;
+/** Before any weigh-in there could be. */
+const FIRST_DAY = '1900-01-01';
 const STRENGTH_ROWS = 5;
 
 const dateLabel = new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -45,7 +50,7 @@ export default async function ProgressPage() {
       <>
         <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
           {header}
-          <ProfileGate />
+          <ProfileGate missing={week.missing} />
         </main>
         <DayWatch renderedDay={today} />
         <BottomTabs active="progress" />
@@ -58,15 +63,15 @@ export default async function ProgressPage() {
   const notes = dayFlagNotes(forecast);
   const nextWeek = addDays(weekStart, 7);
   const carriedOut = await carryInto(db, userId, nextWeek);
-  const offer = carryOffer(forecast, carryInKcal, unit);
+  const offer = carryOffer(forecast, carryInKcal, week.carryLimitKcal, unit);
   // Once carried (even if undone), the button shows only if the figure has since changed.
   const showOffer = offer !== null && !(carriedOut.kcal > 0 && offer.carriedKcal === carriedOut.kcal);
   const amount = (kcal: number) => formatEnergy(kcal, unit, 10);
   const carriedIn = carryInKcal > 0 || undoneCarryKcal > 0;
 
-  // The average for the earliest listed day looks back 6 more days.
+  // Every weigh-in, for the goal card; the trend and the list keep to the last 30 days.
   const firstDay = addDays(today, -(TREND_DAYS - 1));
-  const weighIns = await listWeighIns(db, userId, addDays(firstDay, -6), today);
+  const weighIns = await listWeighIns(db, userId, FIRST_DAY, today);
   const trend = Array.from({ length: TREND_DAYS }, (_, i) => addDays(firstDay, i)).flatMap((day) => {
     const average = sevenDayAverage(weighIns, day);
     return average === null ? [] : [{ day, average }];
@@ -117,6 +122,8 @@ export default async function ProgressPage() {
             {showOffer && offer && <CarryButton amount={offer.label} weekStart={weekStart} />}
           </div>
         )}
+
+        <GoalCard text={goalCardText(week.goal, weighIns, week.weightKg, today)} />
 
         <section aria-labelledby="weight-title" className={`${panel} flex flex-col gap-5 p-5`}>
           <div className="flex items-baseline justify-between gap-3">
@@ -188,7 +195,7 @@ export default async function ProgressPage() {
                   <li key={w.id} className="flex min-h-16 items-center gap-3 border-t border-line first:border-t-0">
                     <div className="min-w-0 flex-1">
                       <p className="text-[0.9375rem] font-bold">
-                        {shortDay(w.day)}: {w.weightKg} kg
+                        {shortDay(w.day)}: {weighInText(w)}
                       </p>
                       <p className="text-xs font-semibold text-muted">
                         7-day average {average === null ? 'none' : `${average.toFixed(1)} kg`}
