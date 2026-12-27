@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from '@/db/client';
-import { ingredient, recipe, recipeLine, user } from '@/db/schema';
+import { goal, ingredient, recipe, recipeLine, user } from '@/db/schema';
 import { createTestDb } from '@/db/test-db';
 
 /** Inserts a user row directly, as Google sign-in would. */
@@ -14,6 +14,11 @@ export async function addUser(db: Db, email: string): Promise<string> {
 export async function setup(): Promise<{ db: Db; userId: string }> {
   const db = await createTestDb();
   return { db, userId: await addUser(db, 'owner@example.test') };
+}
+
+/** A fat-loss goal at a fixed pace, as the migration makes from the old weekly figure. */
+export async function setGoalPace(db: Db, userId: string, kgPerWeek: number, startDay = '2000-01-01'): Promise<void> {
+  await db.insert(goal).values({ userId, kind: 'fat_loss', startDay, paceKind: 'fixed', paceValue: kgPerWeek });
 }
 
 export const addOtherUser = (db: Db) => addUser(db, 'other@example.test');

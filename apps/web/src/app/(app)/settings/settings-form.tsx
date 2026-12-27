@@ -8,6 +8,8 @@ import { initialSettingsState, type SettingsFormValues } from './settings-state'
 export type SettingsDefaults = {
   macros: { proteinG: number; fatG: number; carbsG: number } | null;
   floorKcal: number | null;
+  /** True when the profile is complete and only a goal is missing. */
+  needsGoal: boolean;
 };
 
 const fieldset = `${panel} flex flex-col gap-4 p-5`;
@@ -49,7 +51,7 @@ export function SettingsForm({
   }
 
   const macroPlaceholder = (key: 'proteinG' | 'fatG' | 'carbsG') =>
-    defaults.macros ? String(defaults.macros[key]) : PROFILE_FIRST;
+    defaults.macros ? String(defaults.macros[key]) : defaults.needsGoal ? 'Set your goal first' : PROFILE_FIRST;
 
   return (
     <form action={action} noValidate key={state.values ? JSON.stringify(state.values) : 'initial'} className="flex flex-col gap-4">
@@ -89,23 +91,8 @@ export function SettingsForm({
       </fieldset>
 
       <fieldset className={fieldset}>
-        <legend className={legend}>Goal</legend>
-        {numberField('goalKgPerWeek', 'Weekly fat-loss goal (kg)', {
-          min: 0.25,
-          max: 1.0,
-          step: 0.05,
-        })}
-        {state.saved && state.goalWarning && (
-          <p role="status" className="rounded-2xl bg-danger-soft px-4 py-3 text-sm font-semibold text-danger">
-            That is more than 1% of your body weight a week. It may cost muscle; consider a smaller
-            goal.
-          </p>
-        )}
-      </fieldset>
-
-      <fieldset className={fieldset}>
         <legend className={legend}>Targets</legend>
-        <p className={`${noteText} -mt-2`}>Suggested from your profile. Leave a field blank to keep the suggestion.</p>
+        <p className={`${noteText} -mt-2`}>Suggested from your profile and goal. Leave a field blank to keep the suggestion.</p>
         {numberField('proteinG', 'Protein (g)', { placeholder: macroPlaceholder('proteinG') })}
         {numberField('fatG', 'Fat (g)', { placeholder: macroPlaceholder('fatG') })}
         {numberField('carbsG', 'Carbs (g)', { placeholder: macroPlaceholder('carbsG') })}

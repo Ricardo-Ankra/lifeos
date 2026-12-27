@@ -5,10 +5,12 @@ import { addDays, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/da
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { computeDayMacros, type DayMacros } from '@/domain/macros';
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
+import { goalInForce, paceKgPerWeek, type GoalVersion } from '@/domain/goal';
 import { defaultMacros, weeklyTargetDeficit } from '@/domain/targets';
 import { loadBody, type Missing } from './body';
 import { listDayRatings } from './day-ratings';
 import { ValidationError } from './errors';
+import { listGoals } from './goals';
 import { ownerPlannedForForecast } from './plan';
 import { checkWeekStart } from './schemas';
 
@@ -19,6 +21,8 @@ export type WeekResult =
   | {
       status: 'ok';
       forecast: WeekForecast;
+      /** The goal this week is judged by. */
+      goal: GoalVersion;
       bmrKcal: number;
       macros: { proteinG: number; fatG: number; carbsG: number };
       /** Macros eaten and committed per day, Monday first. */
@@ -42,6 +46,8 @@ async function build(
   const weekEnd = addDays(weekStart, 6);
   const body = await loadBody(db, userId, weekStart);
   if (body.status === 'incomplete') return body;
+  const goal = goalInForce(await listGoals(db, userId), weekStart);
+  if (goal === null) return { status: 'incomplete', missing: ['goal'] };
   const { profile, weightKg, bmrKcal, baselineKcal, floorKcal } = body;
 
   const [plan] = await db
@@ -81,7 +87,7 @@ async function build(
     now,
     baselineKcal,
     floorKcal,
-    goalDeficitKcal: weeklyTargetDeficit(profile.goalKgPerWeek, 0),
+    goalDeficitKcal: weeklyTargetDeficit(paceKgPerWeek(goal, weightKg), 0),
     carryInKcal,
     days: weekDays(weekStart).map((day) => ({
       day,
@@ -109,6 +115,7 @@ async function build(
   return {
     status: 'ok',
     forecast,
+    goal,
     bmrKcal,
     macroDays,
     macros: {
@@ -135,6 +142,7 @@ export async function loadWeekForecast(
   return {
     status: 'ok',
     forecast: built.forecast,
+    goal: built.goal,
     bmrKcal: built.bmrKcal,
     macros: built.macros,
     macroDays: built.macroDays,
@@ -163,7 +171,7 @@ export async function carryShortfall(
   }
   const built = await build(db, userId, weekStart, now);
   if (built.status === 'incomplete') {
-    throw new ValidationError({ profile: 'Complete your profile before carrying a shortfall.' });
+    throw new ValidationError({ profile: 'Finish your profile and set a goal before carrying a shortfall.' });
   }
   const { carryable, dropped } = splitShortfall(built.forecast.shortfall, built.carryInKcal);
   const carried = Math.round(carryable);

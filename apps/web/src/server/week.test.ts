@@ -2,16 +2,17 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/client';
 import { closeTestDbs } from '@/db/test-db';
-import { ingredient, planWeek, recipe, recipeLine } from '@/db/schema';
+import { goal, ingredient, planWeek, recipe, recipeLine } from '@/db/schema';
 import { addEater, listEaters } from './eaters';
 import { addPlanItems } from './plan';
 import { confirmPlanItem, skipPlanItem } from './plan-log';
 import { setLineGrams } from './recipes';
 import { addFoodEntry } from './food-log';
 import { saveProfile } from './profile';
-import { setup } from './test-helpers';
+import { setGoalPace, setup } from './test-helpers';
 import { upsertWeighIn } from './weigh-ins';
 import { addWorkout } from './workouts';
+import type { Day } from '@/domain/dates';
 import { carryInto, carryShortfall, loadWeekForecast, setCarryOn, ValidationError } from './week';
 
 const now = new Date('2026-12-16T13:00:00Z'); // Wednesday 15:00 local
@@ -25,7 +26,8 @@ describe('week forecast', () => {
   beforeEach(async () => ({ db, userId } = await setup()));
   afterEach(closeTestDbs);
 
-  async function fillProfile() {
+  /** The profile alone, with no goal yet. */
+  async function fillSettings() {
     await saveProfile(
       db,
       userId,
@@ -34,7 +36,6 @@ describe('week forecast', () => {
         birthDate: '1990-12-15',
         heightCm: 180,
         startWeightKg: 95,
-        goalKgPerWeek: 1.0,
         ownerFloorKcal: null,
         proteinG: null,
         fatG: null,
@@ -45,9 +46,41 @@ describe('week forecast', () => {
     );
   }
 
+  async function fillProfile() {
+    await fillSettings();
+    await setGoalPace(db, userId, 1);
+  }
+
   it('reports missing profile fields', async () => {
     const r = await loadWeekForecast(db, userId, WEEK, now);
     expect(r).toEqual({ status: 'incomplete', missing: ['sex', 'birthDate', 'heightCm', 'weight'] });
+  });
+
+  it('asks for a goal once the profile is complete', async () => {
+    await fillSettings();
+    expect(await loadWeekForecast(db, userId, WEEK, now)).toEqual({ status: 'incomplete', missing: ['goal'] });
+  });
+
+  it('a new goal moves the whole current week and no closed week', async () => {
+    await fillProfile();
+    await setGoalPace(db, userId, 0.5, '2026-12-16'); // Wednesday
+    const target = async (start: Day) => {
+      const r = await loadWeekForecast(db, userId, start, now);
+      if (r.status !== 'ok') throw new Error('expected ok');
+      return r.forecast.targetDeficit;
+    };
+    expect(await target('2026-12-07')).toBe(7700);
+    expect(await target(WEEK)).toBe(3850);
+  });
+
+  it('a percentage goal follows the weight', async () => {
+    await fillSettings();
+    await upsertWeighIn(db, userId, WEEK, 90, now);
+    await db.insert(goal).values({ userId, kind: 'fat_loss', startDay: WEEK, paceKind: 'percent', paceValue: 0.7 });
+    const r = await loadWeekForecast(db, userId, WEEK, now);
+    if (r.status !== 'ok') throw new Error('expected ok');
+    expect(r.forecast.targetDeficit).toBeCloseTo(4851, 6); // 0.63 kg
+    expect(r.goal).toMatchObject({ startDay: WEEK, paceKind: 'percent' });
   });
 
   it('builds a forecast from stored data', async () => {
@@ -146,7 +179,6 @@ describe('week forecast', () => {
         birthDate: '1990-12-15',
         heightCm: 180,
         startWeightKg: 95,
-        goalKgPerWeek: 0.25, // an easy goal: the floor does not bind
         ownerFloorKcal: null,
         proteinG: null,
         fatG: null,
@@ -155,6 +187,7 @@ describe('week forecast', () => {
       },
       now,
     );
+    await setGoalPace(db, userId, 0.25); // an easy goal: the floor does not bind
     // Monday and Tuesday are logged, so neither counts as a missed day.
     for (const day of ['2026-12-14', '2026-12-15']) {
       await addFoodEntry(db, userId, { name: 'Day', value: 2000, unit: 'kcal', day }, now);
@@ -246,7 +279,6 @@ describe('week forecast with a plan', () => {
         birthDate: '1990-12-15',
         heightCm: 180,
         startWeightKg: 95,
-        goalKgPerWeek: 1.0,
         ownerFloorKcal: null,
         proteinG: null,
         fatG: null,
@@ -255,6 +287,7 @@ describe('week forecast with a plan', () => {
       },
       now,
     );
+    await setGoalPace(db, userId, 1);
     await upsertWeighIn(db, userId, WEEK, 90, now);
     const [owner] = await listEaters(db, userId);
     const [ing] = await db

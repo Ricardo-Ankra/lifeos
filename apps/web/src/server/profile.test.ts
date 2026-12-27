@@ -10,7 +10,6 @@ const full: ProfileInput = {
   birthDate: '1990-12-17', // age 35 on the test day
   heightCm: 180,
   startWeightKg: 90,
-  goalKgPerWeek: 1.0,
   ownerFloorKcal: null,
   proteinG: null,
   fatG: null,
@@ -36,28 +35,15 @@ describe('profile', () => {
 
   it('creates a default profile on first read', async () => {
     const p = await getProfile(db, userId);
-    expect(p.goalKgPerWeek).toBe(1);
     expect(p.energyUnit).toBe('kcal');
     expect(p.sex).toBeNull();
   });
 
-  it('saves a full profile and warns above 1% of body weight', async () => {
-    const r = await saveProfile(db, userId, full, now);
-    expect(r).toEqual({ goalWarning: true });
+  it('saves a full profile', async () => {
+    await saveProfile(db, userId, full, now);
     const p = await getProfile(db, userId);
     expect(p.heightCm).toBe(180);
     expect(p.birthDate).toBe('1990-12-17');
-  });
-
-  it('does not warn when the goal is within 1% of body weight', async () => {
-    expect(await saveProfile(db, userId, { ...full, goalKgPerWeek: 0.5 }, now)).toEqual({
-      goalWarning: false,
-    });
-  });
-
-  it('rejects a goal of 1.2 kg', async () => {
-    const f = await fieldsOf(saveProfile(db, userId, { ...full, goalKgPerWeek: 1.2 }, now));
-    expect(f.goalKgPerWeek).toBe('Choose a goal from 0.25 to 1.0 kg a week.');
   });
 
   it('rejects an owner floor below the computed floor', async () => {

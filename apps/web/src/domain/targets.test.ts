@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Day } from './dates';
 import {
   averageBodyFat,
-  checkGoal,
   currentWeight,
   dailyTargetIntake,
   defaultMacros,
@@ -50,15 +49,6 @@ describe('defaultMacros', () => {
   });
   it('never gives negative carbs', () => {
     expect(defaultMacros(90, 1200).carbsG).toBe(0);
-  });
-});
-
-describe('checkGoal', () => {
-  it('accepts 0.25 to 1.0 and warns above 1% of body weight', () => {
-    expect(checkGoal(1.2, 90)).toEqual({ ok: false, warning: false });
-    expect(checkGoal(0.2, 90)).toEqual({ ok: false, warning: false });
-    expect(checkGoal(1.0, 90)).toEqual({ ok: true, warning: true });
-    expect(checkGoal(0.5, 90)).toEqual({ ok: true, warning: false });
   });
 });
 

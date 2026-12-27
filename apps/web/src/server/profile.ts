@@ -4,7 +4,7 @@ import type { Db } from '@/db/client';
 import { profile, weighIn } from '@/db/schema';
 import { addDays, ageOn, localDay, logDayFor, weekStartOf } from '@/domain/dates';
 import { restingBurn, type EnergyUnit, type Sex } from '@/domain/energy';
-import { averageBodyFat, checkGoal, currentWeight, minOwnerFloor } from '@/domain/targets';
+import { averageBodyFat, currentWeight, minOwnerFloor } from '@/domain/targets';
 import { ValidationError, zodFields } from './errors';
 import { dayString, macro, numberIn } from './schemas';
 
@@ -17,7 +17,6 @@ export type ProfileInput = {
   birthDate: string;
   heightCm: number;
   startWeightKg: number;
-  goalKgPerWeek: number;
   ownerFloorKcal: number | null;
   proteinG: number | null;
   fatG: number | null;
@@ -25,7 +24,6 @@ export type ProfileInput = {
   energyUnit: EnergyUnit;
 };
 
-const GOAL_MESSAGE = 'Choose a goal from 0.25 to 1.0 kg a week.';
 const FLOOR_MAX = 4000;
 
 const profileSchema = z.object({
@@ -33,7 +31,6 @@ const profileSchema = z.object({
   birthDate: dayString,
   heightCm: numberIn(100, 250, 'Height must be from 100 to 250 cm.'),
   startWeightKg: numberIn(30, 300, 'Weight must be from 30 to 300 kg.'),
-  goalKgPerWeek: z.number({ error: GOAL_MESSAGE }).finite(GOAL_MESSAGE),
   ownerFloorKcal: z
     .number({ error: 'Enter a whole number of kcal, or leave it empty.' })
     .int('Enter a whole number of kcal, or leave it empty.')
@@ -59,7 +56,7 @@ export async function saveProfile(
   userId: string,
   input: ProfileInput,
   now: Date,
-): Promise<{ goalWarning: boolean }> {
+): Promise<void> {
   // Collect every field problem at once so the form can show them together.
   const result = profileSchema.safeParse(input);
   const fields: Record<string, string> = result.success ? {} : zodFields(result.error);
@@ -78,13 +75,6 @@ export async function saveProfile(
     .where(eq(weighIn.userId, userId));
   const startWeight = fields.startWeightKg ? null : input.startWeightKg;
   const weight = currentWeight(weighIns, startWeight);
-
-  let goalWarning = false;
-  if (!fields.goalKgPerWeek && weight !== null) {
-    const goal = checkGoal(input.goalKgPerWeek, weight);
-    if (!goal.ok) fields.goalKgPerWeek = GOAL_MESSAGE;
-    goalWarning = goal.warning;
-  }
 
   if (
     data &&
@@ -113,5 +103,4 @@ export async function saveProfile(
     .update(profile)
     .set({ ...data, updatedAt: new Date() })
     .where(eq(profile.userId, userId));
-  return { goalWarning };
 }

@@ -41,14 +41,6 @@ export function defaultMacros(
   return { proteinG, fatG, carbsG };
 }
 
-export function checkGoal(
-  goalKgPerWeek: number,
-  weightKg: number,
-): { ok: boolean; warning: boolean } {
-  const ok = goalKgPerWeek >= 0.25 && goalKgPerWeek <= 1.0;
-  return { ok, warning: ok && goalKgPerWeek > weightKg * 0.01 };
-}
-
 /** `bodyFatPct` and `muscleKg` come from an InBody scan, when there was one. */
 export type WeighIn = { day: Day; weightKg: number; bodyFatPct?: number | null; muscleKg?: number | null };
 

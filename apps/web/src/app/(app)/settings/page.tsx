@@ -5,12 +5,12 @@ import { BackIcon } from '@/components/icons';
 import { settingsBack } from '@/components/nav-links';
 import { pagePad, pageTitle } from '@/components/ui';
 import { formatLogDay, localDay, localMinutes, logDayFor, weekStartOf } from '@/domain/dates';
-import { currentWeight, defaultMacros, minOwnerFloor } from '@/domain/targets';
+import { defaultMacros, minOwnerFloor } from '@/domain/targets';
+import { loadBody } from '@/server/body';
 import { eaterDeleteImpact, listEaters } from '@/server/eaters';
 import { getProfile } from '@/server/profile';
 import { latestRuns } from '@/server/shop/refresh';
 import { loadWeekForecast } from '@/server/week';
-import { listWeighIns } from '@/server/weigh-ins';
 import { Household } from './household';
 import { Prices } from './prices';
 import { SettingsForm, type SettingsDefaults } from './settings-form';
@@ -28,16 +28,14 @@ function stamp(at: Date): string {
 
 async function loadDefaults(userId: string, now: Date): Promise<SettingsDefaults> {
   const db = getDb();
-  const today = logDayFor(now);
-  const week = await loadWeekForecast(db, userId, weekStartOf(today), now);
-  if (week.status !== 'ok') return { macros: null, floorKcal: null };
-  const profile = await getProfile(db, userId);
-  const weighIns = await listWeighIns(db, userId, '1900-01-01', today);
-  const weight = currentWeight(weighIns, profile.startWeightKg);
-  if (weight === null || profile.sex === null) return { macros: null, floorKcal: null };
+  const weekStart = weekStartOf(logDayFor(now));
+  const body = await loadBody(db, userId, weekStart);
+  if (body.status !== 'ok' || body.profile.sex === null) return { macros: null, floorKcal: null, needsGoal: false };
+  const week = await loadWeekForecast(db, userId, weekStart, now);
   return {
-    macros: defaultMacros(weight, week.forecast.dailyTarget.intake),
-    floorKcal: Math.ceil(minOwnerFloor(profile.sex, week.bmrKcal)),
+    macros: week.status === 'ok' ? defaultMacros(body.weightKg, week.forecast.dailyTarget.intake) : null,
+    floorKcal: Math.ceil(minOwnerFloor(body.profile.sex, body.bmrKcal)),
+    needsGoal: week.status !== 'ok',
   };
 }
 
@@ -59,7 +57,6 @@ export default async function SettingsPage({
     birthDate: profile.birthDate ?? '',
     heightCm: profile.heightCm?.toString() ?? '',
     startWeightKg: profile.startWeightKg?.toString() ?? '',
-    goalKgPerWeek: profile.goalKgPerWeek.toString(),
     proteinG: profile.proteinG?.toString() ?? '',
     fatG: profile.fatG?.toString() ?? '',
     carbsG: profile.carbsG?.toString() ?? '',
