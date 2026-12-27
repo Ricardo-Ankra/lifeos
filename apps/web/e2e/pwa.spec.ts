@@ -6,6 +6,8 @@ import { setProfile } from './profile';
 
 test.use({ storageState: PWA_STORAGE_STATE });
 
+const SAVED_NOTE = 'Showing what was last loaded. Anything logged since then is not in it yet.';
+
 test('serves an installable manifest', async ({ request }) => {
   const res = await request.get('/manifest.webmanifest');
   expect(res.status()).toBe(200);
@@ -33,6 +35,12 @@ test('Today, Week and Progress show their last-loaded content offline, other scr
   await page.goto('/today');
   await expect(page.locator('dt:has-text("Eaten")')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Balance' }).getByText(/kcal deficit today$/)).toBeVisible();
+  await expect(page.getByText(SAVED_NOTE)).toBeVisible();
+  const latest = page.getByRole('button', { name: 'Show the latest' });
+  await expect(latest).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(latest).toBeVisible();
+  await context.setOffline(true);
 
   await page.goto('/progress');
   await expect(page.getByRole('heading', { name: 'Progress' })).toBeVisible();
@@ -338,7 +346,6 @@ test('a refused gym session opens to be fixed offline', async ({ page, context }
   await expect(page.getByLabel('Session name')).toHaveValue('Offline arms');
 });
 
-const SAVED_NOTE = 'Showing what was last loaded. Anything logged since then is not in it yet.';
 const openAddWorkout = (page: Page) => page.getByRole('button', { name: 'Add workout', expanded: false }).click();
 
 /** From here, page loads of Today reach the server only once the test lets them; everything else is as quick as ever. */
