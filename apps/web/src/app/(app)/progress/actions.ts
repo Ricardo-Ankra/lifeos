@@ -50,7 +50,7 @@ export async function carryIntoNextWeek(_previous: CarryState, form: FormData): 
     const { energyUnit } = await getProfile(db, userId);
     revalidateScreens();
     const droppedNote =
-      dropped > 0 ? ` ${formatEnergy(dropped, energyUnit, 10)} could not be carried again and was dropped.` : '';
+      dropped > 0 ? ` ${formatEnergy(dropped, energyUnit, 10)} could not be carried and was dropped.` : '';
     return { message: `Carried ${formatEnergy(carried, energyUnit, 10)} into next week.${droppedNote}`, error: null };
   } catch (err) {
     if (err instanceof ValidationError) return { message: null, error: Object.values(err.fields)[0] };

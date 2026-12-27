@@ -20,6 +20,11 @@ export function weeklyTargetDeficit(goalKgPerWeek: number, carryInKcal: number):
   return goalKgPerWeek * KCAL_PER_KG_FAT + carryInKcal;
 }
 
+/** The most one week can carry into the next: a quarter of its target, and never so much that the goal intake falls below zero. */
+export function carryLimit(weeklyTargetKcal: number, baselineKcal: number): number {
+  return Math.max(0, Math.min(weeklyTargetKcal / 4, baselineKcal * 7 - weeklyTargetKcal));
+}
+
 export function dailyTargetIntake(
   baselineKcal: number,
   weeklyDeficitKcal: number,

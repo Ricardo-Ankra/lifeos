@@ -275,12 +275,12 @@ export function dayOutlook(f: WeekForecast, dayIndex: number): DayOutlook {
   };
 }
 
+/** What of a shortfall moves on: not what was itself carried in, and no more than the limit. */
 export function splitShortfall(
   shortfall: number,
   carryInKcal: number,
+  limitKcal: number,
 ): { carryable: number; dropped: number } {
-  return {
-    carryable: Math.max(0, shortfall - carryInKcal),
-    dropped: Math.min(shortfall, carryInKcal),
-  };
+  const carryable = Math.min(limitKcal, Math.max(0, shortfall - carryInKcal));
+  return { carryable, dropped: shortfall - carryable };
 }

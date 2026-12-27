@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Day } from './dates';
 import {
   averageBodyFat,
+  carryLimit,
   currentWeight,
   dailyTargetIntake,
   defaultMacros,
@@ -33,6 +34,16 @@ describe('weeklyTargetDeficit', () => {
   it('is goal times 7700 plus carry-in', () => {
     expect(weeklyTargetDeficit(1, 0)).toBe(7700);
     expect(weeklyTargetDeficit(0.5, 800)).toBe(4650);
+  });
+});
+
+describe('carryLimit', () => {
+  it('is a quarter of the target', () => {
+    expect(carryLimit(7700, 2226)).toBe(1925);
+  });
+  it('never takes the goal intake below zero', () => {
+    expect(carryLimit(7700, 1150)).toBe(350); // 7 x 1,150 less 7,700
+    expect(carryLimit(7700, 1000)).toBe(0);
   });
 });
 

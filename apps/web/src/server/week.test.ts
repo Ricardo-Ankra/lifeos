@@ -126,13 +126,13 @@ describe('week forecast', () => {
     await fillProfile();
     await upsertWeighIn(db, userId, WEEK, 90, now);
     const first = await carryShortfall(db, userId, WEEK, now);
-    expect(first.carried).toBeGreaterThan(0);
-    expect(first.dropped).toBe(0);
+    // Two missed days leave 5,845 out of reach; a quarter of next week's 7,700 is carried.
+    expect(first).toEqual({ carried: 1925, dropped: 3920 });
     const second = await carryShortfall(db, userId, WEEK, now);
     expect(second).toEqual(first);
     const rows = await db.select().from(planWeek).where(eq(planWeek.userId, userId));
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ weekStart: '2026-12-21', carryInKcal: first.carried, carryNote: null });
+    expect(rows[0]).toMatchObject({ weekStart: '2026-12-21', carryInKcal: 1925 });
   });
 
   it('drops what was already carried and says so', async () => {
@@ -140,14 +140,42 @@ describe('week forecast', () => {
     await upsertWeighIn(db, userId, WEEK, 90, now);
     await db.insert(planWeek).values({ userId, weekStart: WEEK, carryInKcal: 1500 });
     const r = await carryShortfall(db, userId, WEEK, now);
-    expect(r.dropped).toBe(1500);
+    expect(r).toEqual({ carried: 1925, dropped: 5420 });
     const [next] = await db.select().from(planWeek).where(eq(planWeek.weekStart, '2026-12-21'));
-    expect(next.carryNote).toBe(
-      '1,500 kcal from an earlier week could not be carried again and was dropped.',
-    );
+    expect(next.carryNote).toBe('5,420 kcal could not be carried into this week and was dropped.');
     const view = await loadWeekForecast(db, userId, '2026-12-21', now);
     if (view.status !== 'ok') throw new Error('expected ok');
     expect(view.carryNote).toBe(next.carryNote);
+  });
+
+  it('carries without a note when the whole shortfall fits', async () => {
+    await fillProfile();
+    await upsertWeighIn(db, userId, WEEK, 90, now);
+    // A run of 1,000 kcal on each of five days ahead leaves less out of reach than the limit.
+    for (const day of ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20']) {
+      await addWorkout(db, userId, { name: 'Run', kcal: 1000, minutes: 60, day }, now);
+    }
+    const r = await carryShortfall(db, userId, WEEK, now);
+    expect(r.carried).toBeGreaterThan(0);
+    expect(r.carried).toBeLessThan(1925);
+    expect(r.dropped).toBe(0);
+    const [next] = await db.select().from(planWeek).where(eq(planWeek.weekStart, NEXT));
+    expect(next.carryNote).toBeNull();
+  });
+
+  it('limits the carry by the goal next week starts with', async () => {
+    await fillProfile();
+    await upsertWeighIn(db, userId, WEEK, 90, now);
+    await setGoalPace(db, userId, 0.5, NEXT);
+    expect((await carryShortfall(db, userId, WEEK, now)).carried).toBe(963); // a quarter of 3,850
+  });
+
+  it('counts a larger carry stored before the limit in full', async () => {
+    await fillProfile();
+    await db.insert(planWeek).values({ userId, weekStart: WEEK, carryInKcal: 5000 });
+    const r = await loadWeekForecast(db, userId, WEEK, now);
+    if (r.status !== 'ok') throw new Error('expected ok');
+    expect(r.forecast.targetDeficit).toBe(12700);
   });
 
   it('rejects a weekStart that is not a Monday or not a date', async () => {
@@ -242,8 +270,8 @@ describe('week forecast', () => {
     await upsertWeighIn(db, userId, WEEK, 90, now);
     await db.insert(planWeek).values({ userId, weekStart: WEEK, carryInKcal: 1500 });
     await setCarryOn(db, userId, WEEK, false, now);
-    const r = await carryShortfall(db, userId, WEEK, now);
-    expect(r.dropped).toBe(0);
+    // The same as a week that never had a carry.
+    expect(await carryShortfall(db, userId, WEEK, now)).toEqual({ carried: 1925, dropped: 3920 });
   });
 
   it('leaves the carry of a closed week alone', async () => {

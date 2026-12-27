@@ -6,7 +6,7 @@ import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { computeDayMacros, type DayMacros } from '@/domain/macros';
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
 import { goalInForce, paceKgPerWeek, type GoalVersion } from '@/domain/goal';
-import { defaultMacros, weeklyTargetDeficit } from '@/domain/targets';
+import { carryLimit, defaultMacros, weeklyTargetDeficit } from '@/domain/targets';
 import { loadBody, type Missing } from './body';
 import { listDayRatings } from './day-ratings';
 import { ValidationError } from './errors';
@@ -33,6 +33,8 @@ export type WeekResult =
       carryInKcal: number;
       /** A carry into this week the owner undid, which can be put back; else 0. */
       undoneCarryKcal: number;
+      /** The most this week can carry into the next one. */
+      carryLimitKcal: number;
     };
 
 type Built = Extract<WeekResult, { status: 'ok' }>;
@@ -46,7 +48,8 @@ async function build(
   const weekEnd = addDays(weekStart, 6);
   const body = await loadBody(db, userId, weekStart);
   if (body.status === 'incomplete') return body;
-  const goal = goalInForce(await listGoals(db, userId), weekStart);
+  const goals = await listGoals(db, userId);
+  const goal = goalInForce(goals, weekStart);
   if (goal === null) return { status: 'incomplete', missing: ['goal'] };
   const { profile, weightKg, bmrKcal, baselineKcal, floorKcal } = body;
 
@@ -111,6 +114,7 @@ async function build(
     now,
   );
 
+  const nextGoal = goalInForce(goals, addDays(weekStart, 7)) ?? goal;
   const defaults = defaultMacros(weightKg, forecast.dailyTarget.intake);
   return {
     status: 'ok',
@@ -128,6 +132,7 @@ async function build(
     carryNote: carryOff ? null : (plan?.carryNote ?? null),
     carryInKcal,
     undoneCarryKcal: carryOff ? storedCarry : 0,
+    carryLimitKcal: carryLimit(weeklyTargetDeficit(paceKgPerWeek(nextGoal, weightKg), 0), baselineKcal),
   };
 }
 
@@ -150,6 +155,7 @@ export async function loadWeekForecast(
     carryNote: built.carryNote,
     carryInKcal: built.carryInKcal,
     undoneCarryKcal: built.undoneCarryKcal,
+    carryLimitKcal: built.carryLimitKcal,
   };
 }
 
@@ -173,13 +179,13 @@ export async function carryShortfall(
   if (built.status === 'incomplete') {
     throw new ValidationError({ profile: 'Finish your profile and set a goal before carrying a shortfall.' });
   }
-  const { carryable, dropped } = splitShortfall(built.forecast.shortfall, built.carryInKcal);
+  const { carryable, dropped } = splitShortfall(built.forecast.shortfall, built.carryInKcal, built.carryLimitKcal);
   const carried = Math.round(carryable);
   const droppedRounded = Math.round(dropped);
   if (carried === 0 && droppedRounded === 0) return { carried: 0, dropped: 0 };
   const carryNote =
     droppedRounded > 0
-      ? `${formatEnergy(droppedRounded, 'kcal')} from an earlier week could not be carried again and was dropped.`
+      ? `${formatEnergy(droppedRounded, 'kcal')} could not be carried into this week and was dropped.`
       : null;
 
   await db

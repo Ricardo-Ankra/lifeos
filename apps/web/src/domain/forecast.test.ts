@@ -371,9 +371,14 @@ describe('dayOutlook', () => {
 
 describe('splitShortfall', () => {
   it('drops the carried-in part first', () => {
-    expect(splitShortfall(350, 200)).toEqual({ carryable: 150, dropped: 200 });
-    expect(splitShortfall(100, 200)).toEqual({ carryable: 0, dropped: 100 });
-    expect(splitShortfall(350, 0)).toEqual({ carryable: 350, dropped: 0 });
+    expect(splitShortfall(350, 200, 1000)).toEqual({ carryable: 150, dropped: 200 });
+    expect(splitShortfall(100, 200, 1000)).toEqual({ carryable: 0, dropped: 100 });
+    expect(splitShortfall(350, 0, 1000)).toEqual({ carryable: 350, dropped: 0 });
+  });
+  it('drops what is over the limit', () => {
+    expect(splitShortfall(5845, 0, 1925)).toEqual({ carryable: 1925, dropped: 3920 });
+    expect(splitShortfall(7345, 1500, 1925)).toEqual({ carryable: 1925, dropped: 5420 });
+    expect(splitShortfall(350, 0, 0)).toEqual({ carryable: 0, dropped: 350 });
   });
 });
 

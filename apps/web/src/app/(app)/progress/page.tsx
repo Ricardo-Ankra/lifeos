@@ -55,7 +55,7 @@ export default async function ProgressPage() {
   const notes = dayFlagNotes(forecast);
   const nextWeek = addDays(weekStart, 7);
   const carriedOut = await carryInto(db, userId, nextWeek);
-  const offer = carryOffer(forecast, carryInKcal, unit);
+  const offer = carryOffer(forecast, carryInKcal, week.carryLimitKcal, unit);
   // Once carried (even if undone), the button shows only if the figure has since changed.
   const showOffer = offer !== null && !(carriedOut.kcal > 0 && offer.carriedKcal === carriedOut.kcal);
   const amount = (kcal: number) => formatEnergy(kcal, unit, 10);
