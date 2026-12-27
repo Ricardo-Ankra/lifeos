@@ -23,6 +23,8 @@ export type WeekResult =
       forecast: WeekForecast;
       /** The goal this week is judged by. */
       goal: GoalVersion;
+      /** The weight the week's sums use: the latest up to its Sunday. */
+      weightKg: number;
       bmrKcal: number;
       macros: { proteinG: number; fatG: number; carbsG: number };
       /** Macros eaten and committed per day, Monday first. */
@@ -120,6 +122,7 @@ async function build(
     status: 'ok',
     forecast,
     goal,
+    weightKg,
     bmrKcal,
     macroDays,
     macros: {
@@ -148,6 +151,7 @@ export async function loadWeekForecast(
     status: 'ok',
     forecast: built.forecast,
     goal: built.goal,
+    weightKg: built.weightKg,
     bmrKcal: built.bmrKcal,
     macros: built.macros,
     macroDays: built.macroDays,

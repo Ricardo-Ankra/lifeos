@@ -4,8 +4,14 @@ import { fillSettings } from './profile';
 
 test.use({ storageState: 'e2e/.auth/owner.json' });
 
+let browserErrors: string[] = [];
+test.afterEach(() => expect(browserErrors).toEqual([]));
+
 // 80 kg, so 72 kg is 8 weeks away at 1 kg a week. The database has no weigh-ins this early in the run.
 test.beforeEach(async ({ page }) => {
+  browserErrors = [];
+  page.on('console', (m) => m.type() === 'error' && browserErrors.push(m.text()));
+  page.on('pageerror', (e) => browserErrors.push(e.message));
   await fillSettings(page, 'kcal', '80');
   await page.goto('/goal');
   await expect(page.getByText('Weight now 80 kg (your starting weight)')).toBeVisible();
@@ -64,10 +70,17 @@ test('using the owner’s date sets the target on Today', async ({ page }) => {
   await date(page).fill(inDays(53)); // 7.5 kg takes 52.5 days at 1 kg a week
   await page.getByRole('button', { name: 'Use my date' }).click();
   await expect(page).toHaveURL(/\/progress$/);
+  const goal = card(page, 'Fat loss');
+  await expect(goal).toContainText('80 kg, 0% there');
+  await expect(goal).toContainText(`Target ${formatDate(inDays(53))}.`);
+  await expect(goal.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
   await page.goto('/today');
   await expect(page.getByText(/Target 1,090/).first()).toBeVisible();
 
-  await page.goto('/goal');
+  await page.goto('/progress');
+  await goal.getByRole('link', { name: 'Change goal' }).click();
   await expect(target(page)).toHaveValue('72.5');
   await expect(date(page)).toHaveValue(inDays(53));
+  await page.getByRole('link', { name: 'Back to Progress' }).click();
+  await expect(page).toHaveURL(/\/progress$/);
 });

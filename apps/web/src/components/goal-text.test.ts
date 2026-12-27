@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { Day } from '@/domain/dates';
 import type { GoalVersion } from '@/domain/goal';
 import { planFatLoss, type GoalContext } from '@/domain/goal-plan';
-import { goalSummary, optionText, weeksAway } from './goal-text';
+import type { WeighIn } from '@/domain/targets';
+import { goalCardText, goalSummary, optionText, weeksAway } from './goal-text';
 
 const goal = (over: Partial<GoalVersion>): GoalVersion => ({
   kind: 'fat_loss',
@@ -95,5 +97,91 @@ describe('weeksAway', () => {
     expect(weeksAway('2026-12-27', '2027-02-23')).toBe('About 8 weeks from today');
     expect(weeksAway('2026-12-27', '2027-01-03')).toBe('1 week from today');
     expect(weeksAway('2026-12-27', '2026-12-31')).toBe('4 days from today');
+  });
+});
+
+describe('goalCardText', () => {
+  const recommended = goal({
+    originDay: '2026-12-27', originWeightKg: 80, targetWeightKg: 72, targetDay: '2027-04-11',
+    paceKind: 'percent', paceValue: 0.7,
+  });
+  const w = (day: Day, weightKg: number, bodyFatPct: number | null = null, muscleKg: number | null = null) =>
+    ({ day, weightKg, bodyFatPct, muscleKg });
+  const card = (weighIns: WeighIn[], today: Day, g = recommended) =>
+    goalCardText(g, weighIns, weighIns.at(-1)?.weightKg ?? 80, today);
+
+  it('shows how far along and when the target will be reached', () => {
+    expect(card([w('2027-02-14', 76.4)], '2027-02-14')).toEqual({
+      progress: expect.closeTo(0.45, 6),
+      from: '80 kg',
+      to: '72 kg',
+      headline: '76.4 kg, 45% there',
+      detail: 'On course for 15 Apr 2027. Target 11 Apr 2027.',
+      body: null,
+    });
+  });
+
+  it('never goes below 0% after a gain', () => {
+    expect(card([w('2027-01-03', 81)], '2027-01-03')).toMatchObject({
+      progress: 0, headline: '81 kg, 0% there', detail: 'On course for 1 May 2027. Target 11 Apr 2027.',
+    });
+  });
+
+  it('asks for a second weigh-in before calling it reached', () => {
+    const first = [w('2027-04-01', 72.6), w('2027-04-08', 72)];
+    expect(card(first, '2027-04-08')).toMatchObject({
+      progress: 1, headline: '72 kg, 100% there', detail: 'One more weigh-in at 72 kg or under and you are there.',
+    });
+    // Reaching it outranks a date that has passed.
+    expect(card(first, '2027-04-20').detail).toBe('One more weigh-in at 72 kg or under and you are there.');
+    expect(card([...first, w('2027-04-15', 71.8)], '2027-04-15')).toMatchObject({
+      progress: 1, headline: '71.8 kg, 100% there', detail: 'You have reached 72 kg.',
+    });
+  });
+
+  it('does not round up to 100% before the target', () => {
+    expect(card([w('2027-04-08', 72.02)], '2027-04-08').headline).toBe('72.02 kg, 99% there');
+  });
+
+  it('says when the date has passed, from the day after', () => {
+    expect(card([w('2027-04-12', 73)], '2027-04-12')).toMatchObject({
+      headline: '73 kg, 88% there', detail: 'Your target date, 11 Apr 2027, has passed. Set a new one.',
+    });
+    expect(card([w('2027-04-11', 73)], '2027-04-11').detail).toContain('On course for');
+  });
+
+  it('asks the goal carried over from before for a target', () => {
+    expect(card([w('2027-01-03', 81)], '2027-01-03', goal({}))).toEqual({
+      progress: null, from: null, to: null, headline: 'Losing 1 kg a week', detail: 'Set a target weight.', body: null,
+    });
+  });
+
+  describe('body line', () => {
+    const latest = w('2027-02-14', 76.4, 18.1, 35.4);
+    const body = (weighIns: WeighIn[], g = recommended) => card(weighIns, '2027-02-14', g).body;
+
+    it('shows the latest reading', () => {
+      expect(body([latest])).toBe('Body fat 18.1%, lean 62.6 kg, muscle 35.4 kg');
+      expect(body([w('2027-02-14', 76.4, 18.1)])).toBe('Body fat 18.1%, lean 62.6 kg');
+      expect(body([w('2027-02-14', 76.4, null, 35.4)])).toBe('Muscle 35.4 kg');
+    });
+
+    it('keeps showing it after a weigh-in without one', () => {
+      expect(body([w('2027-02-07', 76.4, 18.1, 35.4), w('2027-02-14', 76)])).toBe('Body fat 18.1%, lean 62.6 kg, muscle 35.4 kg');
+    });
+
+    it('shows the change since the first reading of this effort', () => {
+      expect(body([w('2026-12-27', 80, 20, 36), latest])).toBe(
+        'Body fat 18.1% (down 1.9), lean 62.6 kg (down 1.4), muscle 35.4 kg (down 0.6)',
+      );
+      expect(body([w('2026-12-27', 80, 18.1, 35), latest])).toBe(
+        'Body fat 18.1% (no change), lean 62.6 kg (down 2.9), muscle 35.4 kg (up 0.4)',
+      );
+    });
+
+    it('ignores readings from before the effort began', () => {
+      expect(body([w('2026-12-20', 80, 20, 36), latest])).toBe('Body fat 18.1%, lean 62.6 kg, muscle 35.4 kg');
+      expect(body([w('2026-12-20', 80, 20, 36), latest], goal({}))).toBe('Body fat 18.1%, lean 62.6 kg, muscle 35.4 kg');
+    });
   });
 });
