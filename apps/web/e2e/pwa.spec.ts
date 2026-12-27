@@ -337,3 +337,64 @@ test('a refused gym session opens to be fixed offline', async ({ page, context }
   await expect(page.getByText('Refused for the test.')).toBeVisible();
   await expect(page.getByLabel('Session name')).toHaveValue('Offline arms');
 });
+
+const SAVED_NOTE = 'Showing what was last loaded. Anything logged since then is not in it yet.';
+
+test('on weak signal Today opens from its saved copy, says so, and brings itself up to date', async ({ page, context }) => {
+  test.slow(); // the signal is slow on purpose
+  await setProfile(page);
+  await loadForOffline(page, '/today');
+  const copyOfToday = () => page.evaluate(async () => (await (await caches.match('/today'))?.text()) ?? '');
+  await expect.poll(copyOfToday).toContain('Eaten');
+  // Logged after the copy was saved, so the copy does not have it.
+  await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
+  const form = page.locator('#quick-workout');
+  await form.getByLabel('Name').fill('Weak signal walk');
+  await form.getByLabel('Minutes').fill('30');
+  await form.getByLabel('Burnt (kcal)').fill('120');
+  await form.getByRole('button', { name: 'Add workout', exact: true }).click();
+  const row = entryRow(page, 'Weak signal walk');
+  await expect(row).toHaveCount(1);
+  expect(await copyOfToday()).not.toContain('Weak signal walk');
+
+  // Page loads reach the server only after the test lets them; everything else is as quick as ever.
+  let letThrough = () => {};
+  const held = new Promise<void>((resolve) => (letThrough = resolve));
+  let slowLoads = 0;
+  await context.route(/\/today$/, async (route) => {
+    slowLoads += 1;
+    await held;
+    await route.continue();
+  });
+  await page.goto('/today');
+  await expect(page.getByText(SAVED_NOTE)).toBeVisible();
+  await expect(row).toHaveCount(0);
+  expect(slowLoads).toBe(1);
+  await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
+  await form.getByLabel('Name').fill('Half typed');
+
+  letThrough();
+  await expect(row).toHaveCount(1);
+  await expect(page.getByText(SAVED_NOTE)).toHaveCount(0);
+  await expect(form.getByLabel('Name')).toHaveValue('Half typed');
+  expect(await copyOfToday()).toContain('Weak signal walk');
+  await context.unroute(/\/today$/);
+
+  await row.getByRole('button').click();
+  await page.getByRole('button', { name: 'Delete Weak signal walk' }).click();
+  await expect(row).toHaveCount(0);
+});
+
+test('what is added on a saved copy from an earlier day goes to the day it is now', async ({ page, context }) => {
+  await setProfile(page);
+  await loadForOffline(page, '/today');
+  await expect.poll(() => page.evaluate(async () => (await caches.match('/today')) !== undefined)).toBe(true);
+  const tomorrow = new Date(Date.now() + 24 * 3_600_000);
+  await context.setOffline(true);
+  await page.clock.setFixedTime(tomorrow);
+  await page.goto('/today');
+  await expect(page.getByText(SAVED_NOTE)).toBeVisible();
+  await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
+  await expect(page.locator('#quick-workout input[name="day"]')).toHaveValue(logDayFor(tomorrow));
+  await context.setOffline(false);
+});

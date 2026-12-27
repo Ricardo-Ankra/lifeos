@@ -73,11 +73,15 @@ function startWorker() {
     setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
   });
 
+  const ids = new Map<object, string>();
   /** Opens a page. `body` is what it has been answered with so far, and `kept` what the worker stays alive for. */
+  let opened = 0;
   const open = (path: string) => {
     const page = { body: null as string | null, kept: 0 };
+    ids.set(page, `page-${++opened}`);
     listeners.get('fetch')!({
       request: { url: `${ORIGIN}${path}`, method: 'GET', mode: 'navigate' },
+      resultingClientId: ids.get(page),
       respondWith: (response: Promise<Answer>) =>
         void response.then(async (given) => {
           page.body = await given.text();
@@ -89,12 +93,23 @@ function startWorker() {
     });
     return page;
   };
+  /** Asks, as Today does once it runs, whether it came from a saved copy. Gives what the worker has said so far. */
+  const ask = (page: object) => {
+    const said: string[] = [];
+    listeners.get('message')?.({
+      data: 'from-saved-copy?',
+      source: { id: ids.get(page) },
+      ports: [{ postMessage: (word: string) => said.push(word) }],
+      waitUntil: () => {},
+    });
+    return said;
+  };
   const copyOf = (path: string) => saved.get(`${ORIGIN}${path}`)?.body;
   const save = (path: string, body: string) =>
     saved.set(`${ORIGIN}${path}`, { body, kind: { ok: true, redirected: false, type: 'basic' } });
 
   save('/offline', 'offline page');
-  return { fetch, open, copyOf, save, storage, savedCount: () => saved.size };
+  return { fetch, open, ask, copyOf, save, storage, savedCount: () => saved.size };
 }
 
 const after = (ms: number, response: Answer) => () =>
@@ -309,22 +324,120 @@ describe('the session screen', () => {
   });
 });
 
-describe('every other page', () => {
-  it('Today waits for a slow network, and falls back only without a connection', async () => {
+describe('Today', () => {
+  it('answers from the saved copy after 4 seconds, and saves the page that comes late', async () => {
     worker.save('/today', 'saved');
-    worker.fetch.mockImplementation(after(20_000, answer('new')));
+    worker.fetch.mockImplementation(after(9000, answer('new')));
+    const page = worker.open('/today');
+    await wait(3999);
+    expect(page.body).toBeNull();
+    await wait(1);
+    expect(page.body).toBe('saved');
+    await wait(5000);
+    expect(page).toEqual({ body: 'saved', kept: 0 });
+    expect(worker.copyOf('/today')).toBe('new');
+  });
+
+  it('is never answered with the saved copy of an earlier day', async () => {
+    worker.save('/today?day=2026-12-20', 'an earlier day');
+    worker.fetch.mockImplementation(after(9000, answer('new')));
     const slow = worker.open('/today');
-    await wait(19_999);
+    await wait(8999);
     expect(slow.body).toBeNull();
     await wait(1);
     expect(slow.body).toBe('new');
-    expect(worker.copyOf('/today')).toBe('new');
-
-    worker.fetch.mockImplementation(noConnection);
-    const offline = worker.open('/today');
-    await wait(0);
-    expect(offline.body).toBe('new');
   });
+
+  it('hears that it is a saved copy, and that a newer page has come once that is saved', async () => {
+    worker.save('/today', 'saved');
+    worker.fetch.mockImplementation(after(9000, answer('new')));
+    const page = worker.open('/today');
+    await wait(4500);
+    const said = worker.ask(page);
+    expect(said).toEqual(['copy']);
+    await wait(4499);
+    expect(said).toEqual(['copy']);
+    await wait(1);
+    expect(said).toEqual(['copy', 'newer']);
+    expect(worker.copyOf('/today')).toBe('new');
+  });
+
+  it('hears of a newer page that came before it could ask', async () => {
+    worker.save('/today', 'saved');
+    worker.fetch.mockImplementation(after(4100, answer('new')));
+    const page = worker.open('/today');
+    await wait(5000);
+    const said = worker.ask(page);
+    await wait(0);
+    expect(said).toEqual(['copy', 'newer']);
+  });
+
+  it('hears of a newer page even when the phone is too full to save it', async () => {
+    worker.save('/today', 'saved');
+    worker.storage.full = true;
+    worker.fetch.mockImplementation(after(5000, answer('new')));
+    const page = worker.open('/today');
+    await wait(5000);
+    const said = worker.ask(page);
+    await wait(0);
+    expect(said).toEqual(['copy', 'newer']);
+  });
+
+  it.each([
+    ['a redirect to sign in', after(5000, redirect())],
+    ['an error', after(5000, answer('error', { ok: false }))],
+    ['nothing, as the connection goes', () => after(5000, answer(''))().then(noConnection)],
+    ['nothing, as there is no connection', noConnection],
+  ])('hears only that it is a saved copy when the network gives %s', async (_, network) => {
+    worker.save('/today', 'saved');
+    worker.fetch.mockImplementation(network);
+    const page = worker.open('/today');
+    await wait(4000);
+    expect(page.body).toBe('saved');
+    const said = worker.ask(page);
+    await wait(10_000);
+    expect(said).toEqual(['copy']);
+  });
+
+  it('hears nothing when it came from the network', async () => {
+    worker.save('/today', 'saved');
+    worker.fetch.mockImplementation(after(3000, answer('new')));
+    const page = worker.open('/today');
+    await wait(10_000);
+    expect(page.body).toBe('new');
+    expect(worker.ask(page)).toEqual([]);
+  });
+
+  it('is told once, so coming back to Today within the app does not call fresh figures old', async () => {
+    worker.save('/today', 'saved');
+    worker.fetch.mockImplementation(noConnection);
+    const page = worker.open('/today');
+    await wait(0);
+    expect(worker.ask(page)).toEqual(['copy']);
+    await wait(10_000);
+    expect(worker.ask(page)).toEqual([]);
+  });
+});
+
+describe('every other page', () => {
+  it.each(['/week', '/progress', '/shop', '/today?day=2026-12-20'])(
+    '%s waits for a slow network, and falls back only without a connection',
+    async (path) => {
+      worker.save(path, 'saved');
+      worker.fetch.mockImplementation(after(20_000, answer('new')));
+      const slow = worker.open(path);
+      await wait(19_999);
+      expect(slow.body).toBeNull();
+      await wait(1);
+      expect(slow.body).toBe('new');
+      expect(worker.copyOf(path)).toBe('new');
+
+      worker.fetch.mockImplementation(noConnection);
+      const offline = worker.open(path);
+      await wait(0);
+      expect(offline.body).toBe('new');
+    },
+  );
 
   it('Settings is never saved', async () => {
     worker.fetch.mockImplementation(after(0, answer('settings')));

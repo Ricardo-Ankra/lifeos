@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { logDayFor } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import { AddWorkoutForm } from './entry-forms';
 import type { LoggedEntry } from './entry-state';
 import { GymLink } from './gym/gym-link';
+import { useClock } from './gym/use-clock';
 import { scrollBehavior } from './scroll-behavior';
 import { LoggedNote } from './logged-note';
 import { FoodPanel, type RecipeOption } from './food-panel';
@@ -20,7 +22,7 @@ type Open = 'food' | 'workout' | null;
  */
 export function QuickAdd({
   unit,
-  defaultDay,
+  defaultDay: renderedDay,
   recipes,
   room,
   isToday,
@@ -33,6 +35,9 @@ export function QuickAdd({
   /** Eating out is for today only, and a gym session on a past day is logged and not started. */
   isToday: boolean;
 }) {
+  // Today may be a copy saved on an earlier day, and what is added now still belongs to today.
+  const now = useClock(() => logDayFor(new Date()));
+  const defaultDay = isToday && now !== null && now > renderedDay ? now : renderedDay;
   const [open, setOpenRaw] = useState<Open>(null);
   const [logged, setLogged] = useState<LoggedEntry | null>(null);
   const foodRef = useRef<HTMLDivElement>(null);
