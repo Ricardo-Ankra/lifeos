@@ -5,6 +5,7 @@ import { netExerciseKcal } from './energy';
 import {
   computeWeekForecast,
   dayOutlook,
+  onTargetBalance,
   splitShortfall,
   type DayInput,
   type Slot,
@@ -31,6 +32,7 @@ function week(o: Overrides = {}): WeekInput {
     rating: o.rating?.[day] ?? null,
   }));
   return {
+    kind: 'fat_loss',
     weekStart,
     now: o.now ?? new Date('2026-12-14T08:00:00Z'),
     baselineKcal: 3050,
@@ -503,4 +505,77 @@ describe('the last day of the week', () => {
     expect(f.perDayNeeded).toBeNull();
     expect(f.shortfall).toBeCloseTo(250, 6);
   });
+});
+
+describe('maintenance and muscle gain', () => {
+  const now = new Date('2026-12-16T10:00:00Z'); // Wed 12:00
+  const [MON, TUE, WED] = ['2026-12-14', '2026-12-15', '2026-12-16'];
+  const run = (kind: 'maintenance' | 'muscle_gain', o: Overrides = {}) =>
+    computeWeekForecast({ ...week({ now, ...o }), kind, goalDeficitKcal: kind === 'maintenance' ? 0 : -1540 });
+
+  it('averages days gone and today against the burn', () => {
+    const { balance } = run('maintenance', { food: { [MON]: [3150], [TUE]: [3110] } });
+    expect(balance).toMatchObject({ target: 0, days: 3 });
+    expect(balance!.average).toBeCloseTo(160 / 3, 6);
+    expect(balance!.projected).toBeCloseTo(160 / 7, 6);
+  });
+
+  it('counts a missed day at the burn, so a gain week loses that surplus', () => {
+    const { balance } = run('muscle_gain', { food: { [MON]: [3270] } });
+    expect(balance!.target).toBeCloseTo(220, 6);
+    expect(balance!.average).toBeCloseTo(440 / 3, 6); // 220, 0, 220
+    expect(balance!.projected).toBeCloseTo(1320 / 7, 6);
+  });
+
+  it('raises the day’s target by a workout’s net burn, that day only', () => {
+    const f = run('maintenance', { exercise: { [WED]: [[600, 1]] }, food: { [WED]: [2650] } });
+    const net = netExerciseKcal({ kcal: 600, hours: 1 }, 3050);
+    expect(f.days[2].goalIntake).toBeCloseTo(3050 + net, 6);
+    expect(f.days[3].goalIntake).toBeCloseTo(3050, 6);
+    const o = dayOutlook(f, 2);
+    expect(o).toMatchObject({ kind: 'maintenance', target: 0, guardGap: null });
+    expect(o.room).toBeCloseTo(400 + net, 6);
+    expect(o.deficit).toBeCloseTo(0, 6);
+  });
+
+  it('shows food past the day’s target as a surplus', () => {
+    const o = dayOutlook(run('muscle_gain', { food: { [WED]: [3670] } }), 2);
+    expect(o.target).toBeCloseTo(-220, 6);
+    expect(o.deficit).toBeCloseTo(-620, 6);
+    expect(o.room).toBeCloseTo(-400, 6);
+  });
+
+  it('has no carry, shortfall or To finish, whatever was eaten', () => {
+    const f = run('maintenance', { food: { [MON]: [9000] }, carryInKcal: 500 });
+    expect(f).toMatchObject({
+      targetDeficit: 0, shortfall: 0, daysToFinish: 0, floorBinds: false,
+      perDayNeeded: null, intakeNeeded: null, recommendedIntake: null,
+    });
+  });
+
+  it('counts a light day rated As logged at the minimum', () => {
+    const f = run('muscle_gain', { food: { [MON]: [1000] }, rating: { [MON]: 'as_logged' } });
+    expect(f.days[0].intake).toBe(1600);
+  });
+
+  it('aims for the minimum when it is above the burn', () => {
+    const f = run('maintenance', { floorKcal: 3200 });
+    expect(dayOutlook(f, 2)).toMatchObject({ goalIntake: 3200, room: 3200, deficit: -150, guardGap: 150 });
+    expect(f.balance!.projected).toBeCloseTo((150 * 5) / 7, 6); // two days gone at the burn, five at the minimum
+  });
+
+  it('has no average before the week starts, and all seven days once it is done', () => {
+    expect(run('maintenance', { now: new Date('2026-12-10T08:00:00Z') }).balance).toMatchObject({ average: null, days: 0 });
+    expect(run('maintenance', { now: new Date('2026-12-22T08:00:00Z') }).balance).toMatchObject({ average: 0, days: 7 });
+  });
+
+  it('is on target within 100 kcal as shown', () => {
+    expect([104, -104, 105, -106].map(onTargetBalance)).toEqual([true, true, false, false]);
+  });
+});
+
+it('gives a fat-loss week no balance, and each day the week’s goal intake', () => {
+  const f = computeWeekForecast(week({ exercise: { '2026-12-14': [[600, 1]] } }));
+  expect(f).toMatchObject({ kind: 'fat_loss', balance: null });
+  expect(new Set(f.days.map((d) => d.goalIntake))).toEqual(new Set([f.goalIntake]));
 });

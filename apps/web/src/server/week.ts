@@ -88,6 +88,7 @@ async function build(
   const ratings = await listDayRatings(db, userId, weekStart, weekEnd);
 
   const forecast = computeWeekForecast({
+    kind: 'fat_loss',
     weekStart,
     now,
     baselineKcal,

@@ -35,6 +35,7 @@ function specWeek(opts: {
     exercise: [],
   }));
   return computeWeekForecast({
+    kind: 'fat_loss',
     weekStart,
     now: opts.now,
     baselineKcal: 3050,
@@ -121,6 +122,7 @@ describe('forecastStripLines', () => {
   // Mon to Wed at 2,075, and Thursday at 08:00 with `food` logged so far.
   const thursdayMorning = (food: number[], floorKcal = 1600) =>
     computeWeekForecast({
+      kind: 'fat_loss',
       weekStart: '2026-12-14',
       now: new Date('2026-12-17T06:00:00Z'),
       baselineKcal: 3050,
@@ -155,6 +157,7 @@ describe('forecastStripLines', () => {
 
   it('says the week closes tonight, with what it is short of', () => {
     const lastAfternoon = computeWeekForecast({
+      kind: 'fat_loss',
       weekStart: '2026-12-14',
       now: new Date('2026-12-20T13:00:00Z'), // Sun 15:00
       baselineKcal: 3050,
@@ -499,7 +502,7 @@ describe('deficitAmount', () => {
 
 describe('dayHeadline', () => {
   const o = (deficit: number, room = 1680, guardGap: number | null = null, exercise = 0): DayOutlook =>
-    ({ target: 550, deficit, room, goalIntake: 1680, guardGap, exercise });
+    ({ kind: 'fat_loss', target: 550, deficit, room, goalIntake: 1680, guardGap, exercise });
   it('reads on target in the morning', () => {
     expect(dayHeadline(o(550), 'kcal')).toEqual({
       tone: 'on',
