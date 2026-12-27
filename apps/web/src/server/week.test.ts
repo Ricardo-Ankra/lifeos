@@ -144,6 +144,10 @@ describe('week forecast', () => {
       },
       now,
     );
+    // Monday and Tuesday are logged, so neither counts as a missed day.
+    for (const day of ['2026-12-14', '2026-12-15']) {
+      await addFoodEntry(db, userId, { name: 'Day', value: 2000, unit: 'kcal', day }, now);
+    }
     expect(await carryShortfall(db, userId, WEEK, now)).toEqual({ carried: 0, dropped: 0 });
     expect(await db.select().from(planWeek).where(eq(planWeek.userId, userId))).toEqual([]);
   });
@@ -296,7 +300,7 @@ describe('week forecast with a plan', () => {
     await plan('2026-12-14', 'dinner');
     await confirmPlanItem(db, userId, first, now);
     const day = (await week()).days[0];
-    // Committed, not intake: a past day under the minimum counts at the minimum.
+    // Committed, not intake: a past day under the minimum counts at the burn.
     expect(day.committed).toBe(1200);
     expect(day.flags).toContain('unconfirmed');
   });
@@ -309,7 +313,7 @@ describe('week forecast with a plan', () => {
     await plan('2026-12-14', 'dinner', [sam.id]);
     const day = (await week()).days[0];
     expect(day.flags).not.toContain('unconfirmed');
-    expect(day.flags).toContain('below-minimum');
+    expect(day.flags).toContain('assumed');
   });
 
   it('recipe edit moves planned, not confirmed', async () => {
@@ -318,7 +322,7 @@ describe('week forecast with a plan', () => {
     await plan('2026-12-14', 'dinner');
     await confirmPlanItem(db, userId, first, now);
     await setLineGrams(db, userId, lineId, 200);
-    // Committed, not intake: a past day under the minimum counts at the minimum.
+    // Committed, not intake: a past day under the minimum counts at the burn.
     expect((await week()).days[0].committed).toBe(600 + 1200);
   });
 

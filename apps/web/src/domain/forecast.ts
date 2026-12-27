@@ -1,5 +1,6 @@
 import type { MealSlot } from '../db/schema';
 import { elapsedFraction, localDay, localMinutes, logDayFor, weekDays, type Day } from './dates';
+import { countPastDay, type DayRating } from './day-rating';
 import { netExerciseKcal } from './energy';
 import { dailyTargetIntake } from './targets';
 
@@ -27,6 +28,8 @@ export type DayInput = {
   food: { kcal: number }[];
   planned: { kcal: number; slot: Slot; skipped: boolean }[];
   exercise: { kcal: number; hours: number }[];
+  /** The owner's rating of a day gone by. It counts for nothing on today or a day ahead. */
+  rating?: DayRating | null;
 };
 
 export type WeekInput = {
@@ -41,10 +44,10 @@ export type WeekInput = {
 
 /**
  * `unconfirmed`: a past day still has planned meals nobody confirmed, counted as eaten.
- * `below-minimum`: a past day has less than the minimum logged (nothing at all included),
- * so it counts at the goal intake or the minimum, whichever is higher.
+ * `assumed`: a past day has less than the minimum logged (nothing at all included) and the owner
+ * has not rated it, so it is taken to have eaten what it burnt: no deficit.
  */
-export type DayFlag = 'unconfirmed' | 'below-minimum';
+export type DayFlag = 'unconfirmed' | 'assumed';
 export type DayResult = {
   day: Day;
   status: 'past' | 'today' | 'future';
@@ -61,6 +64,9 @@ export type DayResult = {
   fullBurn: number;
   deficit: number;
   flags: DayFlag[];
+  /** A past day's rating in force, the owner's or the automatic one; null for today and days ahead. */
+  rating: DayRating | null;
+  ratedByOwner: boolean;
 };
 
 export type WeekForecast = {
@@ -103,7 +109,7 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
   const targetDeficit = goalDeficitKcal + carryInKcal;
   const dailyTarget = dailyTargetIntake(baselineKcal, targetDeficit, floorKcal);
   const goalIntake = baselineKcal - targetDeficit / 7;
-  // The least a whole day can count at: nobody plans to eat below their minimum.
+  // The least today or a day ahead can count at: nobody plans to eat below their minimum.
   const countedAtLeast = Math.max(goalIntake, floorKcal);
   const today = logDayFor(now);
 
@@ -130,18 +136,17 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
     let intake: number;
     let burn: number;
     let fullDayIntake: number;
+    let rating: DayRating | null = null;
+    let ratedByOwner = false;
 
     if (status === 'past') {
       elapsedDays += 1;
       if (livePlanned(d).length > 0) flags.push('unconfirmed');
-      // A total under the minimum almost always means a forgotten meal, so it counts at the
-      // minimum (or the goal intake if higher). An empty day follows the same rule.
-      if (committed >= floorKcal) {
-        intake = committed;
-      } else {
-        intake = countedAtLeast;
-        flags.push('below-minimum');
-      }
+      const counted = countPastDay({ committed, burn: fullBurn, floorKcal, goalIntake, rating: d.rating ?? null });
+      intake = counted.intake;
+      rating = counted.rating;
+      ratedByOwner = counted.byOwner;
+      if (rating === 'normal' && !ratedByOwner) flags.push('assumed');
       burn = fullBurn;
       fullDayIntake = intake;
     } else if (status === 'today') {
@@ -160,7 +165,7 @@ export function computeWeekForecast(input: WeekInput): WeekForecast {
     const deficit = burn - intake;
     if (status !== 'future') soFar += deficit;
     projected += fullBurn - fullDayIntake;
-    return { day: d.day, status, intake, committed, burn, fullBurn, deficit, flags };
+    return { day: d.day, status, intake, committed, burn, fullBurn, deficit, flags, rating, ratedByOwner };
   });
 
   const pace = (targetDeficit * elapsedDays) / 7;

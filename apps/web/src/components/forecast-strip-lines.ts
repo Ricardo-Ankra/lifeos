@@ -1,3 +1,4 @@
+import { OVER_BURN_KCAL, RATING_LABELS } from '@/domain/day-rating';
 import { formatEnergy, formatEnergyNumber, roundedEnergy, type EnergyUnit } from '@/domain/energy';
 import { splitShortfall, type DayOutlook, type DayResult, type WeekForecast } from '@/domain/forecast';
 
@@ -99,35 +100,59 @@ export function projectedLine(f: WeekForecast, unit: EnergyUnit): StripLine | nu
   return { label: 'Projected', text: againstTarget(f.projected, f.targetDeficit, unit) };
 }
 
-/** Whether a day under the minimum counts at the minimum (above the goal intake) or at the target. */
+/** Whether a light day rated As logged counts at the minimum (above the goal intake) or at the target. */
 const countsAtMinimum = (f: WeekForecast) => f.minimumKcal > f.goalIntake;
 
 /**
- * The result line for a finished week on Progress. Days under the minimum are counted at the
- * minimum (or the target, if higher), so a week with no food at all has no real final figure.
+ * The result line for a finished week on Progress. Missed days count as no deficit, so a week
+ * with no food at all and no day rated has no real final figure.
  */
 export function pastWeekText(f: WeekForecast, unit: EnergyUnit): string {
-  if (f.days.every((d) => d.committed === 0)) return 'No food logged';
-  const counted = f.days.filter((d) => d.flags.includes('below-minimum')).length;
+  if (f.days.every((d) => d.committed === 0 && !d.ratedByOwner)) return 'No food logged';
+  const counted = f.days.filter((d) => d.flags.includes('assumed')).length;
   const final = `Final ${againstTarget(f.soFar, f.targetDeficit, unit)}`;
   if (counted === 0) return final;
-  const at = countsAtMinimum(f) ? 'your minimum' : 'your target';
-  return `${final} (${counted} ${counted === 1 ? 'day' : 'days'} counted at ${at})`;
+  return `${final} (${daysText(counted)} counted as no deficit)`;
+}
+
+/** A past day's total in words: "1,100 kcal deficit", "500 kcal over", or "No deficit" once it rounds to nothing. */
+export function pastDayHeadline(result: DayResult, unit: EnergyUnit): { text: string; over: boolean } {
+  const a = deficitAmount(result.deficit, unit);
+  if (a.figure === '0') return { text: 'No deficit', over: false };
+  return { text: `${a.figure} ${unitNameOf(unit)} ${a.over ? 'over' : 'deficit'}`, over: a.over };
+}
+
+/** What the ratings count as, under their buttons. */
+export function ratingHelp(unit: EnergyUnit): string {
+  const big = withUnit(OVER_BURN_KCAL.big, unit);
+  const blowout = withUnit(OVER_BURN_KCAL.blowout, unit);
+  return `Normal is about what you burnt. Big is ${big} over, Blowout ${blowout} over.`;
 }
 
 /**
- * The note under a past day on Today: what it counts at when less than the minimum was
- * logged, or that it includes planned meals nobody confirmed. Null when there is nothing to say.
+ * The note under a past day on Today: why it counts at something other than its log, or that it
+ * includes planned meals nobody confirmed. Null when there is nothing to say.
  */
 export function pastDayNote(result: DayResult, f: WeekForecast, unit: EnergyUnit): string | null {
-  if (result.flags.includes('below-minimum')) {
-    // The minimum or target rounds to 10 like every other figure; what was logged stays exact.
+  const { committed, fullBurn, intake, rating, ratedByOwner } = result;
+  // What was logged stays exact; every other figure rounds to 10.
+  if (result.flags.includes('assumed')) {
+    const logged = roundedEnergy(committed, unit) > 0 ? `Only ${formatEnergy(committed, unit)} logged` : 'No food logged';
+    return `${logged}, so this day counts as no deficit.`;
+  }
+  if (ratedByOwner && rating === 'as_logged' && intake > committed) {
     const at = countsAtMinimum(f)
       ? `your minimum (${formatEnergyNumber(f.minimumKcal, unit, 10)})`
       : `your target (${formatEnergyNumber(f.goalIntake, unit, 10)})`;
-    const logged =
-      roundedEnergy(result.committed, unit) > 0 ? `Only ${formatEnergy(result.committed, unit)} logged` : 'No food logged';
-    return `${logged}, so it counts at ${at}.`;
+    return `Only ${formatEnergy(committed, unit)} logged, so it counts at ${at}.`;
+  }
+  if (ratedByOwner && rating !== null && rating !== 'as_logged') {
+    const rated = `You rated this day ${RATING_LABELS[rating]}`;
+    const over = OVER_BURN_KCAL[rating];
+    if (committed > fullBurn + over) return `${rated}, but more than that is logged, so the log counts.`;
+    return over === 0
+      ? `${rated}, so it counts as no deficit.`
+      : `${rated}, so it counts as ${withUnit(over, unit)} over what you burnt.`;
   }
   if (result.flags.includes('unconfirmed')) return 'Includes planned meals you haven’t confirmed.';
   return null;
@@ -140,18 +165,17 @@ export type DayNote = { text: string; href: string | null };
  * first such day on Today, where food can be added or planned meals confirmed.
  */
 export function dayFlagNotes(f: WeekForecast): DayNote[] {
-  const shortDays = f.days.filter((d) => d.flags.includes('below-minimum'));
+  const missedDays = f.days.filter((d) => d.flags.includes('assumed'));
   const unconfirmedDays = f.days.filter((d) => d.flags.includes('unconfirmed'));
   const notes: DayNote[] = [];
-  if (shortDays.length > 0) {
-    const n = shortDays.length;
-    const at = countsAtMinimum(f) ? 'it' : 'your target';
+  if (missedDays.length > 0) {
+    const n = missedDays.length;
     notes.push({
       text:
         n === 1
-          ? `1 day has less than your minimum logged and is counted at ${at}.`
-          : `${n} days have less than your minimum logged and are counted at ${at}.`,
-      href: `/today?day=${shortDays[0].day}`,
+          ? '1 day has less than your minimum logged and counts as no deficit.'
+          : `${n} days have less than your minimum logged and count as no deficit.`,
+      href: `/today?day=${missedDays[0].day}`,
     });
   }
   if (unconfirmedDays.length > 0) {
