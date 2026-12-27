@@ -39,6 +39,7 @@ test('shows the recommended pace beside the owner’s own date', async ({ page }
 
 test('reads a decimal comma, and explains a target that is too low', async ({ page }) => {
   await target(page).fill('72,5');
+  await date(page).fill(''); // a goal set earlier in the run fills this in
   await expect(card(page, 'Recommended')).toBeVisible();
   await expect(card(page, 'Your date')).toHaveCount(0);
   await target(page).fill('40');

@@ -16,7 +16,12 @@ describe('goals', () => {
   afterEach(closeTestDbs);
 
   /** The worked example in the design: male, 35, 180 cm, 80 kg, losing 1 kg a week as migrated. */
-  async function ready() {
+  async function ready(startWeightKg = 80) {
+    await fillProfile(startWeightKg);
+    await setGoalPace(db, userId, 1);
+  }
+
+  async function fillProfile(startWeightKg: number) {
     await saveProfile(
       db,
       userId,
@@ -24,7 +29,7 @@ describe('goals', () => {
         sex: 'male',
         birthDate: '1991-06-15',
         heightCm: 180,
-        startWeightKg: 80,
+        startWeightKg,
         ownerFloorKcal: null,
         proteinG: null,
         fatG: null,
@@ -33,7 +38,6 @@ describe('goals', () => {
       },
       now,
     );
-    await setGoalPace(db, userId, 1);
   }
 
   const save = (choice: GoalChoice['choice'], targetWeightKg: number, targetDay: string | null = null, at = now) =>
@@ -82,6 +86,14 @@ describe('goals', () => {
     await upsertWeighIn(db, userId, '2026-12-27', 90, now); // mistyped
     await save('recommended', 72);
     await upsertWeighIn(db, userId, '2026-12-27', 80, now);
+    await save('recommended', 72);
+    expect((await listGoals(db, userId))[1]).toMatchObject({ originDay: '2026-12-27', originWeightKg: 80 });
+  });
+
+  it('takes a corrected starting weight from Settings when there is no weigh-in', async () => {
+    await ready(90); // mistyped
+    await save('recommended', 72);
+    await fillProfile(80);
     await save('recommended', 72);
     expect((await listGoals(db, userId))[1]).toMatchObject({ originDay: '2026-12-27', originWeightKg: 80 });
   });

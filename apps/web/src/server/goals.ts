@@ -8,6 +8,7 @@ import type { GoalVersion } from '@/domain/goal';
 import { planFatLoss, type GoalContext } from '@/domain/goal-plan';
 import { loadBody, type Missing } from './body';
 import { ValidationError, zodFields } from './errors';
+import { getProfile } from './profile';
 import { dayString } from './schemas';
 
 export { ValidationError } from './errors';
@@ -98,7 +99,9 @@ export async function saveGoal(db: Db, userId: string, input: GoalChoice, now: D
   const carriesOn = current?.kind === 'fat_loss' && current.originDay !== null && current.originWeightKg !== null;
   // Read again, so a first weight that was mistyped and since corrected does not stay as the start.
   const originWeightKg = carriesOn
-    ? ((await weightUpTo(db, userId, current.originDay!)) ?? current.originWeightKg)
+    ? ((await weightUpTo(db, userId, current.originDay!)) ??
+      (await getProfile(db, userId)).startWeightKg ??
+      current.originWeightKg)
     : context.weightKg;
   const values = {
     kind: 'fat_loss' as const,
