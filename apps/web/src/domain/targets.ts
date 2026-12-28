@@ -2,7 +2,7 @@ import { addDays, type Day } from './dates';
 import type { Sex } from './energy';
 import type { GoalKind } from './goal';
 
-const KCAL_PER_KG_FAT = 7700;
+export const KCAL_PER_KG_FAT = 7700;
 
 export function minOwnerFloor(sex: Sex, bmrKcal: number): number {
   return Math.max(bmrKcal, sex === 'male' ? 1500 : 1200);

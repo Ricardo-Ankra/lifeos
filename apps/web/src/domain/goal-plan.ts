@@ -64,7 +64,7 @@ export type HoldPlan = {
 const MIN_CHANGE_KG = 0.5;
 const LOWEST_BMI = 18.5;
 /** Further away than this, eating at the burn would never get there. */
-const MAX_HOLD_GAP_KG = 3;
+export const MAX_HOLD_GAP_KG = 3;
 export const LARGE_DEFICIT_KCAL = 500;
 
 type PlanInput = { targetWeightKg: number | null; targetDay: Day | null };
