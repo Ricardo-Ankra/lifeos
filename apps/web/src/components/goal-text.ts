@@ -1,3 +1,4 @@
+import type { CheckIn } from '@/domain/check-in';
 import { daysBetween, formatDate, type Day } from '@/domain/dates';
 import { formatEnergy, roundedEnergy, type EnergyUnit } from '@/domain/energy';
 import { finishDay, type GoalKind, type GoalVersion } from '@/domain/goal';
@@ -5,7 +6,7 @@ import { LARGE_DEFICIT_KCAL, type HoldPlan, type PlanOption } from '@/domain/goa
 import { leanKg, type WeighIn } from '@/domain/targets';
 
 /** A weight or pace without rounding noise: "72.5 kg", "0.98 kg". */
-function kg(n: number): string {
+export function kg(n: number): string {
   return `${Math.round(n * 100) / 100} kg`;
 }
 
@@ -98,6 +99,13 @@ export function startingFiguresNote(kind: PlanOption['kind'], hasOwnDate: boolea
     : `These are the figures to start with. They ${move} as your weight does.`;
 }
 
+/** On the Goal screen, whose figures an accepted suggestion has moved. */
+export function burnAdjustNote(burnAdjustKcal: number, unit: EnergyUnit): string | null {
+  if (burnAdjustKcal === 0) return null;
+  const size = formatEnergy(Math.abs(burnAdjustKcal), unit, 10);
+  return `Your burn here is ${size} a day ${burnAdjustKcal < 0 ? 'lower' : 'higher'} than the formula gives, from a suggestion you accepted.`;
+}
+
 /** "8 weeks from today", with "About" when it is not whole weeks. */
 export function weeksAway(today: Day, day: Day): string {
   const days = daysBetween(today, day);
@@ -118,8 +126,17 @@ export type GoalCardText = {
   body: string | null;
 };
 
-/** The goal card on Progress. `weighIns` is every weigh-in, earliest first. */
-export function goalCardText(goal: GoalVersion, weighIns: WeighIn[], weightKg: number, today: Day): GoalCardText {
+/**
+ * The goal card on Progress. `weighIns` is every weigh-in, earliest first. `suggested` is the
+ * check-in shown with it, whose advice the card then leaves out.
+ */
+export function goalCardText(
+  goal: GoalVersion,
+  weighIns: WeighIn[],
+  weightKg: number,
+  today: Day,
+  suggested: CheckIn['kind'] | null = null,
+): GoalCardText {
   const body = bodyLine(weighIns, goal.originDay);
   const { targetWeightKg: target, targetDay, originWeightKg: origin } = goal;
   const title = KIND_TITLES[goal.kind];
@@ -141,7 +158,7 @@ export function goalCardText(goal: GoalVersion, weighIns: WeighIn[], weightKg: n
     from: origin === null ? null : kg(origin),
     to: kg(target),
     headline: percent === null ? kg(weightKg) : `${kg(weightKg)}, ${percent}% there`,
-    detail: goalDetail(goal, target, targetDay, weighIns, weightKg, today),
+    detail: goalDetail(goal, target, targetDay, weighIns, weightKg, today, suggested),
     body,
   };
 }
@@ -153,6 +170,7 @@ function goalDetail(
   weighIns: WeighIn[],
   weightKg: number,
   today: Day,
+  suggested: CheckIn['kind'] | null,
 ): string {
   const gaining = goal.kind === 'muscle_gain';
   const there = (weight: number) => (gaining ? weight >= target : weight <= target);
@@ -160,10 +178,13 @@ function goalDetail(
     const lastTwo = weighIns.slice(-2);
     // One weigh-in can be a dry day, so it takes two in a row.
     return lastTwo.length === 2 && lastTwo.every((w) => there(w.weightKg))
-      ? `You have reached ${kg(target)}. Change your goal to Maintain to hold it.`
+      ? `You have reached ${kg(target)}.${suggested === 'reached' ? '' : ' Change your goal to Maintain to hold it.'}`
       : `One more weigh-in at ${kg(target)} or ${gaining ? 'over' : 'under'} and you are there.`;
   }
-  if (today > targetDay) return `Your target date, ${formatDate(targetDay)}, has passed. Set a new one.`;
+  if (today > targetDay) {
+    return `Your target date, ${formatDate(targetDay)}, has passed.${suggested === 'date_passed' ? '' : ' Set a new one.'}`;
+  }
+  if (suggested === 'late') return `Target ${formatDate(targetDay)}.`;
   // Counted from when the weight was taken: counting from today would lose a day every day until the next weigh-in.
   const weighedOn = weighIns.at(-1)?.day ?? goal.startDay;
   const finish = finishDay(goal, weightKg, target, weighedOn > goal.startDay ? weighedOn : goal.startDay);

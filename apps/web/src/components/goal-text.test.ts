@@ -3,7 +3,7 @@ import type { Day } from '@/domain/dates';
 import type { GoalVersion } from '@/domain/goal';
 import { planFatLoss, planMaintenance, planMuscleGain, type GoalContext } from '@/domain/goal-plan';
 import type { WeighIn } from '@/domain/targets';
-import { goalCardText, goalSummary, holdText, optionText, startingFiguresNote, weeksAway } from './goal-text';
+import { burnAdjustNote, goalCardText, goalSummary, holdText, optionText, startingFiguresNote, weeksAway } from './goal-text';
 
 const goal = (over: Partial<GoalVersion>): GoalVersion => ({
   kind: 'fat_loss',
@@ -14,6 +14,8 @@ const goal = (over: Partial<GoalVersion>): GoalVersion => ({
   targetDay: null,
   paceKind: 'fixed',
   paceValue: 1,
+  burnAdjustKcal: 0,
+  hiddenUntil: null,
   ...over,
 });
 
@@ -206,6 +208,21 @@ describe('goalCardText', () => {
     expect(card([w('2027-04-11', 73)], '2027-04-11').detail).toContain('On course for');
   });
 
+  it('leaves the advice to a suggestion that gives it', () => {
+    const there = [w('2027-04-08', 72), w('2027-04-15', 71.8)];
+    const late = [w('2027-04-12', 73)];
+    const detail = (weighIns: WeighIn[], suggested: Parameters<typeof goalCardText>[4]) =>
+      goalCardText(recommended, weighIns, weighIns.at(-1)!.weightKg, '2027-04-15', suggested).detail;
+    expect(detail(there, 'reached')).toBe('You have reached 72 kg.');
+    expect(detail(late, 'date_passed')).toBe('Your target date, 11 Apr 2027, has passed.');
+    // The suggestion names a day by the scale, so the card leaves out the one by the plan.
+    expect(goalCardText(recommended, [w('2027-02-14', 76.4)], 76.4, '2027-02-14', 'late').detail).toBe('Target 11 Apr 2027.');
+    for (const other of [null, 'burn', 'few_logs'] as const) {
+      expect(detail(there, other)).toBe('You have reached 72 kg. Change your goal to Maintain to hold it.');
+      expect(detail(late, other)).toBe('Your target date, 11 Apr 2027, has passed. Set a new one.');
+    }
+  });
+
   it('asks the goal carried over from before for a target', () => {
     expect(card([w('2027-01-03', 81)], '2027-01-03', goal({}))).toEqual({
       title: 'Fat loss', progress: null, from: null, to: null, headline: 'Losing 1 kg a week', detail: 'Set a target weight.', body: null,
@@ -276,4 +293,14 @@ describe('goalCardText', () => {
       expect(body([w('2026-12-20', 80, 20, 36), latest], goal({}))).toBe('Body fat 18.1%, lean 62.6 kg, muscle 35.4 kg');
     });
   });
+});
+
+it('says how far an accepted suggestion moved the burn', () => {
+  expect(burnAdjustNote(-250, 'kcal')).toBe(
+    'Your burn here is 250 kcal a day lower than the formula gives, from a suggestion you accepted.',
+  );
+  expect(burnAdjustNote(100, 'kj')).toBe(
+    'Your burn here is 420 kJ a day higher than the formula gives, from a suggestion you accepted.',
+  );
+  expect(burnAdjustNote(0, 'kcal')).toBeNull();
 });

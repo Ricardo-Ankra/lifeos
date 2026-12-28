@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useState, useTransition } from 'react';
 import { attempt, TRY_AGAIN } from '@/components/attempt';
-import { holdText, optionText, startingFiguresNote, weeksAway } from '@/components/goal-text';
+import { burnAdjustNote, holdText, optionText, startingFiguresNote, weeksAway } from '@/components/goal-text';
 import { MoreDetail } from '@/components/more-detail';
 import { errorText, fieldLabel, input, noteText, panel, primaryButton, secondaryButton, sectionTitle } from '@/components/ui';
 import { useOnline } from '@/components/use-online';
@@ -74,6 +74,7 @@ export function GoalForm({ screen }: { screen: GoalScreen }) {
         : null;
   const { proteinG, fatG, carbsG } = context.typed;
   const hasTyped = proteinG !== null || fatG !== null || carbsG !== null;
+  const burnNote = burnAdjustNote(current?.burnAdjustKcal ?? 0, unit);
   const weighInAge = weighedOn === null ? null : daysBetween(weighedOn, today);
 
   const change = (over: Partial<Boxes>) => {
@@ -206,6 +207,7 @@ export function GoalForm({ screen }: { screen: GoalScreen }) {
           )}
           {kind !== 'fat_loss' && <p className={noteText}>Workouts add to what you can eat that day.</p>}
           {recommended && <p className={noteText}>{startingFiguresNote(recommended.kind, own !== null)}</p>}
+          {burnNote && <p className={noteText}>{burnNote}</p>}
           {hasTyped && <p className={noteText}>Protein, fat or carbs you typed in Settings are used here.</p>}
         </div>
       )}

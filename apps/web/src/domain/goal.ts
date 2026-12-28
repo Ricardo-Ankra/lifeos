@@ -18,6 +18,10 @@ export type GoalVersion = {
   paceKind: PaceKind;
   /** Percent of body weight a week, or kg a week. */
   paceValue: number;
+  /** kcal a day added to the estimated burn, or taken off when below zero. Only an accepted suggestion changes it. */
+  burnAdjustKcal: number;
+  /** The first day a suggestion may show again, or null. */
+  hiddenUntil: Day | null;
 };
 
 export const RECOMMENDED_LOSS_PERCENT = 0.7;

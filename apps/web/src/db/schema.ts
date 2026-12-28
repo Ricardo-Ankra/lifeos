@@ -110,6 +110,10 @@ export const goal = pgTable(
     paceKind: goalPaceKindEnum('pace_kind').notNull(),
     // Percent of body weight a week, or kg a week.
     paceValue: doublePrecision('pace_value').notNull(),
+    // kcal a day added to the estimated burn, or taken off when below zero.
+    burnAdjustKcal: integer('burn_adjust_kcal').notNull().default(0),
+    // The first day a check-in may suggest something again.
+    hiddenUntil: date('suggestions_hidden_until', { mode: 'string' }),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.startDay] })],
