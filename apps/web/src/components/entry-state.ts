@@ -1,3 +1,4 @@
+import { logDayFor, type Day } from '@/domain/dates';
 import { kcalToKj, type EnergyUnit } from '@/domain/energy';
 
 /** What a food log just stored, so the panel can say so and offer an undo. */
@@ -35,4 +36,14 @@ export function typedValue(
 ): string {
   if (entry.enteredUnit === unit) return String(entry.enteredValue);
   return String(Math.round(unit === 'kj' ? kcalToKj(entry.kcal) : entry.kcal));
+}
+
+/**
+ * The time to show for a workout: when it was logged, or for a gym session (which has a `startedAt`)
+ * when it began, since it may be sent days later. Null when it began on another day than it is on:
+ * a session logged for an earlier day does not say when on that day it was.
+ */
+export function workoutTime({ day, createdAt, startedAt }: { day: Day; createdAt: Date; startedAt: Date | null }): Date | null {
+  if (startedAt === null) return createdAt;
+  return logDayFor(startedAt) === day ? startedAt : null;
 }

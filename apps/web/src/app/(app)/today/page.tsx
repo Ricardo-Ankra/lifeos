@@ -4,11 +4,12 @@ import type { ReactNode } from 'react';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
-import { dayArrows } from '@/components/day-arrows';
+import { dayArrows, dayHref } from '@/components/day-arrows';
 import { DayRatingPicker } from '@/components/day-rating';
 import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
 import { FoodRow, WorkoutRow } from '@/components/entry-forms';
+import { workoutTime } from '@/components/entry-state';
 import {
   DayNoteLine,
   dayFlagNotes,
@@ -19,6 +20,7 @@ import {
   pastDayTarget,
   WeekPill,
 } from '@/components/forecast-strip';
+import { GymStatus } from '@/components/gym/gym-status';
 import { BackIcon, ChevronIcon } from '@/components/icons';
 import { SettingsLink } from '@/components/settings-link';
 import { MacroPanel } from '@/components/macro-panel';
@@ -44,9 +46,6 @@ import { listWorkouts } from '@/server/workouts';
 
 const arrowPill =
   'inline-flex min-h-11 items-center gap-1 rounded-full bg-panel px-4 text-[0.9375rem] font-bold text-ink hover:bg-sunken';
-
-/** Where a day opens: today has the plain address, so it stays the one saved for offline use. */
-const dayHref = (day: Day, today: Day) => (day === today ? '/today' : `/today?day=${day}`);
 
 /** Today, or a day gone by, with arrows to step through the days. Days ahead stay on the Week tab. */
 function Header({ day, today }: { day: Day; today: Day }) {
@@ -251,6 +250,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <main className={`flex flex-1 flex-col gap-6 ${pagePad}`}>
           <Header day={day} today={today} />
           <ProfileGate missing={week.missing} />
+          <GymStatus />
         </main>
         <DayWatch renderedDay={today} />
         <BottomTabs active="today" />
@@ -290,7 +290,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // One list in the order things happened, like a statement.
   const entries = [
     ...food.map((f) => ({ kind: 'food' as const, at: f.loggedAt.getTime(), f })),
-    ...workouts.map((w) => ({ kind: 'workout' as const, at: w.createdAt.getTime(), w })),
+    ...workouts.map((w) => ({ kind: 'workout' as const, at: (workoutTime(w) ?? w.createdAt).getTime(), w })),
   ].sort((a, b) => a.at - b.at);
 
   return (
@@ -338,8 +338,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           )}
         </MacroPanel>
 
+        <GymStatus />
+
         {/* Keyed by day, so an open form never carries one day's choice into another. */}
-        <QuickAdd key={day} unit={unit} defaultDay={day} recipes={recipes} room={outlook === null ? null : dayHeadline(outlook, unit).room} eatOut={!past} />
+        <QuickAdd key={day} unit={unit} defaultDay={day} recipes={recipes} room={outlook === null ? null : dayHeadline(outlook, unit).room} isToday={!past} />
 
         <PlannedMeals items={plannedToday} eaters={eaters} unit={unit} today={today} />
 
@@ -402,7 +404,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                       isEstimate: e.w.isEstimate,
                       activity: e.w.activity,
                       day: e.w.day,
-                      loggedAt: e.w.createdAt.toISOString(),
+                      at: workoutTime(e.w)?.toISOString() ?? null,
+                      gymSessionId: e.w.gymSessionId,
                     }}
                   />
                 ),

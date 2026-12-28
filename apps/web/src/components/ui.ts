@@ -33,8 +33,13 @@ export const dangerButton =
 
 export const fieldLabel = 'flex flex-col gap-1.5 text-sm font-semibold text-muted';
 
-export const input =
-  'min-h-12 w-full rounded-2xl border-0 bg-sunken px-4 text-base font-semibold text-ink outline-none ring-[1.5px] ring-transparent transition-shadow placeholder:font-medium focus:bg-panel focus:ring-ink aria-[invalid=true]:bg-danger-soft aria-[invalid=true]:ring-danger';
+const inputBase =
+  'min-h-12 w-full rounded-2xl border-0 bg-sunken text-base font-semibold text-ink outline-none ring-[1.5px] ring-transparent transition-shadow placeholder:font-medium focus:bg-panel focus:ring-ink aria-[invalid=true]:bg-danger-soft aria-[invalid=true]:ring-danger';
+
+export const input = `${inputBase} px-4`;
+
+/** A short figure in a row with others, such as a set's weight and reps. */
+export const tightInput = `${inputBase} min-w-0 px-2 text-center`;
 
 export const errorText = 'text-sm font-semibold text-danger';
 

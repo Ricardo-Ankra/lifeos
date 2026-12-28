@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { shopSeedDay } from '../src/db/e2e-seed';
-import { logDayFor } from '../src/domain/dates';
+import { addDays, logDayFor } from '../src/domain/dates';
 import { PWA_STORAGE_STATE } from './test-owner';
 import { setProfile } from './profile';
 
@@ -39,7 +39,11 @@ test('Today, Week and Progress show their last-loaded content offline, other scr
 
   await page.goto('/settings');
   await expect(page.getByRole('heading', { name: 'You’re offline.' })).toBeVisible();
-  await expect(page.getByText('Today, Week and Progress show what was last loaded; changes need a connection.')).toBeVisible();
+  await expect(
+    page.getByText(
+      'Today, Week and Progress show what was last loaded, and you can still log a gym session. Other changes need a connection.',
+    ),
+  ).toBeVisible();
 });
 
 test('Week loads offline after one online visit, and its Add buttons are disabled', async ({ page, context }) => {
@@ -176,4 +180,160 @@ test('a confirm made offline syncs', async ({ page, context }) => {
   await expect(row).toContainText('Logged');
   await page.reload();
   await expect(breakfast.getByRole('button', { name: /Overnight oats/ })).toContainText('Logged');
+});
+
+const gymStatus = (page: Page) => page.getByRole('region', { name: 'Gym sessions' });
+const entryRow = (page: Page, name: string) => page.getByRole('listitem').filter({ hasText: name });
+
+/** Also waits for the copy, which the worker saves after the page has opened, once it has every script. */
+async function loadGymForOffline(page: Page) {
+  await loadForOffline(page, '/gym');
+  await expect.poll(() => page.evaluate(async () => (await caches.match('/gym')) !== undefined)).toBe(true);
+}
+
+/** From Today to the session screen, the way the owner gets there. */
+async function openGym(page: Page) {
+  await page.goto('/today');
+  await page.getByRole('button', { name: 'Add workout', expanded: false }).click();
+  await page.getByRole('link', { name: 'Start a gym session' }).click();
+  await expect(page.getByRole('heading', { name: 'Start a session', level: 1 })).toBeVisible();
+}
+
+/** An empty session with one ticked set of 100 kg x 5, in an exercise LifeOS does not know. */
+async function logSet(page: Page, session: string, exercise: string) {
+  await page.getByRole('button', { name: 'Start empty' }).click();
+  await page.getByLabel('Session name').fill(session);
+  await page.getByRole('button', { name: 'Add exercise' }).click();
+  await page.getByRole('searchbox', { name: 'Find an exercise' }).fill(exercise);
+  await page.getByRole('button', { name: 'Weighted', exact: true }).click();
+  await page.getByLabel(`${exercise} set 1 weight (kg)`).fill('100');
+  await page.getByLabel(`${exercise} set 1 reps`).fill('5');
+  await page.getByRole('checkbox', { name: `${exercise} set 1 done` }).check();
+}
+
+/** Finishes the session on the screen, without a connection. */
+async function finishOffline(page: Page) {
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await page.getByLabel('Minutes').fill('40');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  await expect(page.getByText('Waiting to send', { exact: true })).toBeVisible();
+}
+
+/** Deletes a sent session from its row on Today, which must be the only one of that name. */
+async function deleteSession(page: Page, row: Locator) {
+  await expect(row).toHaveCount(1);
+  await row.getByRole('link').click();
+  await page.getByRole('button', { name: 'Delete session' }).click();
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(row).toHaveCount(0);
+}
+
+test('a gym session is logged offline, counts as history, and is sent once there is a connection', async ({
+  page,
+  context,
+}) => {
+  test.slow(); // many page loads
+  await setProfile(page);
+  await loadGymForOffline(page);
+  await page.goto('/today');
+  await expect(page.locator('dt:has-text("Eaten")')).toBeVisible();
+
+  await context.setOffline(true);
+  await openGym(page);
+  await logSet(page, 'Offline legs', 'Hack squat');
+  await finishOffline(page);
+  await page.getByRole('link', { name: 'Back to Today' }).click();
+  await expect(gymStatus(page)).toContainText('Offline legs · Waiting to send');
+  await page.reload();
+  await expect(gymStatus(page)).toContainText('Offline legs · Waiting to send');
+
+  await openGym(page);
+  await page.getByRole('button', { name: /^Offline legs/ }).click();
+  await expect(page.getByText('last: 100 kg x 5')).toBeVisible();
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.getByRole('button', { name: 'Discard session' }).click();
+  await expect(page.getByRole('heading', { name: 'Start a session', level: 1 })).toBeVisible();
+
+  // An earlier day needs a connection, so it is never answered with today's screen.
+  await page.goto(`/gym?day=${addDays(logDayFor(new Date()), -1)}`);
+  await expect(page.getByRole('heading', { name: 'You’re offline.' })).toBeVisible();
+
+  await page.goto('/today');
+  await expect(gymStatus(page)).toContainText('Waiting to send');
+  await context.setOffline(false);
+  await expect(gymStatus(page)).toHaveCount(0);
+  await expect(entryRow(page, 'Offline legs')).toHaveCount(1);
+  await page.reload();
+  await deleteSession(page, entryRow(page, 'Offline legs'));
+});
+
+test('a gym session in progress outlives closing the app offline, and its summary fills in once sent', async ({
+  page,
+  context,
+}) => {
+  test.slow(); // many page loads
+  await setProfile(page);
+  await loadGymForOffline(page);
+  await page.goto('/today');
+  await context.setOffline(true);
+  await openGym(page);
+  await logSet(page, 'Offline push', 'Landmine press');
+
+  await page.close();
+  const reopened = await context.newPage();
+  await reopened.goto('/today');
+  await gymStatus(reopened).getByRole('link', { name: 'Continue' }).click();
+  await expect(reopened.getByLabel('Session name')).toHaveValue('Offline push');
+  await expect(reopened.getByLabel('Landmine press set 1 weight (kg)')).toHaveValue('100');
+  await expect(reopened.getByRole('checkbox', { name: 'Landmine press set 1 done' })).toBeChecked();
+
+  await finishOffline(reopened);
+  await expect(reopened.getByText('worked out once sent')).toBeVisible();
+  await context.setOffline(false);
+  await expect(reopened.getByText('Saved', { exact: true })).toBeVisible();
+  await expect(reopened.getByText(/^[\d,]+ kcal, estimated$/)).toBeVisible();
+  await reopened.getByRole('link', { name: 'Back to Today' }).click();
+  await deleteSession(reopened, entryRow(reopened, 'Offline push'));
+});
+
+test('a gym session finished offline is sent when the app is opened again with a connection', async ({ page, context }) => {
+  await setProfile(page);
+  await loadGymForOffline(page);
+  await context.setOffline(true);
+  await page.goto('/gym');
+  await logSet(page, 'Offline pull', 'Meadows row');
+  await finishOffline(page);
+  await page.close();
+
+  await context.setOffline(false);
+  const reopened = await context.newPage();
+  await reopened.goto('/today');
+  await expect(entryRow(reopened, 'Offline pull')).toHaveCount(1);
+  await expect(gymStatus(reopened)).toHaveCount(0);
+  await reopened.reload();
+  await deleteSession(reopened, entryRow(reopened, 'Offline pull'));
+});
+
+test('a refused gym session opens to be fixed offline', async ({ page, context }) => {
+  await setProfile(page);
+  await loadGymForOffline(page);
+  await context.setOffline(true);
+  await page.goto('/gym');
+  await logSet(page, 'Offline arms', 'Drag curl');
+  await finishOffline(page);
+  // The server's refusal, put on the phone as if it had come before the connection went.
+  await page.evaluate(() => {
+    const key = 'lifeos-gym-waiting';
+    const kept = JSON.parse(localStorage.getItem(key)!);
+    kept.waiting[0].refused = 'Refused for the test.';
+    localStorage.setItem(key, JSON.stringify(kept));
+  });
+
+  await page.goto('/gym');
+  const id = await page.evaluate(() => JSON.parse(localStorage.getItem('lifeos-gym-waiting')!).waiting[0].session.id);
+  await page.goto(`/gym?fix=${id}`);
+  await expect(page.getByRole('heading', { name: 'You’re offline.' })).toHaveCount(0);
+  await expect(page.getByText('Refused for the test.')).toBeVisible();
+  await expect(page.getByLabel('Session name')).toHaveValue('Offline arms');
 });
