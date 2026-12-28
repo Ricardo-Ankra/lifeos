@@ -61,7 +61,7 @@ export function checkInText(c: CheckIn, unit: EnergyUnit): CheckInText {
     case 'burn_limit':
       return {
         title: 'The scale and your log still disagree',
-        text: `Your estimated burn has already been changed by ${formatEnergy(CHECK_IN.maxAdjustKcal, unit, 10)} a day, the most LifeOS will do. Check that everything you eat is logged.`,
+        text: `Your estimated burn has already been changed by ${formatEnergy(CHECK_IN.maxAdjustKcal, unit, 10)} a day, the most LifeOS will do. ${c.lowered ? 'Check that everything you eat is logged.' : 'Check that your portions are not logged as bigger than they are.'}`,
         action: 'none',
       };
     case 'few_logs': {

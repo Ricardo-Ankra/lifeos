@@ -184,6 +184,7 @@ function goalDetail(
   if (today > targetDay) {
     return `Your target date, ${formatDate(targetDay)}, has passed.${suggested === 'date_passed' ? '' : ' Set a new one.'}`;
   }
+  if (suggested === 'late') return `Target ${formatDate(targetDay)}.`;
   // Counted from when the weight was taken: counting from today would lose a day every day until the next weigh-in.
   const weighedOn = weighIns.at(-1)?.day ?? goal.startDay;
   const finish = finishDay(goal, weightKg, target, weighedOn > goal.startDay ? weighedOn : goal.startDay);

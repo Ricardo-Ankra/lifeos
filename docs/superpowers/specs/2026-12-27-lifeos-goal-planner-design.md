@@ -242,6 +242,8 @@ shows about 350. Lower your estimated burn by 250 kcal a day?
 
 **What it compares.** The weigh-ins since the later of the goal's origin plus 7 days (the first week is mostly water) and 56 days ago. A straight line through them gives the actual change per week. The logged balance is the average daily deficit or surplus the app counted from the first of those weigh-ins to the last, recalculated with the burn adjustment now in force so an accepted change is not suggested twice.
 
+The two are compared weigh-in by weigh-in: the loss logged so far is added back to each weight, and the slope of a line through the results is the gap. A log that explains the scale gives a level line however unevenly the days went, so a holiday or a run of big days does not look like a wrong burn **(my call, step 3 review)**.
+
 Days counted on the automatic rule are a guess: they earn no deficit, but nobody knows what was eaten. So the balance is worked out twice, once with those days as counted and once leaving them out. The app speaks only when both versions pass the rules below and point the same way, and it uses the smaller gap **(my call)**. Without this, ten missed days in six weeks could look like a wrong burn estimate. Days the owner rated count as rated in both. The card quotes the version it used.
 
 **When it may speak.** All of these:
@@ -269,9 +271,11 @@ With weekly weigh-ins the first possible suggestion comes about five weeks after
 - "Leave it" hides suggestions for 14 days.
 - Accepting a new burn, date or pace also waits 14 days before the next suggestion, so one change can settle. Changing the kind of goal ends the wait **(my call, step 3)**.
 - The date row also needs the log to say the date will be missed. A slow trend that the log does not explain can be water **(my call, step 3)**.
+- The date row starts from the line and not from the last weigh-in, and the weight has to be short of the target on the 14th day after the date by more than 1.5 times the line's likely error. One watery weigh-in is not a missed date **(my call, step 3 review)**.
+- The date row and the "off plan" card use only the weeks since the goal was last changed, and wait for 5 weigh-ins over 28 days of them. A new date or pace is not judged by the weeks before it **(my call, step 3 review)**.
 - The balance covers the day of the first weigh-in up to the day before the last **(my call, step 3)**.
 - The lean row looks at every reading since a week after the goal's origin, not only the last 56 days, because monthly scans would never give four **(my call, step 3)**.
-- At the 500 kcal limit with the gap still there, the card says so with no button **(my call, step 3)**.
+- At the 500 kcal limit with the gap still there, the card says so with no button, and says what to check: food left out when the burn was lowered, portions logged too large when it was raised **(my call, step 3)**.
 - 0.6 kg, 1.5, 40% and the caps are starting guesses, kept in one place **(my call)**.
 
 ## Other cases

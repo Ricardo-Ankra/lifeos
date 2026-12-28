@@ -42,8 +42,10 @@ const rows: [CheckIn, string, string, 'accept' | 'goal' | 'none'][] = [
   [{ ...lean, targetWeightKg: null, day: null }, LEAN, LEAN_TEXT, 'accept'],
   [{ kind: 'drifted', targetWeightKg: 80 }, 'Your weight has moved',
     'Your goal is to hold 80 kg, and your last two weigh-ins are both more than 3 kg from it. Set a new goal.', 'goal'],
-  [{ kind: 'burn_limit' }, 'The scale and your log still disagree',
+  [{ kind: 'burn_limit', lowered: true }, 'The scale and your log still disagree',
     'Your estimated burn has already been changed by 500 kcal a day, the most LifeOS will do. Check that everything you eat is logged.', 'none'],
+  [{ kind: 'burn_limit', lowered: false }, 'The scale and your log still disagree',
+    'Your estimated burn has already been changed by 500 kcal a day, the most LifeOS will do. Check that your portions are not logged as bigger than they are.', 'none'],
   [{ kind: 'few_logs', unlogged: 12, days: 42, scale: 'behind' }, FEW,
     "The scale is behind the plan, but 12 of 42 days have no full log, so the app can't tell why.", 'none'],
   [{ kind: 'few_logs', unlogged: 12, days: 42, scale: 'ahead' }, FEW,
@@ -63,6 +65,6 @@ describe('checkInText', () => {
     );
     // The gap alone would round to 1,060 kJ, but the change is 250 kcal.
     expect(checkInText(burn(600, 254, -250), 'kj').text).toContain('shows about 1,460 kJ. Lower your estimated burn by 1,050 kJ');
-    expect(checkInText({ kind: 'burn_limit' }, 'kj').text).toContain('changed by 2,090 kJ a day');
+    expect(checkInText({ kind: 'burn_limit', lowered: true }, 'kj').text).toContain('changed by 2,090 kJ a day');
   });
 });

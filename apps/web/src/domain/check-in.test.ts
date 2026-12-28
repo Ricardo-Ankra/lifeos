@@ -13,10 +13,10 @@ const gain = { kind: 'muscle_gain', targetWeightKg: 82, targetDay: '2027-05-02',
 /** n weekly weigh-ins from 79.4 kg on a straight line that a daily deficit of `scale` gives. */
 const weekly = (n: number, scale: number, from = '2027-01-03'): WeighIn[] =>
   Array.from({ length: n }, (_, i) => ({ day: addDays(from, 7 * i), weightKg: 79.4 - (scale * 7 * i) / 7700 }));
-/** n days at a deficit; the first `automatic` of them unlogged at 0, the next `rated` rated by the owner. */
+/** n days at a deficit, up to 13 Feb; the first `automatic` of them unlogged at 0, the next `rated` rated by the owner. */
 const log = (n: number, deficitKcal: number, automatic = 0, rated = 0): BalanceDay[] =>
   Array.from({ length: n }, (_, i) => ({
-    day: addDays('2027-01-03', i),
+    day: addDays('2027-02-14', i - n),
     deficitKcal: i < automatic ? 0 : deficitKcal,
     fullLog: i >= automatic + rated,
     automatic: i < automatic,
@@ -42,11 +42,13 @@ describe('the burn', () => {
     expect(find({ logged, goal: { burnAdjustKcal } })).toMatchObject({ kind: 'burn', weeks: 6, changeKcal,
       loggedKcal: expect.closeTo(logged, 6), gapKcal: expect.closeTo(logged - 350, 6) });
   });
-  it('says so at the limit', () => expect(find({ goal: { burnAdjustKcal: -500 } })).toEqual({ kind: 'burn_limit' }));
+  it('says so at the limit', () => expect(find({ goal: { burnAdjustKcal: -500 } })).toEqual({ kind: 'burn_limit', lowered: true }));
+  it('says which way at the other limit', () =>
+    expect(find({ logged: 100, goal: { burnAdjustKcal: 500 } })).toEqual({ kind: 'burn_limit', lowered: false }));
   it('ignores a gap inside the noise', () => expect(find({ logged: 530 })?.kind).toBe('late'));
   it('works on maintenance too', () => expect(find({ goal: hold, scale: 250, logged: 0 })).toMatchObject({ kind: 'burn', changeKcal: 250 }));
   it('uses the smaller gap when some days are a guess', () =>
-    expect(find({ days: log(42, 600, 2) })).toMatchObject({ kind: 'burn', loggedKcal: expect.closeTo(571.43, 2), changeKcal: -220 }));
+    expect(find({ days: log(42, 600, 2) })).toMatchObject({ kind: 'burn', loggedKcal: expect.closeTo(571.43, 2), changeKcal: -230 }));
   it('says nothing when the missed days could explain it', () => expect(find({ days: log(42, 600, 10) })).toBeNull());
   it('counts a rated day as rated in both', () => expect(find({ days: log(42, 600, 0, 10) })).toMatchObject({ changeKcal: -250 }));
 });
@@ -102,9 +104,10 @@ describe('the target', () => {
   });
   it('moves the date when the scale and the log both say late', () => {
     expect(find({ logged: 350 })).toMatchObject({ kind: 'late', weeks: 6, targetDay: '2027-04-11', day: '2027-06-15', paceKg: expect.closeTo(0.31766, 4) });
-    expect(find({ scale: 500, logged: 500 })).toMatchObject({ kind: 'late', day: '2027-04-27' }); // 16 days late
-    expect(find({ scale: 520, logged: 520 })).toBeNull(); // 12 days late
-    expect(find({ scale: -120, logged: -120, goal: gain })).toMatchObject({ kind: 'late', day: '2027-06-19' });
+    // 14 days late, and by more than the 0.61 kg the line itself may be out
+    expect(find({ scale: 460, logged: 460 })).toMatchObject({ kind: 'late', day: '2027-05-07' }); // 0.71 kg short on 25 Apr
+    expect(find({ scale: 470, logged: 470 })).toBeNull(); // 0.56 kg short
+    expect(find({ scale: -120, logged: -120, goal: { ...gain, targetWeightKg: 83 } })).toMatchObject({ kind: 'late', day: '2027-08-22' });
   });
   it('leaves a slow scale alone when the log is on time', () =>
     expect(find({ weighIns: weekly(5, 350, '2027-01-17'), days: log(28, 620), goal: { targetDay: '2027-05-01' } })).toBeNull());
@@ -119,9 +122,9 @@ describe('the target', () => {
     expect(find({ weighIns: there, logged: 0, goal: { targetWeightKg: 79 } })).toBeNull();
   });
   it('waits for the next weigh-in when the trend from an old one would need too fast a pace now', () =>
-    // 0.95 kg a week, 3.4 kg to go, last weighed 10 days ago: 16 days are left for it
+    // 0.95 kg a week, 3.9 kg to go, last weighed 10 days ago: 19 days are left for it
     expect(
-      find({ scale: 1045, logged: 1045, today: '2027-02-24', goal: { targetWeightKg: 70.3, targetDay: '2027-02-24' } }),
+      find({ scale: 1045, logged: 1045, today: '2027-02-24', goal: { targetWeightKg: 69.8, targetDay: '2027-02-24' } }),
     ).toBeNull());
   it.each([[76.9, 76.8, true], [77, 76.8, false], [83.1, 76.8, false]])('held at 80, %f then %f drifted: %s', (a, b, yes) =>
     expect(find({ ...lastTwo(a, b), goal: hold })).toEqual(yes ? { kind: 'drifted', targetWeightKg: 80 } : null));
@@ -147,3 +150,61 @@ describe('lean mass', () => {
 
 it.each([[[]], [[{ day: today, weightKg: 79 }]]])('has nothing to say with %j', (weighIns) =>
   expect(find({ weighIns, days: [] })).toBeNull());
+
+describe('eating that is not even', () => {
+  const kcal = (from: number, to: number, special: number) =>
+    Array.from({ length: 56 }, (_, i) => (i >= from && i < to ? special : 600));
+  /** A weigh-in every `step` days for 8 weeks that follows the log exactly. */
+  const perfect = (deficits: number[], step: number) => {
+    const start = addDays(today, -56);
+    const days = deficits.map((deficitKcal, i): BalanceDay => ({ day: addDays(start, i), deficitKcal, fullLog: deficitKcal === 600, automatic: false }));
+    const weighIns: WeighIn[] = [];
+    for (let i = 0; i <= 56; i += step) {
+      weighIns.push({ day: addDays(start, i), weightKg: 79.4 - deficits.slice(0, i).reduce((a, b) => a + b, 0) / 7700 });
+    }
+    return { weighIns, days, goal: { startDay: '2026-11-01', originDay: '2026-11-01', targetDay: '2027-06-30' } };
+  };
+  it.each([
+    ['ten blowout days in the middle', kcal(23, 33, -1000), 7],
+    ['the same, weighed daily', kcal(23, 33, -1000), 1],
+    ['ten blowout days at the end', kcal(46, 56, -1000), 7],
+    ['the same, weighed daily', kcal(46, 56, -1000), 1],
+    ['ten big days at the start, weighed daily', kcal(0, 10, -500), 1],
+  ])('is no fault of the burn: %s', (_, deficits, step) => expect(find(perfect(deficits, step))?.kind).not.toBe('burn'));
+  it('still finds a burn that is off', () => {
+    const { weighIns, days, goal } = perfect(kcal(23, 33, -1000), 1);
+    const slower = weighIns.map((w, i) => ({ ...w, weightKg: w.weightKg + (i * 200) / 7700 }));
+    expect(find({ weighIns: slower, days, goal })).toMatchObject({ kind: 'burn', changeKcal: -200, gapKcal: expect.closeTo(200, 6) });
+  });
+});
+
+describe('one watery weigh-in', () => {
+  it('does not make a goal on plan late', () => {
+    // 80 to 84 kg at the recommended pace, log and scale on plan, but the last weigh-in 0.6 kg low
+    const weighIns = weekly(7, -220).map((w, i) => (i === 6 ? { ...w, weightKg: w.weightKg - 0.6 } : w));
+    const slow = { ...gain, targetWeightKg: 83.4, targetDay: addDays('2027-01-03', 141) };
+    expect(find({ weighIns, logged: -220, goal: slow })).toBeNull();
+  });
+  it('does not put a slow loss out of reach', () => {
+    const weighIns = weekly(7, 275).map((w, i) => (i === 6 ? { ...w, weightKg: w.weightKg + 0.6 } : w));
+    const slow = { paceKind: 'fixed', paceValue: 0.25, targetDay: addDays('2027-01-03', 208) } as const;
+    expect(find({ weighIns, logged: 275, goal: slow })).toBeNull();
+  });
+});
+
+describe('a goal changed part-way', () => {
+  const since = (startDay: Day) => ({ startDay });
+  it('is not called late by weeks from before the change', () => {
+    expect(find({ logged: 350, goal: since(today) })).toBeNull();
+    // Four weeks and five weigh-ins of its own are enough.
+    expect(find({ logged: 350, goal: since('2027-01-17') })).toMatchObject({ kind: 'late', weeks: 4 });
+    expect(find({ logged: 350, goal: since('2027-01-18') })).toBeNull();
+  });
+  it('is not held against the log or the scale from before it either', () => {
+    expect(find({ scale: 200, days: log(42, 600, 0, 12), goal: since('2027-01-18') })).toBeNull();
+    // The 12 days with no full log came before 17 Jan, bar none after it.
+    expect(find({ scale: 200, days: log(42, 200, 0, 12), goal: since('2027-01-17') })).toMatchObject({ kind: 'late', weeks: 4 });
+  });
+  it('still has its burn checked over every week, since that is about the person', () =>
+    expect(find({ goal: since(today) })).toMatchObject({ kind: 'burn', weeks: 6, changeKcal: -250 }));
+});

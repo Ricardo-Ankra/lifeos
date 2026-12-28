@@ -215,6 +215,8 @@ describe('goalCardText', () => {
       goalCardText(recommended, weighIns, weighIns.at(-1)!.weightKg, '2027-04-15', suggested).detail;
     expect(detail(there, 'reached')).toBe('You have reached 72 kg.');
     expect(detail(late, 'date_passed')).toBe('Your target date, 11 Apr 2027, has passed.');
+    // The suggestion names a day by the scale, so the card leaves out the one by the plan.
+    expect(goalCardText(recommended, [w('2027-02-14', 76.4)], 76.4, '2027-02-14', 'late').detail).toBe('Target 11 Apr 2027.');
     for (const other of [null, 'burn', 'few_logs'] as const) {
       expect(detail(there, other)).toBe('You have reached 72 kg. Change your goal to Maintain to hold it.');
       expect(detail(late, other)).toBe('Your target date, 11 Apr 2027, has passed. Set a new one.');
