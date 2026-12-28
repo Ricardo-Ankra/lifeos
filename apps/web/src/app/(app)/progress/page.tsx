@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
+import { CheckInCard } from '@/components/check-in-card';
+import { checkInText } from '@/components/check-in-text';
 import { DayWatch } from '@/components/day-watch';
 import { CarryButton, CarryToggle, WeighInForm } from '@/components/entry-forms';
 import { carryOffer, DayNoteLine, dayFlagNotes, ForecastStrip, pastWeekText } from '@/components/forecast-strip';
@@ -16,6 +18,7 @@ import { addDays, logDayFor, weekStartOf } from '@/domain/dates';
 import { sevenDayAverage } from '@/domain/targets';
 import { formatEnergy } from '@/domain/energy';
 import { bestDayText, bestText } from '@/domain/strength-text';
+import { loadCheckIn } from '@/server/check-ins';
 import { listStrength } from '@/server/gym-book';
 import { carryInto, loadWeekForecast } from '@/server/week';
 import { listWeighIns } from '@/server/weigh-ins';
@@ -83,7 +86,10 @@ export default async function ProgressPage() {
   const strength = (await listStrength(db, userId, today)).slice(0, STRENGTH_ROWS);
 
   const pastStarts = Array.from({ length: PAST_WEEKS }, (_, i) => addDays(weekStart, -7 * (i + 1)));
-  const pastWeeks = await Promise.all(pastStarts.map((start) => loadWeekForecast(db, userId, start, now)));
+  const [pastWeeks, checkIn] = await Promise.all([
+    Promise.all(pastStarts.map((start) => loadWeekForecast(db, userId, start, now))),
+    loadCheckIn(db, userId, now),
+  ]);
 
   return (
     <>
@@ -124,7 +130,8 @@ export default async function ProgressPage() {
           </div>
         )}
 
-        <GoalCard text={goalCardText(week.goal, weighIns, week.weightKg, today)} />
+        <GoalCard text={goalCardText(week.goal, weighIns, week.weightKg, today, checkIn?.checkIn.kind)} />
+        <CheckInCard shown={checkIn && { text: checkInText(checkIn.checkIn, unit), key: checkIn.key }} on="progress" />
 
         <section aria-labelledby="weight-title" className={`${panel} flex flex-col gap-5 p-5`}>
           <div className="flex items-baseline justify-between gap-3">
