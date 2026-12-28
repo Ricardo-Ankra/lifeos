@@ -5,6 +5,7 @@ import { addDays, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/da
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { computeDayMacros, type DayMacros, type Macros } from '@/domain/macros';
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
+import type { BalanceDay } from '@/domain/check-in';
 import { goalInForce, lossKgPerWeek, type GoalVersion } from '@/domain/goal';
 import { carryLimit, defaultMacros, weeklyTargetDeficit } from '@/domain/targets';
 import { loadBody, type Missing } from './body';
@@ -44,11 +45,13 @@ export type WeekResult =
 
 type Built = Extract<WeekResult, { status: 'ok' }>;
 
+/** `burnAdjustKcal` takes the place of the one on the week's goal. */
 async function build(
   db: Db,
   userId: string,
   weekStart: Day,
   now: Date,
+  burnAdjustKcal?: number,
 ): Promise<Built | { status: 'incomplete'; missing: Missing[] }> {
   const weekEnd = addDays(weekStart, 6);
   const body = await loadBody(db, userId, weekStart);
@@ -56,7 +59,8 @@ async function build(
   const goals = await listGoals(db, userId);
   const goal = goalInForce(goals, weekStart);
   if (goal === null) return { status: 'incomplete', missing: ['goal'] };
-  const { profile, weightKg, bmrKcal, baselineKcal, floorKcal } = body;
+  const { profile, weightKg, bmrKcal, floorKcal } = body;
+  const baselineKcal = body.baselineKcal + (burnAdjustKcal ?? goal.burnAdjustKcal);
 
   const [plan] = await db
     .select()
@@ -172,6 +176,37 @@ export async function loadWeekForecast(
     undoneCarryKcal: built.undoneCarryKcal,
     carryLimitKcal: built.carryLimitKcal,
   };
+}
+
+/**
+ * The days from one to another, both included and all gone by, each week at its own weight but
+ * every week at this burn adjustment.
+ */
+export async function loadBalanceDays(
+  db: Db,
+  userId: string,
+  from: Day,
+  to: Day,
+  burnAdjustKcal: number,
+  now: Date,
+): Promise<BalanceDay[]> {
+  const weekStarts: Day[] = [];
+  for (let week = weekStartOf(from); week <= to; week = addDays(week, 7)) weekStarts.push(week);
+  const weeks = await Promise.all(weekStarts.map((week) => build(db, userId, week, now, burnAdjustKcal)));
+  const days: BalanceDay[] = [];
+  for (const week of weeks) {
+    if (week.status === 'incomplete') return [];
+    for (const d of week.forecast.days) {
+      if (d.day < from || d.day > to) continue;
+      days.push({
+        day: d.day,
+        deficitKcal: d.deficit,
+        fullLog: d.rating === 'as_logged',
+        automatic: d.rating === 'normal' && !d.ratedByOwner,
+      });
+    }
+  }
+  return days;
 }
 
 /**

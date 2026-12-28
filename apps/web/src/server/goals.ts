@@ -25,6 +25,8 @@ export async function listGoals(db: Db, userId: string): Promise<GoalVersion[]> 
       targetDay: goal.targetDay,
       paceKind: goal.paceKind,
       paceValue: goal.paceValue,
+      burnAdjustKcal: goal.burnAdjustKcal,
+      hiddenUntil: goal.hiddenUntil,
     })
     .from(goal)
     .where(eq(goal.userId, userId))
@@ -50,17 +52,18 @@ export async function loadGoalScreen(
   const body = await loadBody(db, userId, weekStartOf(today));
   if (body.status === 'incomplete') return body;
   const { profile } = body;
+  const current = (await listGoals(db, userId)).at(-1) ?? null;
   return {
     status: 'ok',
     context: {
       today,
       weightKg: body.weightKg,
       heightCm: body.heightCm,
-      baselineKcal: body.baselineKcal,
+      baselineKcal: body.baselineKcal + (current?.burnAdjustKcal ?? 0),
       minimumKcal: body.floorKcal,
       typed: { proteinG: profile.proteinG, fatG: profile.fatG, carbsG: profile.carbsG },
     },
-    current: (await listGoals(db, userId)).at(-1) ?? null,
+    current,
     weighedOn: body.weighedOn,
     energyUnit: profile.energyUnit,
   };
@@ -89,7 +92,7 @@ export async function saveGoal(db: Db, userId: string, input: GoalChoice, now: D
   if (screen.status === 'incomplete') {
     throw new ValidationError({ form: 'Finish your profile in Settings before setting a goal.' });
   }
-  const { context } = screen;
+  const { context, current } = screen;
   const pace = chosenPace(context, parsed.data);
 
   // The same effort carries on through a change of target or pace, so progress keeps its start.
@@ -100,7 +103,16 @@ export async function saveGoal(db: Db, userId: string, input: GoalChoice, now: D
       (await getProfile(db, userId)).startWeightKg ??
       effort.originWeightKg)
     : context.weightKg;
-  const values = { kind, originDay: effort?.originDay ?? context.today, originWeightKg, targetWeightKg, ...pace };
+  const values = {
+    kind,
+    originDay: effort?.originDay ?? context.today,
+    originWeightKg,
+    targetWeightKg,
+    ...pace,
+    // About the person and not the goal, so it goes along to any kind.
+    burnAdjustKcal: current?.burnAdjustKcal ?? 0,
+    hiddenUntil: current?.kind === kind ? current.hiddenUntil : null,
+  };
   await db
     .insert(goal)
     .values({ userId, startDay: context.today, ...values })

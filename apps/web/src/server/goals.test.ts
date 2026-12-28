@@ -4,7 +4,7 @@ import { closeTestDbs } from '@/db/test-db';
 import { ValidationError } from './errors';
 import { listGoals, loadGoalScreen, saveGoal, type GoalChoice } from './goals';
 import { saveProfile } from './profile';
-import { addOtherUser, setGoalPace, setup } from './test-helpers';
+import { addOtherUser, setGoal, setGoalPace, setup } from './test-helpers';
 import { upsertWeighIn } from './weigh-ins';
 
 const now = new Date('2026-12-27T10:00:00Z'); // Sunday 12:00 local
@@ -59,6 +59,7 @@ describe('goals', () => {
     expect(versions[1]).toEqual({
       kind: 'fat_loss', startDay: '2026-12-27', originDay: '2026-12-27', originWeightKg: 80,
       targetWeightKg: 72, targetDay: '2027-04-11', paceKind: 'percent', paceValue: 0.7,
+      burnAdjustKcal: 0, hiddenUntil: null,
     });
   });
 
@@ -187,6 +188,7 @@ describe('goals', () => {
       expect(await last()).toEqual({
         kind: 'maintenance', startDay: '2026-12-27', originDay: '2026-12-27', originWeightKg: 80,
         targetWeightKg: 80, targetDay: null, paceKind: 'fixed', paceValue: 0,
+        burnAdjustKcal: 0, hiddenUntil: null,
       });
     });
 
@@ -224,6 +226,37 @@ describe('goals', () => {
       });
       expect(Object.keys(await fieldsOf(saveKind('muscle_gain', 80)))).toEqual(['targetWeightKg']);
       expect(await listGoals(db, userId)).toHaveLength(1);
+    });
+  });
+
+  describe('the burn adjustment', () => {
+    const adjusted = {
+      startDay: '2026-12-26', originDay: '2026-12-26', originWeightKg: 80, targetWeightKg: 72,
+      targetDay: '2027-04-10', burnAdjustKcal: -250, hiddenUntil: '2027-01-09',
+    };
+    const last = async () => (await listGoals(db, userId)).at(-1);
+    beforeEach(async () => {
+      await ready();
+      await setGoal(db, userId, adjusted);
+    });
+
+    it('moves the burn the Goal screen plans with, and not the minimum', async () => {
+      const screen = await loadGoalScreen(db, userId, now);
+      if (screen.status !== 'ok') throw new Error('incomplete');
+      expect(screen.context.baselineKcal).toBeCloseTo(1856, 6); // 2,106 less 250
+      expect(screen.context.minimumKcal).toBe(1755);
+    });
+
+    it('stays, with the wait, when the same kind of goal is changed', async () => {
+      await save('recommended', 74);
+      expect(await last()).toMatchObject({ startDay: '2026-12-27', burnAdjustKcal: -250, hiddenUntil: '2027-01-09' });
+    });
+
+    it('stays for another kind of goal, which ends the wait, there and back on one day', async () => {
+      await saveKind('maintenance', 80);
+      expect(await last()).toMatchObject({ kind: 'maintenance', burnAdjustKcal: -250, hiddenUntil: null });
+      await save('recommended', 72);
+      expect(await last()).toMatchObject({ kind: 'fat_loss', burnAdjustKcal: -250, hiddenUntil: null });
     });
   });
 });

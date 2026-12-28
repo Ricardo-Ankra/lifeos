@@ -14,6 +14,8 @@ const goal = (over: Partial<GoalVersion>): GoalVersion => ({
   targetDay: null,
   paceKind: 'fixed',
   paceValue: 1,
+  burnAdjustKcal: 0,
+  hiddenUntil: null,
   ...over,
 });
 

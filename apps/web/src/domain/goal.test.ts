@@ -11,6 +11,8 @@ const base: Omit<GoalVersion, 'startDay'> = {
   targetWeightKg: null,
   targetDay: null,
   ...fixed(1),
+  burnAdjustKcal: 0,
+  hiddenUntil: null,
 };
 
 it('works out kg a week, capping the percentage at 1 kg', () => {

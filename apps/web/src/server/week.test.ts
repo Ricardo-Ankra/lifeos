@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/client';
 import { closeTestDbs } from '@/db/test-db';
 import { goal, ingredient, planWeek, recipe, recipeLine } from '@/db/schema';
+import { setDayRating } from './day-ratings';
 import { addEater, listEaters } from './eaters';
 import { addPlanItems } from './plan';
 import { confirmPlanItem, skipPlanItem } from './plan-log';
@@ -14,7 +15,7 @@ import { setGoal, setGoalPace, setup } from './test-helpers';
 import { upsertWeighIn } from './weigh-ins';
 import { addWorkout } from './workouts';
 import type { Day } from '@/domain/dates';
-import { carryInto, carryShortfall, loadWeekForecast, setCarryOn, ValidationError } from './week';
+import { carryInto, carryShortfall, loadBalanceDays, loadWeekForecast, setCarryOn, ValidationError } from './week';
 
 const now = new Date('2026-12-16T13:00:00Z'); // Wednesday 15:00 local
 const WEEK = '2026-12-14';
@@ -72,6 +73,59 @@ describe('week forecast', () => {
     };
     expect(await target('2026-12-07')).toBe(7700);
     expect(await target(WEEK)).toBe(3850);
+  });
+
+  const ok = async (start: Day) => {
+    const r = await loadWeekForecast(db, userId, start, now);
+    if (r.status !== 'ok') throw new Error('expected ok');
+    return r;
+  };
+
+  it('uses the burn adjustment from the week it starts in, and leaves the week before alone', async () => {
+    await fillProfile();
+    const before = await ok(WEEK);
+    const lastWeek = await ok('2026-12-07');
+    await setGoal(db, userId, { startDay: '2026-12-16', burnAdjustKcal: -250 });
+    const after = await ok(WEEK);
+    expect(after.forecast.baselineKcal).toBeCloseTo(before.forecast.baselineKcal - 250, 6);
+    expect(after.forecast.minimumKcal).toBe(before.forecast.minimumKcal);
+    expect(await ok('2026-12-07')).toEqual(lastWeek);
+  });
+
+  describe('balance days', () => {
+    beforeEach(async () => {
+      await fillProfile();
+      const eat = (day: Day, value: number) => addFoodEntry(db, userId, { name: 'Day', value, unit: 'kcal', day }, now);
+      await eat('2026-12-08', 2000);
+      await eat('2026-12-10', 2000);
+      await eat('2026-12-11', 300);
+      await setDayRating(db, userId, { day: '2026-12-09', rating: 'big' }, now);
+    });
+
+    it('gives each day its deficit and how it was counted, across two weeks', async () => {
+      const days = await loadBalanceDays(db, userId, '2026-12-08', '2026-12-14', 0, now);
+      expect(days.map((d) => d.day)).toEqual([
+        '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14',
+      ]);
+      const burn = (await ok('2026-12-07')).forecast.baselineKcal;
+      expect(days[0]).toEqual({ day: '2026-12-08', deficitKcal: expect.closeTo(burn - 2000, 6), fullLog: true, automatic: false });
+      expect(days[1]).toEqual({ day: '2026-12-09', deficitKcal: expect.closeTo(-500, 6), fullLog: false, automatic: false });
+      expect(days[3]).toEqual({ day: '2026-12-11', deficitKcal: expect.closeTo(0, 6), fullLog: false, automatic: true });
+    });
+
+    it('uses the adjustment given, whatever each week’s goal has', async () => {
+      const day = '2026-12-08';
+      const [plain] = await loadBalanceDays(db, userId, day, day, 0, now);
+      const [less] = await loadBalanceDays(db, userId, day, day, -250, now);
+      expect(less.deficitKcal).toBeCloseTo(plain.deficitKcal - 250, 6);
+      await setGoal(db, userId, { startDay: '2026-12-07', burnAdjustKcal: 100 });
+      expect(await loadBalanceDays(db, userId, day, day, 0, now)).toEqual([plain]);
+    });
+
+    it('gives none before there is a goal', async () => {
+      await db.delete(goal);
+      expect(await loadBalanceDays(db, userId, '2026-12-08', '2026-12-14', 0, now)).toEqual([]);
+    });
   });
 
   it('a percentage goal follows the weight', async () => {
