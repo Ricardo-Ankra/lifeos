@@ -119,16 +119,43 @@ describe('sendAll', () => {
     expect(waiting()).toEqual([['b', null]]);
   });
 
-  it('gives up on an answer after 30 seconds, keeps the session and can send again', async () => {
+  it.each<[string, (end: { resolve: (r: undefined) => void; reject: (e: Error) => void }) => void]>([
+    ['fails', (end) => end.reject(new TypeError('Failed to fetch'))],
+    ['is answered', (end) => end.resolve(undefined)],
+  ])('gives up on an answer after 30 seconds, and sends nothing more until that request %s', async (_how, settle) => {
     vi.useFakeTimers();
-    let hang = true;
-    const { store, sent, sender, waiting } = setUp((s) => (hang ? new Promise(() => {}) : Promise.resolve(ok(s))));
+    let end: Parameters<typeof settle>[0] | null = null;
+    const { store, sent, sender, waiting } = setUp((s) =>
+      end ? Promise.resolve(ok(s)) : new Promise((resolve, reject) => (end = { resolve, reject })),
+    );
     store.finish(finished('a'));
     const first = sender.sendAll();
     await vi.advanceTimersByTimeAsync(30_000);
     await first;
     expect(waiting()).toEqual([['a', null]]);
-    hang = false;
+
+    // Next runs a page's server actions one after another, so another try would only wait behind this one.
+    store.finish(finished('b'));
+    await sender.sendAll();
+    await sender.sendAll();
+    expect(sent).toEqual(['a']);
+
+    settle(end!);
+    await vi.advanceTimersByTimeAsync(0);
+    await sender.sendAll();
+    expect(sent).toEqual(['a', 'a', 'b']);
+    expect(waiting()).toEqual([]);
+  });
+
+  it('sends again after 5 minutes when a request never ends at all', async () => {
+    vi.useFakeTimers();
+    const { store, sent, sender, waiting } = setUp((s) => (sent.length === 1 ? new Promise(() => {}) : Promise.resolve(ok(s))));
+    store.finish(finished('a'));
+    void sender.sendAll();
+    await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+    await sender.sendAll();
+    expect(sent).toEqual(['a']);
+    await vi.advanceTimersByTimeAsync(1);
     await sender.sendAll();
     expect(sent).toEqual(['a', 'a']);
     expect(waiting()).toEqual([]);

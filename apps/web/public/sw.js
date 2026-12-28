@@ -1,11 +1,12 @@
-// LifeOS service worker. Bump CACHE whenever the caching rules below change, or the offline page does.
-// A new CACHE also clears the saved session screen, so /gym needs a connection until it is next opened with one.
+// LifeOS service worker. Bump CACHE when what is saved may no longer be used, or the offline page changes.
+// A new CACHE clears the saved Today and session screen too, so both need a connection until next opened with one.
 const CACHE = 'lifeos-v5';
 const OFFLINE_URL = '/offline';
+const TODAY = '/today';
 const GYM = '/gym';
-const READABLE_PAGES = ['/today', '/week', '/progress', '/shop', GYM];
-// How long the session screen waits for a weak signal before it opens from its saved copy.
-const GYM_WAIT_MS = 4000;
+const READABLE_PAGES = [TODAY, '/week', '/progress', '/shop', GYM];
+// How long Today and the session screen wait on a weak signal before they open from their saved copy.
+const WAIT_MS = 4000;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -99,26 +100,58 @@ async function saveWithFiles(request, { copy, html }) {
   await cache.put(request, copy);
 }
 
-// In a gym the signal is often too weak to answer but not gone, so the session screen does not wait
-// for the network to fail. Only the plain address is saved: its copy also answers `?fix=`, which the
-// screen reads for itself.
-async function gymPage(event) {
+// The pages opened from a saved copy, by the id of the page, each with whether a newer one came after all.
+const openedFromCopy = new Map();
+
+// In a gym the signal is often too weak to answer but not gone, so the session screen, and Today, where
+// the app opens, do not wait for the network to fail. Of the session screen only the plain address is
+// saved: its copy also answers `?fix=`, which the screen reads for itself. An earlier day on Today has a
+// copy of its own, which must not answer for today.
+async function pageWithinWait(event) {
   const { request } = event;
-  const isPlain = new URL(request.url).search === '';
-  const saved = () => caches.match(request, { ignoreSearch: true });
+  const url = new URL(request.url);
   const page = fetchWholePage(request);
-  const network = page.then(({ response }) => response);
+  let settled = false;
+  const network = page.then(({ response }) => response).finally(() => (settled = true));
   // Apart from the answer: saving neither holds it up nor spoils it, and goes on after it.
-  event.waitUntil(page.then((whole) => isPlain && whole.copy && saveWithFiles(request, whole)).catch(() => {}));
-  const savedAfterWait = new Promise((resolve) => setTimeout(resolve, GYM_WAIT_MS))
-    .then(saved)
-    .then((copy) => copy || network);
+  // Newer only once saved: until then, loading the page again could bring the old copy back.
+  const newer = page
+    .then(async (whole) => {
+      if (!whole.copy || url.search !== '') return false;
+      await saveWithFiles(request, whole);
+      return true;
+    })
+    .catch(() => false);
+  event.waitUntil(newer);
+  const saved = () => caches.match(request, { ignoreSearch: url.pathname === GYM });
+  const openFrom = (copy) => {
+    openedFromCopy.set(event.resultingClientId, newer);
+    return copy;
+  };
+  const savedAfterWait = new Promise((resolve) => setTimeout(resolve, WAIT_MS)).then(async () => {
+    const copy = !settled && (await saved());
+    // The network may have answered during the look.
+    return copy && !settled ? openFrom(copy) : network;
+  });
   try {
     return await Promise.race([network, savedAfterWait]);
   } catch {
-    return (await saved()) || (await caches.match(OFFLINE_URL));
+    const copy = await saved();
+    return copy ? openFrom(copy) : caches.match(OFFLINE_URL);
   }
 }
+
+// Today asks once it runs, on a port of its own. The answer is given once: the figures it loads after
+// that are fresh, though the page is the same one.
+self.addEventListener('message', (event) => {
+  if (event.data !== 'from-saved-copy?') return;
+  const newer = openedFromCopy.get(event.source.id);
+  if (!newer) return;
+  openedFromCopy.delete(event.source.id);
+  const [port] = event.ports;
+  port.postMessage('copy');
+  event.waitUntil(newer.then((came) => came && port.postMessage('newer')));
+});
 
 async function otherNavigation(request) {
   try {
@@ -133,7 +166,8 @@ function answerPage(event, url) {
   // The session screen for an earlier day holds that day's history, so no saved copy can stand in for it.
   const isPastGymDay = url.pathname === GYM && url.searchParams.has('day');
   if (!READABLE_PAGES.includes(url.pathname) || isPastGymDay) return otherNavigation(request);
-  return url.pathname === GYM ? gymPage(event) : pageNetworkFirst(request);
+  const isToday = url.pathname === TODAY && url.search === '';
+  return isToday || url.pathname === GYM ? pageWithinWait(event) : pageNetworkFirst(request);
 }
 
 self.addEventListener('fetch', (event) => {
