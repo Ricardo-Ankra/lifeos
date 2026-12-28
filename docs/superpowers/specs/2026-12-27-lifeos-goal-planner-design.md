@@ -260,12 +260,18 @@ With weekly weigh-ins the first possible suggestion comes about five weeks after
 | Scale and log disagree | Change the estimated burn by the gap, rounded to 10, at most 300 at a time and 500 in all | new version with the adjustment |
 | Scale and log agree, but the weight will arrive over 14 days after the target date | Move the date to where the trend points | new version, fixed pace to the new date |
 | Fat loss of 2 kg or more, over 40% of it lean, and a pace above 0.5% a week | Slow to 0.5% a week | new version at 0.5%, new date |
+| On maintenance, the last two weigh-ins are both more than 3 kg to the same side of the weight to hold | Open the Goal screen to set a new goal **(my call, step 3)** | nothing saved |
 
-- The first two rows need no trend and skip the "when it may speak" rules.
+- The first two rows and the last need no trend and skip the "when it may speak" rules.
 - The lean row needs at least 4 body fat readings over at least 28 days, comparing the average of the first two with the last two. InBody follows the direction of fat loss over a diet reasonably well [12], but single readings swing with water, which is why it waits for four.
 - If the trend is slower than the slowest pace allowed, the date row opens the Goal screen instead of naming a date.
 - When too few days have a full log and the scale is off plan, the card says so with no button: "The scale is behind the plan, but 12 of 42 days have no full log, so the app can't tell why."
 - "Leave it" hides suggestions for 14 days.
+- Accepting a new burn, date or pace also waits 14 days before the next suggestion, so one change can settle. Changing the kind of goal ends the wait **(my call, step 3)**.
+- The date row also needs the log to say the date will be missed. A slow trend that the log does not explain can be water **(my call, step 3)**.
+- The balance covers the day of the first weigh-in up to the day before the last **(my call, step 3)**.
+- The lean row looks at every reading since a week after the goal's origin, not only the last 56 days, because monthly scans would never give four **(my call, step 3)**.
+- At the 500 kcal limit with the gap still there, the card says so with no button **(my call, step 3)**.
 - 0.6 kg, 1.5, 40% and the caps are starting guesses, kept in one place **(my call)**.
 
 ## Other cases
