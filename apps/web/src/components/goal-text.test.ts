@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Day } from '@/domain/dates';
 import type { GoalVersion } from '@/domain/goal';
-import { planFatLoss, type GoalContext } from '@/domain/goal-plan';
+import { planFatLoss, planMaintenance, planMuscleGain, type GoalContext } from '@/domain/goal-plan';
 import type { WeighIn } from '@/domain/targets';
-import { goalCardText, goalSummary, optionText, startingFiguresNote, weeksAway } from './goal-text';
+import { goalCardText, goalSummary, holdText, optionText, startingFiguresNote, weeksAway } from './goal-text';
 
 const goal = (over: Partial<GoalVersion>): GoalVersion => ({
   kind: 'fat_loss',
@@ -33,6 +33,11 @@ describe('goalSummary', () => {
       goal({ paceValue: 8 / (57 / 7), targetWeightKg: 72, targetDay: '2027-02-22' }),
       'Fat loss to 72 kg by 22 Feb 2027, 0.98 kg a week.',
     ],
+    [goal({ kind: 'maintenance', paceValue: 0, targetWeightKg: 80 }), 'Maintenance, holding 80 kg.'],
+    [
+      goal({ kind: 'muscle_gain', paceKind: 'percent', paceValue: 0.25, targetWeightKg: 82, targetDay: '2027-03-07' }),
+      'Muscle gain to 82 kg by 7 Mar 2027, 0.25% of your weight a week.',
+    ],
   ])('%#', (g, text) => {
     expect(goalSummary(g)).toBe(text);
   });
@@ -54,6 +59,7 @@ describe('optionText', () => {
       food: '350 kcal',
       exercise: '750 kcal',
       weekly: '5,240 kcal a week',
+      surplus: null,
       eat: '1,760 kcal a day',
       macros: 'Protein 160 g, fat 64 g, carbs 135 g',
       warning: 'Faster than 1% of your weight a week. More of the loss may be muscle.',
@@ -89,6 +95,21 @@ describe('optionText', () => {
       deficit: '620 kcal a day', food: '0 kcal', exercise: '720 kcal',
     });
   });
+
+  it('gives a gain its surplus, and no warning', () => {
+    const gain = planMuscleGain(ctx, { targetWeightKg: 82, targetDay: '2027-02-21' });
+    expect(optionText(gain.recommended!, 'kcal')).toMatchObject({
+      pace: '0.25% a week, 0.2 kg at first', by: 'There by 7 Mar 2027', surplus: '220 kcal a day',
+      eat: '2,330 kcal a day', macros: 'Protein 144 g, fat 64 g, carbs 294 g', warning: null,
+    });
+    expect(optionText(gain.own!, 'kcal')).toMatchObject({ pace: '0.25 kg a week', surplus: '280 kcal a day', warning: null });
+  });
+
+  it('puts holding a weight in words', () => {
+    expect(holdText(planMaintenance(ctx, 80).hold!, 'kcal')).toEqual({
+      burn: '2,110 kcal a day', eat: '2,110 kcal a day', macros: 'Protein 128 g, fat 64 g, carbs 255 g',
+    });
+  });
 });
 
 describe('weeksAway', () => {
@@ -102,9 +123,18 @@ describe('weeksAway', () => {
 
 describe('startingFiguresNote', () => {
   it('says only the recommended figures come down', () => {
-    expect(startingFiguresNote(false)).toBe('These are the figures to start with. They come down as your weight does.');
-    expect(startingFiguresNote(true)).toBe(
+    expect(startingFiguresNote('fat_loss', false)).toBe('These are the figures to start with. They come down as your weight does.');
+    expect(startingFiguresNote('fat_loss', true)).toBe(
       'These are the figures to start with. The recommended ones come down as your weight does. Your date keeps the same deficit to the end.',
+    );
+  });
+
+  it('says a gain’s go up', () => {
+    expect(startingFiguresNote('muscle_gain', false)).toBe(
+      'These are the figures to start with. They go up a little as your weight does.',
+    );
+    expect(startingFiguresNote('muscle_gain', true)).toBe(
+      'These are the figures to start with. The recommended ones go up a little as your weight does. Your date keeps the same surplus to the end.',
     );
   });
 });
@@ -121,6 +151,7 @@ describe('goalCardText', () => {
 
   it('shows how far along and when the target will be reached', () => {
     expect(card([w('2027-02-14', 76.4)], '2027-02-14')).toEqual({
+      title: 'Fat loss',
       progress: expect.closeTo(0.45, 6),
       from: '80 kg',
       to: '72 kg',
@@ -160,7 +191,7 @@ describe('goalCardText', () => {
     // Reaching it outranks a date that has passed.
     expect(card(first, '2027-04-20').detail).toBe('One more weigh-in at 72 kg or under and you are there.');
     expect(card([...first, w('2027-04-15', 71.8)], '2027-04-15')).toMatchObject({
-      progress: 1, headline: '71.8 kg, 100% there', detail: 'You have reached 72 kg.',
+      progress: 1, headline: '71.8 kg, 100% there', detail: 'You have reached 72 kg. Change your goal to Maintain to hold it.',
     });
   });
 
@@ -177,7 +208,43 @@ describe('goalCardText', () => {
 
   it('asks the goal carried over from before for a target', () => {
     expect(card([w('2027-01-03', 81)], '2027-01-03', goal({}))).toEqual({
-      progress: null, from: null, to: null, headline: 'Losing 1 kg a week', detail: 'Set a target weight.', body: null,
+      title: 'Fat loss', progress: null, from: null, to: null, headline: 'Losing 1 kg a week', detail: 'Set a target weight.', body: null,
+    });
+  });
+
+  describe('muscle gain', () => {
+    const gain = goal({
+      kind: 'muscle_gain', originDay: '2026-12-27', originWeightKg: 80, targetWeightKg: 82, targetDay: '2027-03-07',
+      paceKind: 'percent', paceValue: 0.25,
+    });
+
+    it('counts up to the target', () => {
+      expect(card([w('2027-01-31', 81)], '2027-01-31', gain)).toEqual({
+        title: 'Muscle gain', progress: expect.closeTo(0.5, 6), from: '80 kg', to: '82 kg',
+        headline: '81 kg, 50% there', detail: 'On course for 7 Mar 2027. Target 7 Mar 2027.', body: null,
+      });
+    });
+
+    it('never goes below 0% after a loss', () => {
+      expect(card([w('2027-01-03', 79)], '2027-01-03', gain)).toMatchObject({ progress: 0, headline: '79 kg, 0% there' });
+    });
+
+    it('takes two weigh-ins to call it reached', () => {
+      const first = [w('2027-02-28', 81.6), w('2027-03-07', 82)];
+      expect(card(first, '2027-03-07', gain)).toMatchObject({
+        headline: '82 kg, 100% there', detail: 'One more weigh-in at 82 kg or over and you are there.',
+      });
+      expect(card([...first, w('2027-03-14', 82.3)], '2027-03-14', gain).detail).toBe(
+        'You have reached 82 kg. Change your goal to Maintain to hold it.',
+      );
+    });
+  });
+
+  it('has no progress to show for maintenance, only the weight now', () => {
+    const hold = goal({ kind: 'maintenance', originDay: '2026-12-27', originWeightKg: 80, targetWeightKg: 80, paceValue: 0 });
+    expect(card([w('2027-01-03', 80.4, 18.1)], '2027-01-03', hold)).toEqual({
+      title: 'Maintenance', progress: null, from: null, to: null, headline: 'Holding 80 kg', detail: 'Now 80.4 kg.',
+      body: 'Body fat 18.1%, lean 65.8 kg',
     });
   });
 

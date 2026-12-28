@@ -186,8 +186,8 @@ export default async function WeekPage({
     );
   }
 
-  const { forecast, energyUnit: unit, macros, macroDays } = week;
-  const macroSummary = weekMacroSummary(macroDays, macros);
+  const { forecast, energyUnit: unit, macroTargets, macroDays } = week;
+  const macroSummary = weekMacroSummary(macroDays, macroTargets);
   const [plan, eaters, recipes] = await Promise.all([
     loadWeekPlan(db, userId, weekStart, now),
     listEaters(db, userId),
@@ -222,12 +222,12 @@ export default async function WeekPage({
               today={today}
               weekStart={weekStart}
               days={days}
-              targetIntake={forecast.goalIntake}
-              minimumKcal={forecast.goalIntake < forecast.minimumKcal ? forecast.minimumKcal : null}
+              targetIntake={forecast.days[i].goalIntake}
+              minimumKcal={forecast.days[i].goalIntake < forecast.minimumKcal ? forecast.minimumKcal : null}
               proteinOnTarget={
                 macroDays[i].status === 'past' &&
                 macroDays[i].hasEntries &&
-                onTarget('proteinG', macroDays[i].eaten.proteinG, macros.proteinG)
+                onTarget('proteinG', macroDays[i].eaten.proteinG, macroTargets[i].proteinG)
               }
             />
           ))}

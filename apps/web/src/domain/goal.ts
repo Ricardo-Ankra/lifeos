@@ -23,16 +23,28 @@ export type GoalVersion = {
 export const RECOMMENDED_LOSS_PERCENT = 0.7;
 export const MAX_LOSS_KG = 1;
 export const MIN_LOSS_KG = 0.25;
+export const RECOMMENDED_GAIN_PERCENT = 0.25;
+export const MAX_GAIN_PERCENT = 0.5;
+export const MIN_GAIN_KG = 0.1;
 
 type Pace = Pick<GoalVersion, 'paceKind' | 'paceValue'>;
+type KindPace = Pace & Pick<GoalVersion, 'kind'>;
 
 /** Drops floating-point dust, so 56.00000000000001 days does not round up to 57. */
 export function withoutDust(n: number): number {
   return Math.round(n * 1e6) / 1e6;
 }
 
+/** The size of the weekly change, whichever way the goal goes. */
 export function paceKgPerWeek(g: Pace, weightKg: number): number {
   return g.paceKind === 'fixed' ? g.paceValue : Math.min(MAX_LOSS_KG, (weightKg * g.paceValue) / 100);
+}
+
+/** What the goal takes off a week, in kg: nothing for maintenance, and less than nothing for a gain. */
+export function lossKgPerWeek(g: KindPace, weightKg: number): number {
+  if (g.kind === 'maintenance') return 0;
+  const pace = paceKgPerWeek(g, weightKg);
+  return g.kind === 'muscle_gain' ? -pace : pace;
 }
 
 /** The version a week is judged by: the latest started by its Sunday, else the first there is. */
@@ -43,9 +55,16 @@ export function goalInForce(versions: GoalVersion[], weekStart: Day): GoalVersio
 }
 
 /** The day the target is reached from `weightKg` on `today`; `today` when already there. */
-export function finishDay(g: Pace, weightKg: number, targetKg: number, today: Day): Day {
-  if (weightKg <= targetKg) return today;
-  return addDays(today, Math.ceil(withoutDust(weeksToLose(g, weightKg, targetKg) * 7)));
+export function finishDay(g: KindPace, weightKg: number, targetKg: number, today: Day): Day {
+  const gaining = g.kind === 'muscle_gain';
+  if (gaining ? weightKg >= targetKg : weightKg <= targetKg) return today;
+  const weeks = gaining ? weeksToGain(g, weightKg, targetKg) : weeksToLose(g, weightKg, targetKg);
+  return addDays(today, Math.ceil(withoutDust(weeks * 7)));
+}
+
+function weeksToGain(g: Pace, weightKg: number, targetKg: number): number {
+  if (g.paceKind === 'fixed') return (targetKg - weightKg) / g.paceValue;
+  return Math.log(targetKg / weightKg) / Math.log(1 + g.paceValue / 100);
 }
 
 function weeksToLose(g: Pace, weightKg: number, targetKg: number): number {

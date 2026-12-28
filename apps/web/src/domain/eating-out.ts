@@ -2,6 +2,7 @@ import type { DishBasis, DishType } from '../db/schema';
 import { localDay, localMinutes, logDayFor, type Day } from './dates';
 import { formatEnergy, formatEnergyNumber, roundedEnergy, type EnergyUnit } from './energy';
 import { SLOT_TIMES, type Slot } from './forecast';
+import type { GoalKind } from './goal';
 import type { Nutrition } from './nutrition';
 import { joinSlots, type PlanStatus } from './plan';
 
@@ -24,6 +25,7 @@ export type CheckRow = { dishId: string | null; dish: CheckedDish; lighter: { ch
 /** Meals the owner eats today. `kcal` is the owner's own portion. */
 export type PlannedMeal = { id: string; slot: Slot; name: string; kcal: number; status: PlanStatus };
 export type EatOutDay = {
+  kind: GoalKind;
   day: Day;
   /** The goal intake, which may sit below the minimum. */
   dailyTargetKcal: number;
@@ -141,10 +143,12 @@ export function dishEffect(leftKcal: number, dishKcal: number, minimumGapKcal: n
   return { kind: 'more-over', kcal: dish, weekKcal };
 }
 
-export function effectText(effect: DishEffect, unit: EnergyUnit): string {
+/** Only a fat-loss week has to make up for a day, so only there does a dish set the week back. */
+export function effectText(effect: DishEffect, unit: EnergyUnit, kind: GoalKind): string {
   const n = formatEnergyNumber(effect.kcal, unit);
   if (effect.kind === 'left') return `${n} left today after this`;
   if (effect.kind === 'within-minimum') return `${n} over today’s goal, still within your minimum`;
+  if (kind !== 'fat_loss') return `${effect.kind === 'over' ? '' : 'Another '}${n} over today’s target`;
   const week = formatEnergyNumber(effect.weekKcal, unit);
   if (effect.kind === 'over') return `${n} over today, which sets the week back by ${week}`;
   return `Another ${n} over today, which sets the week back by ${week}`;

@@ -21,6 +21,12 @@ export async function setGoalPace(db: Db, userId: string, kgPerWeek: number, sta
   await db.insert(goal).values({ userId, kind: 'fat_loss', startDay, paceKind: 'fixed', paceValue: kgPerWeek });
 }
 
+/** Any goal version, replacing one saved on the same day: 1 kg a week of fat loss unless told otherwise. */
+export async function setGoal(db: Db, userId: string, over: Partial<typeof goal.$inferInsert> = {}): Promise<void> {
+  const row = { kind: 'fat_loss' as const, startDay: '2000-01-01', paceKind: 'fixed' as const, paceValue: 1, ...over, userId };
+  await db.insert(goal).values(row).onConflictDoUpdate({ target: [goal.userId, goal.startDay], set: row });
+}
+
 export const addOtherUser = (db: Db) => addUser(db, 'other@example.test');
 
 /** A one-portion recipe of 100 g of one ingredient with `kcal` per 100 g and 10 g protein. */

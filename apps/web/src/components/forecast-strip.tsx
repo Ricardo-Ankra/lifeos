@@ -1,11 +1,11 @@
 import Link from 'next/link';
+import { Fragment } from 'react';
 import { formatLongDay } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import type { WeekForecast } from '@/domain/forecast';
 import {
   forecastStripLines,
   projectedLine,
-  type DayCell,
   type DayNote,
   STRIP_GAP,
   weekDayCells,
@@ -20,6 +20,7 @@ export {
   deficitAmount,
   pastDayHeadline,
   pastDayNote,
+  pastDayTarget,
   pastWeekText,
   forecastStripLines,
   projectedLine,
@@ -63,13 +64,6 @@ export function WeekPill({ forecast, unit, todayIndex }: { forecast: WeekForecas
   );
 }
 
-/** What a screen reader hears for a day cell: "1,660 deficit", "200 over" or "today". */
-function cellLabel(cell: DayCell): string {
-  if (cell.status === 'today') return 'today';
-  if (cell.over) return `${cell.value.replace(/^\+/, '')} over`;
-  return `${cell.value} deficit`;
-}
-
 /** Where a day of the strip opens on Today, or null for a day still to come. */
 export function todayHref(day: string, status: 'past' | 'today' | 'future'): string | null {
   if (status === 'future') return null;
@@ -96,13 +90,10 @@ export function ForecastStrip({
   title?: string;
   selectedDay?: string;
 }) {
-  const lines = forecastStripLines(forecast, unit, todayIndex);
-  // Each line's lead is bold; what follows the gap is muted.
-  const [targetText] = lines[0].text.split(STRIP_GAP);
-  const [soFarLead, ...soFarRest] = lines[1].text.split(STRIP_GAP);
-  const last = lines[2];
+  const [target, ...lines] = forecastStripLines(forecast, unit, todayIndex);
+  const [targetText] = target.text.split(STRIP_GAP);
   const projected = projectedLine(forecast, unit);
-  const [lead, ...rest] = last.text.split(STRIP_GAP);
+  if (projected) lines.push(projected);
   const cells = weekDayCells(forecast, unit);
 
   return (
@@ -122,9 +113,9 @@ export function ForecastStrip({
             <>
               <span className={`text-xs font-semibold ${marked ? 'text-on-ink-muted' : 'text-muted'}`}>{cell.name}</span>
               {cell.value ? (
-                // A surplus is coral, and read out as "over"; the lighter coral keeps contrast on the dark marked cell.
+                // Coral never stands alone: the sign and the label say it too. The lighter coral keeps contrast on the dark marked cell.
                 <span
-                  className={`text-xs font-bold tracking-[-0.03em] ${cell.over ? (marked ? 'text-coral' : 'text-coral-ink') : ''}`}
+                  className={`text-xs font-bold tracking-[-0.03em] ${cell.warn ? (marked ? 'text-coral' : 'text-coral-ink') : ''}`}
                 >
                   {cell.value}
                 </span>
@@ -142,7 +133,7 @@ export function ForecastStrip({
                 <Link
                   href={href}
                   prefetch={false}
-                  aria-label={`${formatLongDay(cell.day)}, ${cellLabel(cell)}`}
+                  aria-label={`${formatLongDay(cell.day)}, ${cell.label}`}
                   className={`${shape} ${marked ? '' : 'hover:bg-sunken'}`}
                 >
                   {body}
@@ -156,22 +147,23 @@ export function ForecastStrip({
       </ol>
 
       <dl className="grid grid-cols-[5.5rem_1fr] gap-x-3 gap-y-3 border-t border-line px-1 pt-4 text-[0.9375rem] leading-6">
-        <dt className="font-semibold text-muted">So far</dt>
-        <dd className="font-bold">
-          {soFarLead}
-          {soFarRest.length > 0 && <span className="font-semibold text-muted"> {soFarRest.join(' ')}</span>}
-        </dd>
-        <dt className="font-semibold text-muted">{last.label}</dt>
-        <dd className="font-bold">
-          {lead}
-          {rest.length > 0 && <span className="block text-sm font-semibold text-muted">{rest.join(' ')}</span>}
-        </dd>
-        {projected && (
-          <>
-            <dt className="font-semibold text-muted">{projected.label}</dt>
-            <dd className="font-bold">{projected.text}</dd>
-          </>
-        )}
+        {lines.map(({ label, text }) => {
+          // Each line's lead is bold; what follows the gap is muted, on the same line for So far.
+          const [lead, ...rest] = text.split(STRIP_GAP);
+          const inline = label === 'So far';
+          return (
+            <Fragment key={label}>
+              <dt className="font-semibold text-muted">{label}</dt>
+              <dd className="font-bold">
+                {lead}
+                {rest.length > 0 && inline && <span className="font-semibold text-muted"> {rest.join(' ')}</span>}
+                {rest.length > 0 && !inline && (
+                  <span className="block text-sm font-semibold text-muted">{rest.join(' ')}</span>
+                )}
+              </dd>
+            </Fragment>
+          );
+        })}
       </dl>
     </section>
   );

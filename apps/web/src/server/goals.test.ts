@@ -40,8 +40,10 @@ describe('goals', () => {
     );
   }
 
+  const saveKind = (kind: GoalChoice['kind'], targetWeightKg: number, targetDay: string | null = null, at = now) =>
+    saveGoal(db, userId, { kind, choice: targetDay === null ? 'recommended' : 'own', targetWeightKg, targetDay }, at);
   const save = (choice: GoalChoice['choice'], targetWeightKg: number, targetDay: string | null = null, at = now) =>
-    saveGoal(db, userId, { choice, targetWeightKg, targetDay }, at);
+    saveGoal(db, userId, { kind: 'fat_loss', choice, targetWeightKg, targetDay }, at);
 
   async function fieldsOf(p: Promise<unknown>): Promise<Record<string, string>> {
     const err = await p.then(() => null, (e) => e);
@@ -172,6 +174,56 @@ describe('goals', () => {
     await upsertWeighIn(db, userId, '2026-12-26', 79, now);
     expect(await loadGoalScreen(db, userId, now)).toMatchObject({
       context: { weightKg: 79 }, current: { targetWeightKg: 72 }, weighedOn: '2026-12-26',
+    });
+  });
+
+  describe('maintenance and muscle gain', () => {
+    const later = new Date('2027-01-20T10:00:00Z');
+    const last = async () => (await listGoals(db, userId)).at(-1);
+
+    it('saves maintenance with no date and no pace', async () => {
+      await ready();
+      await saveKind('maintenance', 80, '2027-02-21'); // a date left in the box counts for nothing
+      expect(await last()).toEqual({
+        kind: 'maintenance', startDay: '2026-12-27', originDay: '2026-12-27', originWeightKg: 80,
+        targetWeightKg: 80, targetDay: null, paceKind: 'fixed', paceValue: 0,
+      });
+    });
+
+    it('saves a gain, recommended and by date', async () => {
+      await ready();
+      await saveKind('muscle_gain', 82);
+      expect(await last()).toMatchObject({ kind: 'muscle_gain', paceKind: 'percent', paceValue: 0.25, targetDay: '2027-03-07' });
+      await saveKind('muscle_gain', 82, '2027-02-21');
+      expect(await last()).toMatchObject({ paceKind: 'fixed', paceValue: 0.25, targetDay: '2027-02-21' });
+    });
+
+    it('starts a new effort for a different kind', async () => {
+      await ready();
+      await save('recommended', 72);
+      await upsertWeighIn(db, userId, '2027-01-20', 78, later);
+      await saveKind('muscle_gain', 80, null, later);
+      expect(await last()).toMatchObject({ originDay: '2027-01-20', originWeightKg: 78 });
+    });
+
+    it('keeps the start when the kind is changed and changed back on one day', async () => {
+      await ready();
+      await save('recommended', 72);
+      await upsertWeighIn(db, userId, '2026-12-27', 80, now);
+      await upsertWeighIn(db, userId, '2027-01-20', 78, later);
+      await saveKind('maintenance', 78, null, later);
+      expect(await last()).toMatchObject({ originDay: '2027-01-20', originWeightKg: 78 });
+      await save('recommended', 72, null, later);
+      expect(await last()).toMatchObject({ kind: 'fat_loss', originDay: '2026-12-27', originWeightKg: 80 });
+    });
+
+    it('refuses a weight to hold too far away, and a gain target that is no gain', async () => {
+      await ready();
+      expect(await fieldsOf(saveKind('maintenance', 72))).toEqual({
+        targetWeightKg: 'That is more than 3 kg from your weight now (80 kg). Choose Lose fat or Build muscle to get there first.',
+      });
+      expect(Object.keys(await fieldsOf(saveKind('muscle_gain', 80)))).toEqual(['targetWeightKg']);
+      expect(await listGoals(db, userId)).toHaveLength(1);
     });
   });
 });

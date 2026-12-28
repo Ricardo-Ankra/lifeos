@@ -7,13 +7,12 @@ import { loadWeekPlan } from '../plan';
 /**
  * What the Eating out page needs to know about the current log day: food logged, and the
  * planned meals the owner eats, each at the owner's own portion as Today counts it.
- * `dailyTargetKcal` is the goal intake and `minimumKcal` the minimum, both from the week's forecast.
+ * `target` comes from the week's forecast: today's goal intake and the minimum.
  */
 export async function loadEatOutDay(
   db: Db,
   userId: string,
-  dailyTargetKcal: number,
-  minimumKcal: number,
+  target: Pick<EatOutDay, 'kind' | 'dailyTargetKcal' | 'minimumKcal'>,
   now: Date,
 ): Promise<EatOutDay> {
   const day = logDayFor(now);
@@ -26,8 +25,7 @@ export async function loadEatOutDay(
     .map((i) => ({ id: i.id, slot: i.slot, name: i.recipeName, kcal: i.owner?.kcal ?? 0, status: i.status }));
   return {
     day,
-    dailyTargetKcal,
-    minimumKcal,
+    ...target,
     loggedKcal: food.reduce((sum, f) => sum + f.kcal, 0),
     planned,
     startMeal: startMeal(now),

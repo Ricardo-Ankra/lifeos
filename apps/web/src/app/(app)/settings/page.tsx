@@ -35,7 +35,7 @@ async function loadDefaults(userId: string, now: Date): Promise<SettingsDefaults
   if (body.status !== 'ok' || body.profile.sex === null) return { macros: null, floorKcal: null, needsGoal: false };
   const week = await loadWeekForecast(db, userId, weekStart, now);
   return {
-    macros: week.status === 'ok' ? defaultMacros(body.weightKg, week.forecast.dailyTarget.intake) : null,
+    macros: week.status === 'ok' ? defaultMacros(body.weightKg, week.forecast.dailyTarget.intake, week.goal.kind) : null,
     floorKcal: Math.ceil(minOwnerFloor(body.profile.sex, body.bmrKcal)),
     needsGoal: week.status !== 'ok',
   };

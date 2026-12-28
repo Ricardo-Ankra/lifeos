@@ -1,5 +1,6 @@
 import { addDays, type Day } from './dates';
 import type { Sex } from './energy';
+import type { GoalKind } from './goal';
 
 const KCAL_PER_KG_FAT = 7700;
 
@@ -36,11 +37,15 @@ export function dailyTargetIntake(
     : { intake: wanted, floorBinds: false };
 }
 
+/** From Morton 2018 (maintenance), Iraki 2019 (gain) and, higher while dieting, Mettler 2010 and Helms 2014. */
+const PROTEIN_G_PER_KG: Record<GoalKind, number> = { fat_loss: 2.0, maintenance: 1.6, muscle_gain: 1.8 };
+
 export function defaultMacros(
   weightKg: number,
   intakeKcal: number,
+  kind: GoalKind,
 ): { proteinG: number; fatG: number; carbsG: number } {
-  const proteinG = Math.round(weightKg * 2.0);
+  const proteinG = Math.round(weightKg * PROTEIN_G_PER_KG[kind]);
   const fatG = Math.round(weightKg * 0.8);
   const carbsG = Math.max(0, Math.round((intakeKcal - proteinG * 4 - fatG * 9) / 4));
   return { proteinG, fatG, carbsG };

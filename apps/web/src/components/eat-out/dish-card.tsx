@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from 'react';
 import { dishEffect, effectText } from '@/domain/eating-out';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
+import type { GoalKind } from '@/domain/goal';
 import type { Nutrition } from '@/domain/nutrition';
 import { errorText, noteText, primaryButton } from '../ui';
 
@@ -16,6 +17,7 @@ export function DishCard({
   figure,
   leftKcal,
   minimumGapKcal,
+  kind,
   unit,
   onLog,
   pending,
@@ -29,6 +31,7 @@ export function DishCard({
   leftKcal: number;
   /** How far the minimum sits above the goal intake, or 0. */
   minimumGapKcal: number;
+  kind: GoalKind;
   unit: EnergyUnit;
   onLog: () => void;
   /** True while any dish is being logged, so no second one can start. */
@@ -51,7 +54,7 @@ export function DishCard({
         <span className="ml-2 rounded-full bg-sunken px-2 py-0.5 text-xs font-bold text-muted">estimate</span>
       </p>
       <p className={`text-sm leading-5 font-semibold ${effect.kind === 'left' ? 'text-muted' : 'text-coral-ink'}`}>
-        {effectText(effect, unit)}
+        {effectText(effect, unit, kind)}
       </p>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={pending} onClick={onLog} className={primaryButton}>

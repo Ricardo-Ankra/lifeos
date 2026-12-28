@@ -58,7 +58,7 @@ export async function loadSuggestAim(
   const instead = insteadOf === null ? null : (choices.find((c) => c.planItemId === insteadOf) ?? null);
   if (insteadOf !== null && instead === null) throw new ValidationError({ form: PLAN_CHANGED });
   const committed = week.macroDays[dayIndex].committed;
-  const left = (key: (typeof MACRO_KEYS)[number]) => week.macros[key] - committed[key] + (instead?.nutrition[key] ?? 0);
+  const left = (key: (typeof MACRO_KEYS)[number]) => week.macroTargets[dayIndex][key] - committed[key] + (instead?.nutrition[key] ?? 0);
   return {
     aim: {
       kcalCeiling: dayOutlook(week.forecast, dayIndex).room + (instead?.nutrition.kcal ?? 0),

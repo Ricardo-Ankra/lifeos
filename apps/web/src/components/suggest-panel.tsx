@@ -36,7 +36,7 @@ export function SuggestPanel({
   unit: EnergyUnit;
   room: string | null;
   today: Day;
-  /** Changes whenever what was committed today changes, so shown suggestions are not stale. */
+  /** Changes whenever what is left to eat today changes, so shown suggestions are not stale. */
   aimKey: string;
 }) {
   const online = useOnline();

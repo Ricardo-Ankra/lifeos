@@ -62,7 +62,8 @@ export default async function ProgressPage() {
   const todayIndex = forecast.days.findIndex((d) => d.status === 'today');
   const notes = dayFlagNotes(forecast);
   const nextWeek = addDays(weekStart, 7);
-  const carriedOut = await carryInto(db, userId, nextWeek);
+  // Only a fat-loss goal carries; anything stored waits for a change back.
+  const carriedOut = week.goal.kind === 'fat_loss' ? await carryInto(db, userId, nextWeek) : { kcal: 0, on: false };
   const offer = carryOffer(forecast, carryInKcal, week.carryLimitKcal, unit);
   // Once carried (even if undone), the button shows only if the figure has since changed.
   const showOffer = offer !== null && !(carriedOut.kcal > 0 && offer.carriedKcal === carriedOut.kcal);

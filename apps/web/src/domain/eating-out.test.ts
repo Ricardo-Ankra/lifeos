@@ -27,7 +27,7 @@ const MENU = [
   dish('King burger', 1150, 48), dish('Burger', 900, 35), dish('Chips', 380, 5, { type: 'side' }),
 ];
 const day = (over: Partial<EatOutDay> = {}): EatOutDay => ({
-  day: '2026-12-16', dailyTargetKcal: 2000, minimumKcal: 1500, loggedKcal: 400, planned: [], startMeal: 'lunch', mainsAhead: ['lunch', 'dinner'], ...over,
+  kind: 'fat_loss', day: '2026-12-16', dailyTargetKcal: 2000, minimumKcal: 1500, loggedKcal: 400, planned: [], startMeal: 'lunch', mainsAhead: ['lunch', 'dinner'], ...over,
 });
 const meal = (id: string, slot: Slot, kcal: number, status: PlanStatus = 'planned'): PlannedMeal => ({ id, slot, name: id, kcal, status });
 /** A Johannesburg local time on 16 Dec 2026 (UTC+2). */
@@ -117,9 +117,9 @@ describe('startMeal and mainsAhead', () => {
 
 describe('effect on the day', () => {
   it('says what a dish does', () => {
-    expect(effectText(dishEffect(1340, 520, 0), 'kcal')).toBe('820 left today after this');
-    expect(effectText(dishEffect(1340, 1600, 0), 'kcal')).toBe('260 over today, which sets the week back by 260');
-    expect(effectText(dishEffect(-100, 500, 0), 'kcal')).toBe('Another 500 over today, which sets the week back by 500');
+    expect(effectText(dishEffect(1340, 520, 0), 'kcal', 'fat_loss')).toBe('820 left today after this');
+    expect(effectText(dishEffect(1340, 1600, 0), 'kcal', 'fat_loss')).toBe('260 over today, which sets the week back by 260');
+    expect(effectText(dishEffect(-100, 500, 0), 'kcal', 'fat_loss')).toBe('Another 500 over today, which sets the week back by 500');
     expect(roomText({ kcal: 703, laterMeals: ['dinner'] }, 'lunch', 'kcal')).toBe('About 700 kcal for lunch, leaving room for dinner');
     expect(roomText({ kcal: -20, laterMeals: [] }, 'dinner', 'kcal')).toBeNull();
   });
@@ -139,7 +139,7 @@ describe('effect on the day', () => {
     expect(roomText({ kcal: 1300, laterMeals: [] }, 'dinner', 'kcal')).toBe('About 1,300 kcal for dinner');
   });
   it('shows kJ without a unit name in effect text', () => {
-    expect(effectText(dishEffect(1340, 520, 0), 'kj')).toBe('3,431 left today after this');
+    expect(effectText(dishEffect(1340, 520, 0), 'kj', 'fat_loss')).toBe('3,431 left today after this');
     expect(roomText({ kcal: 703, laterMeals: ['dinner'] }, 'lunch', 'kj')).toBe('About 2,940 kJ for lunch, leaving room for dinner');
   });
 });
@@ -148,35 +148,41 @@ describe('effect on the day when the goal intake is below the minimum', () => {
   // The spec example: goal intake 1,680, minimum 1,855, so the minimum sits 175 above the goal.
   const GAP = 175;
   it('a dish that leaves room still says what is left', () => {
-    expect(effectText(dishEffect(400, 300, GAP), 'kcal')).toBe('100 left today after this');
+    expect(effectText(dishEffect(400, 300, GAP), 'kcal', 'fat_loss')).toBe('100 left today after this');
   });
   it('a dish past the goal but within the minimum leaves the week alone', () => {
     expect(dishEffect(400, 520, GAP)).toEqual({ kind: 'within-minimum', kcal: 120 });
-    expect(effectText(dishEffect(400, 520, GAP), 'kcal')).toBe('120 over today’s goal, still within your minimum');
+    expect(effectText(dishEffect(400, 520, GAP), 'kcal', 'fat_loss')).toBe('120 over today’s goal, still within your minimum');
     // Up to the minimum exactly.
-    expect(effectText(dishEffect(400, 575, GAP), 'kcal')).toBe('175 over today’s goal, still within your minimum');
+    expect(effectText(dishEffect(400, 575, GAP), 'kcal', 'fat_loss')).toBe('175 over today’s goal, still within your minimum');
   });
   it('a day already over the goal counts the whole way past it while within the minimum', () => {
-    expect(effectText(dishEffect(-70, 100, GAP), 'kcal')).toBe('170 over today’s goal, still within your minimum');
+    expect(effectText(dishEffect(-70, 100, GAP), 'kcal', 'fat_loss')).toBe('170 over today’s goal, still within your minimum');
   });
   it('sets the week back only by the part past the minimum', () => {
     expect(dishEffect(400, 700, GAP)).toEqual({ kind: 'over', kcal: 300, weekKcal: 125 });
-    expect(effectText(dishEffect(400, 700, GAP), 'kcal')).toBe('300 over today, which sets the week back by 125');
-    expect(effectText(dishEffect(-70, 500, GAP), 'kcal')).toBe('Another 500 over today, which sets the week back by 395');
+    expect(effectText(dishEffect(400, 700, GAP), 'kcal', 'fat_loss')).toBe('300 over today, which sets the week back by 125');
+    expect(effectText(dishEffect(-70, 500, GAP), 'kcal', 'fat_loss')).toBe('Another 500 over today, which sets the week back by 395');
   });
   it('a day already past the minimum sets the week back by the whole dish', () => {
-    expect(effectText(dishEffect(-300, 500, GAP), 'kcal')).toBe('Another 500 over today, which sets the week back by 500');
+    expect(effectText(dishEffect(-300, 500, GAP), 'kcal', 'fat_loss')).toBe('Another 500 over today, which sets the week back by 500');
   });
   it('gives both figures in kJ for a kJ owner', () => {
     // 120 kcal = 502.1 kJ; 300 kcal = 1,255.2 kJ; 125 kcal = 523 kJ.
-    expect(effectText(dishEffect(400, 520, GAP), 'kj')).toBe('502 over today’s goal, still within your minimum');
-    expect(effectText(dishEffect(400, 700, GAP), 'kj')).toBe('1,255 over today, which sets the week back by 523');
+    expect(effectText(dishEffect(400, 520, GAP), 'kj', 'fat_loss')).toBe('502 over today’s goal, still within your minimum');
+    expect(effectText(dishEffect(400, 700, GAP), 'kj', 'fat_loss')).toBe('1,255 over today, which sets the week back by 523');
   });
   it('a goal intake at or above the minimum has no gap', () => {
     expect(minimumGap(day({ dailyTargetKcal: 1680, minimumKcal: 1855 }))).toBe(175);
     expect(minimumGap(day({ dailyTargetKcal: 2000, minimumKcal: 1500 }))).toBe(0);
     expect(minimumGap(day({ dailyTargetKcal: 1855, minimumKcal: 1855 }))).toBe(0);
   });
+});
+
+it('says only what a dish does to today when the week does not make up for it', () => {
+  expect(effectText(dishEffect(400, 520, 0), 'kcal', 'maintenance')).toBe('120 over today’s target');
+  expect(effectText(dishEffect(-70, 500, 0), 'kcal', 'muscle_gain')).toBe('Another 500 over today’s target');
+  expect(effectText(dishEffect(400, 300, 0), 'kcal', 'maintenance')).toBe('100 left today after this');
 });
 
 describe('minimumText', () => {

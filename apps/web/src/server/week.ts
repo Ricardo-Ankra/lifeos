@@ -3,9 +3,9 @@ import type { Db } from '@/db/client';
 import { foodLog, manualWorkout, planWeek } from '@/db/schema';
 import { addDays, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
-import { computeDayMacros, type DayMacros } from '@/domain/macros';
+import { computeDayMacros, type DayMacros, type Macros } from '@/domain/macros';
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
-import { goalInForce, paceKgPerWeek, type GoalVersion } from '@/domain/goal';
+import { goalInForce, lossKgPerWeek, type GoalVersion } from '@/domain/goal';
 import { carryLimit, defaultMacros, weeklyTargetDeficit } from '@/domain/targets';
 import { loadBody, type Missing } from './body';
 import { listDayRatings } from './day-ratings';
@@ -26,7 +26,10 @@ export type WeekResult =
       /** The weight the week's sums use: the latest up to its Sunday. */
       weightKg: number;
       bmrKcal: number;
-      macros: { proteinG: number; fatG: number; carbsG: number };
+      /** The macro targets of a day with no workout. */
+      macros: Macros;
+      /** Each day's own targets, Monday first: maintenance and gain add a workout's burn to carbs. */
+      macroTargets: Macros[];
       /** Macros eaten and committed per day, Monday first. */
       macroDays: DayMacros[];
       energyUnit: EnergyUnit;
@@ -61,7 +64,9 @@ async function build(
     .where(and(eq(planWeek.userId, userId), eq(planWeek.weekStart, weekStart)));
   const storedCarry = plan?.carryInKcal ?? 0;
   const carryOff = plan?.carryOff ?? false;
-  const carryInKcal = carryOff ? 0 : storedCarry;
+  // Only a deficit can be carried. The row stays, for a change back to fat loss.
+  const losing = goal.kind === 'fat_loss';
+  const carryInKcal = carryOff || !losing ? 0 : storedCarry;
 
   const food = await db
     .select({
@@ -88,11 +93,12 @@ async function build(
   const ratings = await listDayRatings(db, userId, weekStart, weekEnd);
 
   const forecast = computeWeekForecast({
+    kind: goal.kind,
     weekStart,
     now,
     baselineKcal,
     floorKcal,
-    goalDeficitKcal: weeklyTargetDeficit(paceKgPerWeek(goal, weightKg), 0),
+    goalDeficitKcal: weeklyTargetDeficit(lossKgPerWeek(goal, weightKg), 0),
     carryInKcal,
     days: weekDays(weekStart).map((day) => ({
       day,
@@ -117,7 +123,12 @@ async function build(
   );
 
   const nextGoal = goalInForce(goals, addDays(weekStart, 7)) ?? goal;
-  const defaults = defaultMacros(weightKg, forecast.dailyTarget.intake);
+  const defaults = defaultMacros(weightKg, forecast.dailyTarget.intake, goal.kind);
+  const macros: Macros = {
+    proteinG: profile.proteinG ?? defaults.proteinG,
+    fatG: profile.fatG ?? defaults.fatG,
+    carbsG: profile.carbsG ?? defaults.carbsG,
+  };
   return {
     status: 'ok',
     forecast,
@@ -125,17 +136,16 @@ async function build(
     weightKg,
     bmrKcal,
     macroDays,
-    macros: {
-      proteinG: profile.proteinG ?? defaults.proteinG,
-      fatG: profile.fatG ?? defaults.fatG,
-      carbsG: profile.carbsG ?? defaults.carbsG,
-    },
+    macros,
+    macroTargets: forecast.days.map((d) =>
+      losing ? macros : { ...macros, carbsG: macros.carbsG + Math.round((d.goalIntake - forecast.dailyTarget.intake) / 4) },
+    ),
     energyUnit: profile.energyUnit,
     // The note is about what this carry dropped, so it goes when the carry does.
-    carryNote: carryOff ? null : (plan?.carryNote ?? null),
+    carryNote: carryOff || !losing ? null : (plan?.carryNote ?? null),
     carryInKcal,
-    undoneCarryKcal: carryOff ? storedCarry : 0,
-    carryLimitKcal: carryLimit(weeklyTargetDeficit(paceKgPerWeek(nextGoal, weightKg), 0), baselineKcal),
+    undoneCarryKcal: carryOff && losing ? storedCarry : 0,
+    carryLimitKcal: carryLimit(weeklyTargetDeficit(lossKgPerWeek(nextGoal, weightKg), 0), baselineKcal),
   };
 }
 
@@ -154,6 +164,7 @@ export async function loadWeekForecast(
     weightKg: built.weightKg,
     bmrKcal: built.bmrKcal,
     macros: built.macros,
+    macroTargets: built.macroTargets,
     macroDays: built.macroDays,
     energyUnit: built.energyUnit,
     carryNote: built.carryNote,

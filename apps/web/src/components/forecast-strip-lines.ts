@@ -1,16 +1,23 @@
 import { OVER_BURN_KCAL, RATING_LABELS, reachesMinimum } from '@/domain/day-rating';
 import { formatEnergy, formatEnergyNumber, roundedEnergy, type EnergyUnit } from '@/domain/energy';
 import { splitShortfall, type DayOutlook, type DayResult, type WeekForecast } from '@/domain/forecast';
+import {
+  balanceDayHeadline,
+  balanceFinalText,
+  balancePastDay,
+  balanceProjectedText,
+  balanceStatus,
+  balanceStripLines,
+  hasBalance,
+  isDone,
+} from './balance-text';
+import { figure, STRIP_GAP, unitNameOf, withUnit } from './figure-text';
+
+export { STRIP_GAP };
 
 export type StripLine = { label: string; text: string };
 
-export const STRIP_GAP = '   ';
 const GAP = STRIP_GAP;
-
-/** A rounded-to-10 figure with no unit, always positive. */
-function figure(kcal: number, unit: EnergyUnit): string {
-  return formatEnergyNumber(Math.abs(kcal), unit, 10);
-}
 
 /**
  * A deficit as a positive figure rounded to 10 in the owner's unit, without the unit. `over`
@@ -33,12 +40,7 @@ function againstTarget(kcal: number, targetKcal: number, unit: EnergyUnit): stri
   return a.over ? `${a.figure} over, against ${target} deficit` : `${a.figure} of ${target} deficit`;
 }
 
-const unitNameOf = (unit: EnergyUnit) => (unit === 'kj' ? 'kJ' : 'kcal');
 const grouped = new Intl.NumberFormat('en-US');
-
-function withUnit(kcal: number, unit: EnergyUnit): string {
-  return formatEnergy(kcal, unit, 10);
-}
 
 function gapText(gap: number, unit: EnergyUnit): string {
   const n = figure(gap, unit);
@@ -46,17 +48,21 @@ function gapText(gap: number, unit: EnergyUnit): string {
   return gap < 0 ? `${n} ahead` : `${n} behind`;
 }
 
+const weekPosition = (f: WeekForecast, todayIndex: number) =>
+  todayIndex >= 0 ? `Day ${todayIndex + 1} of 7` : isDone(f) ? 'Week done' : 'Week ahead';
+
 function daysText(days: number): string {
   return `${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
 /**
- * The three strip lines (spec 7.2). `todayIndex` is the position of today in the week,
- * or -1 for a week with no today (past or future).
+ * The strip lines, the target first (spec 7.2). `todayIndex` is the position of today in the
+ * week, or -1 for a week with no today (past or future). Fat loss always has three.
  */
 export function forecastStripLines(f: WeekForecast, unit: EnergyUnit, todayIndex: number): StripLine[] {
-  const isPast = todayIndex < 0 && f.perDayNeeded === null;
-  const header = todayIndex >= 0 ? `Day ${todayIndex + 1} of 7` : isPast ? 'Week done' : 'Week ahead';
+  const isPast = isDone(f);
+  const header = weekPosition(f, todayIndex);
+  if (hasBalance(f)) return balanceStripLines(f, unit, header);
 
   let third: StripLine;
   if (isPast) {
@@ -97,11 +103,15 @@ export function forecastStripLines(f: WeekForecast, unit: EnergyUnit, todayIndex
  */
 export function projectedLine(f: WeekForecast, unit: EnergyUnit): StripLine | null {
   if (f.remainingDays < 0.5) return null;
+  if (hasBalance(f)) return { label: 'Projected', text: balanceProjectedText(f, unit) };
   return { label: 'Projected', text: againstTarget(f.projected, f.targetDeficit, unit) };
 }
 
-/** Whether a light day rated As logged counts at the minimum (above the goal intake) or at the target. */
-const countsAtMinimum = (f: WeekForecast) => f.minimumKcal > f.goalIntake;
+/** Whether a light day rated As logged counts at the minimum (always, but for fat loss) or at a target above it. */
+const countsAtMinimum = (f: WeekForecast) => hasBalance(f) || f.minimumKcal > f.goalIntake;
+
+/** What a day with too little logged counts as: "counts as no deficit", or "counts at your burn". */
+const assumedAs = (f: WeekForecast) => (hasBalance(f) ? 'at your burn' : 'as no deficit');
 
 /**
  * The result line for a finished week on Progress. Missed days count as no deficit, so a week
@@ -110,16 +120,31 @@ const countsAtMinimum = (f: WeekForecast) => f.minimumKcal > f.goalIntake;
 export function pastWeekText(f: WeekForecast, unit: EnergyUnit): string {
   if (f.days.every((d) => d.committed === 0 && !d.ratedByOwner)) return 'No food logged';
   const counted = f.days.filter((d) => d.flags.includes('assumed')).length;
-  const final = `Final ${againstTarget(f.soFar, f.targetDeficit, unit)}`;
+  const final = `Final ${hasBalance(f) ? balanceFinalText(f, unit) : againstTarget(f.soFar, f.targetDeficit, unit)}`;
   if (counted === 0) return final;
-  return `${final} (${daysText(counted)} counted as no deficit)`;
+  return `${final} (${daysText(counted)} counted ${assumedAs(f)})`;
 }
 
-/** A past day's total in words: "1,100 kcal deficit", "500 kcal over", or "No deficit" once it rounds to nothing. */
-export function pastDayHeadline(result: DayResult, unit: EnergyUnit): { text: string; over: boolean } {
+/**
+ * A past day's total in words: "1,100 kcal deficit", "500 kcal over", or "No deficit" once it
+ * rounds to nothing. `warn` shows it in coral: a surplus on fat loss, else a day off its target.
+ */
+export function pastDayHeadline(result: DayResult, f: WeekForecast, unit: EnergyUnit): { text: string; warn: boolean } {
+  if (hasBalance(f)) {
+    const { headline, warn } = balancePastDay(result, f, unit);
+    return { text: headline, warn };
+  }
   const a = deficitAmount(result.deficit, unit);
-  if (a.figure === '0') return { text: 'No deficit', over: false };
-  return { text: `${a.figure} ${unitNameOf(unit)} ${a.over ? 'over' : 'deficit'}`, over: a.over };
+  if (a.figure === '0') return { text: 'No deficit', warn: false };
+  return { text: `${a.figure} ${unitNameOf(unit)} ${a.over ? 'over' : 'deficit'}`, warn: a.over };
+}
+
+/** The day's target beside what was eaten and burnt. Null for maintenance, whose target is the burn. */
+export function pastDayTarget(f: WeekForecast): { label: string; kcal: number } | null {
+  if (f.kind === 'maintenance') return null;
+  return f.kind === 'muscle_gain'
+    ? { label: 'Target surplus', kcal: -f.targetDeficit / 7 }
+    : { label: 'Target deficit', kcal: f.targetDeficit / 7 };
 }
 
 /** What the ratings count as, under their buttons. */
@@ -138,7 +163,7 @@ export function pastDayNote(result: DayResult, f: WeekForecast, unit: EnergyUnit
   // What was logged stays exact; every other figure rounds to 10.
   if (result.flags.includes('assumed')) {
     const logged = roundedEnergy(committed, unit) > 0 ? `Only ${formatEnergy(committed, unit)} logged` : 'No food logged';
-    return `${logged}, so this day counts as no deficit.`;
+    return `${logged}, so this day counts ${assumedAs(f)}.`;
   }
   if (ratedByOwner && rating === 'as_logged' && intake > committed) {
     const at = countsAtMinimum(f)
@@ -151,7 +176,7 @@ export function pastDayNote(result: DayResult, f: WeekForecast, unit: EnergyUnit
     const over = OVER_BURN_KCAL[rating];
     if (committed > fullBurn + over) return `${rated}, but more than that is logged, so the log counts.`;
     return over === 0
-      ? `${rated}, so it counts as no deficit.`
+      ? `${rated}, so it counts ${assumedAs(f)}.`
       : `${rated}, so it counts as ${withUnit(over, unit)} over what you burnt.`;
   }
   if (result.flags.includes('unconfirmed')) return 'Includes planned meals you haven’t confirmed.';
@@ -173,8 +198,8 @@ export function dayFlagNotes(f: WeekForecast): DayNote[] {
     notes.push({
       text:
         n === 1
-          ? '1 day has less than your minimum logged and counts as no deficit.'
-          : `${n} days have less than your minimum logged and count as no deficit.`,
+          ? `1 day has less than your minimum logged and counts ${assumedAs(f)}.`
+          : `${n} days have less than your minimum logged and count ${assumedAs(f)}.`,
       href: `/today?day=${missedDays[0].day}`,
     });
   }
@@ -223,6 +248,7 @@ export type DayHeadline = {
  * would cover. Every comparison is made on the figures as shown: rounded to 10 in the owner's unit.
  */
 export function dayHeadline(o: DayOutlook, unit: EnergyUnit): DayHeadline {
+  if (o.kind !== 'fat_loss') return balanceDayHeadline(o, unit);
   const unitName = unitNameOf(unit);
   const deficit = roundedEnergy(o.deficit, unit, 10);
   const target = roundedEnergy(o.target, unit, 10);
@@ -287,8 +313,9 @@ export type WeekStatus = { tone: 'ahead' | 'behind'; text: string; day: string }
 
 /** The week in a few words for the status pill: how far off pace, and which day it is. */
 export function weekStatus(f: WeekForecast, unit: EnergyUnit, todayIndex: number): WeekStatus {
-  const isPast = todayIndex < 0 && f.perDayNeeded === null;
-  const day = todayIndex >= 0 ? `Day ${todayIndex + 1} of 7` : isPast ? 'Week done' : 'Week ahead';
+  const isPast = isDone(f);
+  const day = weekPosition(f, todayIndex);
+  if (hasBalance(f)) return { ...balanceStatus(f, unit), day };
   // Where the week lands outranks pace: a week that can no longer reach the target is short.
   if (!isPast && f.shortfall > 0 && figure(f.shortfall, unit) !== '0') {
     return { tone: 'behind', text: `${figure(f.shortfall, unit)} short this week`, day };
@@ -298,23 +325,41 @@ export function weekStatus(f: WeekForecast, unit: EnergyUnit, todayIndex: number
   return { tone: 'ahead', text: gap.endsWith('ahead') ? `${gap} of pace` : gap, day };
 }
 
-export type DayCell = { day: string; name: string; status: 'past' | 'today' | 'future'; value: string; over: boolean };
+export type DayCell = {
+  day: string;
+  name: string;
+  status: 'past' | 'today' | 'future';
+  value: string;
+  /** What a screen reader hears for the value: "1,660 deficit", "200 over", "40 under your burn" or "today". */
+  label: string;
+  /** Shown in coral. */
+  warn: boolean;
+};
 
 const shortDayName = new Intl.DateTimeFormat('en-ZA', { weekday: 'short', timeZone: 'UTC' });
 
 /**
  * One cell per day for the week strip: the deficit for days gone as a positive figure ("+200"
- * and `over` for a surplus), "Today", and blanks ahead.
+ * for a surplus), "Today", and blanks ahead. Maintenance and gain show signs both ways.
  */
 export function weekDayCells(f: WeekForecast, unit: EnergyUnit): DayCell[] {
-  return f.days.map((d) => {
-    const amount = d.status === 'past' ? deficitAmount(d.deficit, unit) : null;
-    return {
-      day: d.day,
-      name: shortDayName.format(new Date(`${d.day}T00:00:00Z`)).replace('.', ''),
-      status: d.status,
-      value: amount ? (amount.over ? `+${amount.figure}` : amount.figure) : d.status === 'today' ? 'Today' : '',
-      over: amount?.over ?? false,
-    };
-  });
+  return f.days.map((d) => ({
+    day: d.day,
+    name: shortDayName.format(new Date(`${d.day}T00:00:00Z`)).replace('.', ''),
+    status: d.status,
+    ...cellFigure(d, f, unit),
+  }));
+}
+
+function cellFigure(d: DayResult, f: WeekForecast, unit: EnergyUnit): Pick<DayCell, 'value' | 'label' | 'warn'> {
+  if (d.status === 'today') return { value: 'Today', label: 'today', warn: false };
+  if (d.status === 'future') return { value: '', label: '', warn: false };
+  if (hasBalance(f)) {
+    const { value, label, warn } = balancePastDay(d, f, unit);
+    return { value, label, warn };
+  }
+  const a = deficitAmount(d.deficit, unit);
+  return a.over
+    ? { value: `+${a.figure}`, label: `${a.figure} over`, warn: true }
+    : { value: a.figure, label: `${a.figure} deficit`, warn: false };
 }

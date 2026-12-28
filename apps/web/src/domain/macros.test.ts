@@ -91,7 +91,7 @@ describe('weekMacroSummary', () => {
       }),
       NOW,
     );
-    const summary = weekMacroSummary(days, target);
+    const summary = weekMacroSummary(days, days.map(() => target));
     expect(summary.counted).toEqual(['2026-12-14', '2026-12-15']);
     const protein = summary.rows.find((r) => r.key === 'proteinG')!;
     expect(protein.average).toBe(160);
@@ -104,6 +104,24 @@ describe('weekMacroSummary', () => {
       week({ '2026-12-15': { food: [{ kcal: 500, proteinG: 170, carbsG: 50, fatG: 20 }] } }),
       NOW,
     );
-    expect(weekMacroSummary(days, target).empty).toEqual(['2026-12-14']);
+    expect(weekMacroSummary(days, days.map(() => target)).empty).toEqual(['2026-12-14']);
+  });
+
+  it('judges each day by its own target and shows the average target of the days counted', () => {
+    const days = computeDayMacros(
+      week({
+        '2026-12-14': { food: [{ kcal: 500, proteinG: 0, carbsG: 200, fatG: 0 }] },
+        '2026-12-15': { food: [{ kcal: 500, proteinG: 0, carbsG: 300, fatG: 0 }] },
+      }),
+      NOW,
+    );
+    const targets = days.map((_, i) => ({ ...target, carbsG: i === 1 ? 300 : 200 }));
+    const carbs = weekMacroSummary(days, targets).rows.find((r) => r.key === 'carbsG')!;
+    expect(carbs).toMatchObject({ average: 250, target: 250, onTargetDays: 2 });
+  });
+
+  it('shows the plain target before anything is logged', () => {
+    const days = computeDayMacros(week({}), NOW);
+    expect(weekMacroSummary(days, days.map(() => target)).rows.map((r) => r.target)).toEqual([176, 70, 190]);
   });
 });

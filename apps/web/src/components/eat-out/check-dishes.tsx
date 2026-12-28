@@ -5,6 +5,7 @@ import { useId, useState, useTransition, type FormEvent } from 'react';
 import { checkDishesAction, type CheckAnswer } from '@/app/(app)/eat-out/actions';
 import { dishNote, lighterFigure } from '@/domain/dish-figures';
 import type { CheckRow, RestaurantView } from '@/domain/eating-out';
+import type { GoalKind } from '@/domain/goal';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import type { DishRef, RestaurantRef } from '@/server/eat-out/dishes';
 import type { LogDishInput } from '@/server/eat-out/log-dish';
@@ -33,6 +34,7 @@ export function CheckDishes({
   unit,
   leftKcal,
   minimumGapKcal,
+  kind,
   online,
   logging,
   onLog,
@@ -46,6 +48,7 @@ export function CheckDishes({
   leftKcal: number;
   /** How far the minimum sits above the goal intake, or 0. */
   minimumGapKcal: number;
+  kind: GoalKind;
   online: boolean;
   /** True while any dish is being logged. */
   logging: boolean;
@@ -157,6 +160,7 @@ export function CheckDishes({
                 figure={figure}
                 leftKcal={leftKcal}
                 minimumGapKcal={minimumGapKcal}
+                kind={kind}
                 unit={unit}
                 onLog={() => onLog(key, ref, null)}
                 pending={logging || !online}

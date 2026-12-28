@@ -23,6 +23,7 @@ export async function setProfile(page: Page, unit: 'kcal' | 'kJ' = 'kcal'): Prom
   await page.goto('/goal');
   const weightNow = Number(/Weight now ([\d.]+) kg/.exec(await page.getByText('Weight now').innerText())?.[1]);
   const target = 80;
+  await page.getByRole('radio', { name: 'Lose fat' }).check({ force: true });
   await page.getByLabel('Target weight (kg)').fill(String(target));
   // Fourteen days for each kg is exactly 0.5 kg a week.
   await page.getByLabel('My date').fill(addDays(logDayFor(new Date()), (weightNow - target) * 14));
