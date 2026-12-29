@@ -48,6 +48,11 @@ const waits = (refused: string | null, plannedId = 'p1'): Gym => ({
   ...idle,
   waiting: [{ session: finished('s1', { plannedId }), refused }],
 });
+/** Finished without a plan, and called what the plan is. The fixture's day is today. */
+const unplanned = (over: { name?: string; day?: string } = {}, refused: string | null = null): Gym => ({
+  ...idle,
+  waiting: [{ session: finished('s1', { name: 'Legs', ...over }), refused }],
+});
 const stateOf = (item: PlannedWorkoutView, gym: Gym | null = idle, queued = false) => 
   rowState(item, { today: TODAY, drawnAt: DRAWN_AT }, gym, queued);
 
@@ -85,6 +90,30 @@ describe('rowState', () => {
     for (const gym of [inProgress('p2'), waits(null, 'p2'), waits('No.', 'p2'), { ...idle, draft: draftOf('d1') }, sent(5, 'p2')]) {
       expect(stateOf(plan(), gym)).toEqual(open);
     }
+  });
+
+  it('waits for a session of its name and day that was not started from a plan, as that will tick it off', () => {
+    expect(stateOf(plan(), unplanned())).toEqual({ kind: 'sending' });
+    expect(stateOf(plan(), unplanned({ name: ' legs. ' }))).toEqual({ kind: 'sending' });
+    expect(stateOf(plan(), unplanned({}, 'Choose an earlier day.'))).toEqual({ kind: 'refused', sessionId: 's1' });
+    expect(stateOf(plan({ day: YESTERDAY }), unplanned({ day: YESTERDAY }))).toEqual({ kind: 'sending' });
+    // By name, whatever kind of workout was planned.
+    expect(stateOf(hiit({ name: 'Legs' }), unplanned())).toEqual({ kind: 'sending' });
+  });
+
+  it('does not wait for a session of another day or name, or for one in progress, whose name can change', () => {
+    const open = { kind: 'open', missed: false, action: 'start' };
+    expect(stateOf(plan(), unplanned({ day: YESTERDAY }))).toEqual(open);
+    expect(stateOf(plan(), unplanned({ name: 'Legs and arms' }))).toEqual(open);
+    expect(stateOf(plan(), { ...idle, waiting: [{ session: finished('s1', { name: 'Legs', plannedId: 'p2' }), refused: null }] })).toEqual(open);
+    expect(stateOf(plan(), { ...idle, draft: draftOf('d1', 'Legs') })).toEqual(open);
+  });
+
+  it('stays skipped or queued beside a session of its name, which ticks off no skipped plan', () => {
+    expect(stateOf(plan({ status: 'skipped' }), unplanned())).toEqual({ kind: 'skipped' });
+    expect(stateOf(plan(), unplanned(), true)).toEqual({ kind: 'queued' });
+    // Its own session does tick it off.
+    expect(stateOf(plan({ status: 'skipped' }), waits(null))).toEqual({ kind: 'sending' });
   });
 
   it('shows what the server knows until the phone’s sessions are read', () => {
