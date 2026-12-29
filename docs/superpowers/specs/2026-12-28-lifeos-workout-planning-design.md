@@ -3,7 +3,7 @@
 Status: approved by the owner on 2026-12-29. Plan: `docs/superpowers/plans/2026-12-29-lifeos-workout-planning.md`.
 Parent design: `2026-12-14-lifeos-design.md`. Build 2 of the workout tracker; build 1 is `2026-12-27-lifeos-gym-sessions-design.md`. Also builds on the workout estimate (`2026-12-16-lifeos-workout-estimate-design.md`), the week planner (`2026-12-15-lifeos-week-planner-design.md`) and the goal planner (`2026-12-27-lifeos-goal-planner-design.md`).
 
-Items marked *(Claude's call)* were not decided by the owner and are open to correction. Items marked *(shown to the owner)* were Claude's proposals, played back on 2026-12-28 and not corrected.
+Items marked *(Claude's call)* were not decided by the owner and are open to correction. Items marked *(shown to the owner)* were Claude's proposals, played back on 2026-12-28 and not corrected. Items marked *(settled in the build)* were added or made more exact on 2026-12-29, while it was built, and are Claude's calls too.
 
 ## 1. Why
 
@@ -71,6 +71,8 @@ The rest of the form is minutes, burn and days:
 - A blank burn is estimated by the existing rule from activity, weight and minutes. The limits are those of the workout form: 1 to 1,440 minutes, 0 to 5,000 kcal.
 - Day chips work as they do for meals, so one workout can go on several days of that week. Days gone by are not offered.
 
+Two names count as the same when only capitals, spaces around or doubled inside them, or closing punctuation differ, as elsewhere in LifeOS. *(settled in the build)*
+
 The same workout may be planned more than once on a day. The burn shown is the gross figure, the way a watch reports it, as for workouts now.
 
 ### 4.3 Changing, skipping, removing
@@ -80,6 +82,8 @@ The same workout may be planned more than once on a day. The burn shown is the g
 - **Change:** the day, the minutes and the burn. An estimated burn is a blank field with the estimate as a hint, so new minutes give a new estimate; only a typed burn is filled in. The workout edit form already does this. This is how a workout is moved, including a missed one. The new day is today or later, within the 8 weeks; the day can also be left as it is.
 - **Skip:** the workout stays, marked "Skipped", with Undo. Allowed on any day, so the owner can skip ahead. *(Claude's call: meals can only be skipped on their day or later.)*
 - **Remove.**
+
+A skipped workout offers only Undo, so it is changed or removed after that. A done one is removed only once it is undone or its workout is deleted. *(settled in the build)*
 
 ### 4.4 Copy last week's workouts
 
@@ -110,9 +114,9 @@ The same buttons appear in the Week tab's panel for today and days gone by. A wo
 
 - **Start** opens the session screen with the most recent session of that name filled in, as choosing it from the list does now. A name with no past session starts empty with the name filled in. No list is shown in between.
 - **Finish** saves the session as now and ticks off the plan, even if its name was changed during the session.
-- While that session is in progress, the planned row says "In progress" in place of Start. Once finished but not yet sent, it says "Waiting to send".
+- While that session is in progress, the planned row says "In progress" in place of Start. Once finished but not yet sent, it says "Waiting to send". In both states the row has no ⋯. If the server refused the session, the row says "Couldn't be sent" with a Fix link, as Today's gym panel does. *(settled in the build)*
 - If another session is already in progress, the existing message shows: finish or discard that one first.
-- Opening or reloading the same page again after the session was finished or discarded does not start a second one.
+- Opening or reloading the same page again after the session was finished or discarded does not start a second one. A saved copy of Today from before the session was sent can still offer Start: that opens a new session, to be discarded, and one that is finished is saved as not started from that plan. *(settled in the build)*
 - On a day gone by, the button reads **Log** and opens the session screen for that day, which needs a connection as it does now.
 - ⋯ also offers **Mark done without sets**, which works as in 5.3 and logs a plain weights workout under that name with the planned effort. *(Claude's call)*
 
@@ -120,13 +124,13 @@ If the plan was skipped by the time the session reaches the server, the session 
 
 ### 5.3 Any other workout
 
-**Mark done** opens a short form with the planned minutes filled in, and the burn as in Change: a typed one filled in, an estimate as a hint in a blank field. Saving creates an ordinary workout on the planned day and ticks off the plan. A blank burn is estimated for the weight on that day. Doing it twice, or from two phones, makes one workout.
+**Mark done** opens a short form with the planned minutes filled in, and the burn as in Change: a typed one filled in, an estimate as a hint in a blank field. Saving creates an ordinary workout on the planned day and ticks off the plan. A blank burn is estimated for the weight on that day. Doing it twice, or from two phones, makes one workout. If the plan was ticked off another way before a waiting Mark done is sent, no second workout is added. *(settled in the build)*
 
 ### 5.4 Logged without using the plan
 
 When a workout is newly saved, by Add workout or as a gym session not started from a plan, LifeOS looks for a planned workout **on the same day** that is neither done nor skipped, and ticks off one that matches. It tries in this order, and takes the first in the order they are listed when several match *(Claude's call)*:
 
-1. The same name, ignoring capitals and outer spaces, whatever kind of workout was planned.
+1. The same name, as in 4.2, whatever kind of workout was planned.
 2. The same activity, for a planned activity only. The two weights activities count as the same here, so a gym session can tick off a planned "Weights".
 
 So with both "Weights" and "Legs" planned, logging a session called Legs ticks off Legs. A planned gym session is only ever ticked off by its name.
@@ -142,11 +146,14 @@ Editing a workout later never ticks anything off or changes a link that exists. 
   - Ticked off by itself (5.4): the workout stays and only the link goes.
   - Started from the plan: there is no Undo, so a tap can never delete a session's sets. Deleting the session from its own screen is the way, with its existing confirmation.
 - Deleting the linked workout anywhere puts the plan back to not done.
+- Undo and deleting the workout also drop a Mark done of it that is still waiting to be sent, so it is not marked done again. *(settled in the build)*
 - A linked workout can be edited freely, its day included. The plan stays done on its own day.
 
 ### 5.6 Missed
 
 Once its day is over (04:00, as everywhere in LifeOS), a planned workout that is neither done nor skipped says **Not done**. It adds nothing to any figure. From the Week tab or that day's view on Today it can still be logged, marked done, changed to a later day, skipped or removed.
+
+The row goes by the day it is now, not the day the page was drawn. A saved copy of Today from the day before therefore shows that day's gym session as "Not done" with Log, never Start, which would date the session today. *(settled in the build)*
 
 ## 6. Consistency
 
@@ -184,14 +191,14 @@ Consistency                         [Change]
 
 | State | Wording |
 |---|---|
-| No number set, Progress | "2 workouts this week", and "Set a weekly number" |
+| No number set, Progress | "2 workouts this week", and "Set a weekly number". No run and no best, even from an earlier number *(settled in the build)* |
 | No number set, Today | "2 workouts this week", or nothing when there are none |
 | Number passed | "5 workouts this week, your number is 4" |
 | No run | The run is left out; "Best: 6 weeks" stays on Progress if there is one |
 | Run of one week | "1 week so far" |
 | Current run is the best, from 2 weeks | "3 weeks in a row, your best yet" |
 
-In Progress's list of past weeks, each week that had a number also says "3 of 4 workouts". *(Claude's call)*
+In Progress's list of past weeks, each week that had a number also says "3 of 4 workouts" *(Claude's call)*, or "5 workouts, your number was 4" when it was passed *(settled in the build)*.
 
 ## 7. The forecast
 
@@ -216,14 +223,16 @@ The figure is the rise in the days' goal intake if every workout to come were lo
 
 Both goals:
 
-- The line shows only on the Week tab, and only when there is a workout to come and Projected is showing. When the added figure rounds to nothing, it is left out.
+- The line shows only on the Week tab, and only when there is a workout to come and Projected is showing. When the added figure rounds to nothing, or the line would show the same figure as Projected, it is left out.
+- The day's line on Maintain and Build muscle is for planning food, so it shows without Projected too. *(settled in the build)*
 - It shows for later weeks as well as this one.
 - **Nothing else reads planned workouts**: not the pace, So far, To finish, the shortfall or carry, the balance on Today, the minimum guard, macro targets, meal suggestions or goal check-ins.
 
 ## 8. Saving and connection
 
-- Planning, changing, removing, copying, Undo and setting the weekly number need a connection, like planning meals. The existing offline note shows.
-- **Start, Mark done and Skip on Today work without a connection.** Start uses the session screen and past sessions saved on the phone. Mark done and Skip wait and are sent later, like Confirm and Skip for meals, and the row says it is waiting. The form refuses wrong figures before anything waits. What waits for Mark done is the whole workout, so if the plan has gone by the time it is sent, the workout is saved without one and never dropped. *(Claude's call)*
+- Planning, changing, removing, copying, Undo and setting the weekly number need a connection, like planning meals. The existing offline note shows, except on Today's Planned workouts panel, which says "You're offline. Start, Mark done and Skip still work." *(settled in the build)* When the Planned meals panel above it is showing, its own note stands for both.
+- **Start, Mark done and Skip on Today work without a connection.** Start uses the session screen and past sessions saved on the phone. Mark done and Skip wait and are sent later, like Confirm and Skip for meals, and the row says it is waiting. The form refuses wrong figures before anything waits. What waits for Mark done is the whole workout, so if the plan has gone by the time it is sent, the workout is saved without one and never dropped. *(Claude's call)* The one exception is a workout the server refuses as invalid, for example because the last weight was removed in between: it is dropped, as for meals, and the row shows it as not done. *(settled in the build)*
+- **Log**, for a day gone by, needs a connection. Without one the offline page opens, and nothing is started or lost. *(settled in the build)*
 - A gym session keeps which plan it came from through closing the app and waiting to be sent. Sessions already in progress or waiting on a phone when this build arrives must still open and send.
 - Saving a workout and ticking off its plan happen together or not at all.
 - With no weight known, the existing message asks for a weight or a typed burn.
@@ -243,7 +252,7 @@ For consistency, planned against done and a daily streak were considered. The fi
 - Everything is the owner's own data, scoped by user, with no outside service.
 - The database change only adds. The next free migration number on main is 0013.
 - The forecast rules do not change. Section 7's figures come from running the existing rules a second time with the workouts to come added.
-- If the service worker's rules change, its `CACHE` name must change too. That clears the saved Today and session screen, so both need a connection once.
+- If the service worker's rules change, its `CACHE` name must change too. That clears the saved Today and session screen, so both need a connection once. The build needed no change: the saved session screen also answers the address that starts a plan, and nothing saved on the phone is cleared. *(settled in the build)*
 
 ## 11. Left to the builder
 

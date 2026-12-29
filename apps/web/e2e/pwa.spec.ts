@@ -2,6 +2,18 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { shopSeedDay } from '../src/db/e2e-seed';
 import { addDays, logDayFor } from '../src/domain/dates';
 import { PWA_STORAGE_STATE } from './test-owner';
+import {
+  deleteEntry,
+  entries,
+  markDone,
+  markForm,
+  planned,
+  planToday,
+  removePlan,
+  saysDone,
+  startLink,
+  undo,
+} from './planned';
 import { setProfile } from './profile';
 
 test.use({ storageState: PWA_STORAGE_STATE });
@@ -233,7 +245,8 @@ async function deleteSession(page: Page, row: Locator) {
   await row.getByRole('link').click();
   await page.getByRole('button', { name: 'Delete session' }).click();
   await page.getByRole('button', { name: 'Delete for good' }).click();
-  await expect(page).toHaveURL(/\/today$/);
+  // The day it was saved on: today at the plain address, or an earlier one.
+  await expect(page).toHaveURL(/\/today(\?day=[\d-]+)?$/);
   await expect(row).toHaveCount(0);
 }
 
@@ -452,4 +465,192 @@ test('a saved copy from an earlier day adds to the day it is now, and is not ref
   await expect(page.getByText(SAVED_NOTE)).toHaveCount(0);
   await expect(form.getByLabel('Name')).toHaveValue('Half typed');
   await page.context().unrouteAll();
+});
+
+/** Loads Today for offline and waits until the copy the worker saved has `text` on it. */
+async function loadTodayForOffline(page: Page, text: string) {
+  await loadForOffline(page, '/today');
+  await expect
+    .poll(() => page.evaluate(async () => (await (await caches.match('/today'))?.text()) ?? ''))
+    .toContain(text);
+}
+
+const plannedChip = (page: Page, name: string, text: string) => planned(page, name).getByText(text, { exact: true });
+const yesterday = () => addDays(logDayFor(new Date()), -1);
+
+test('a planned session is started and finished offline, and ticks off its plan once sent', async ({ page, context }) => {
+  test.slow(); // many page loads
+  const LEGS = 'Offline plan legs';
+  await setProfile(page);
+  // Done before, but not today, so the planned one is today's only session of that name.
+  await page.goto(`/gym?day=${yesterday()}`);
+  await logSet(page, LEGS, 'Belt squat');
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await page.getByLabel('Minutes').fill('40');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await planToday(page, LEGS);
+  await loadGymForOffline(page);
+  await loadTodayForOffline(page, LEGS);
+
+  await context.setOffline(true);
+  await page.goto('/today');
+  await startLink(page, LEGS).click();
+  await expect(page.getByLabel('Session name')).toHaveValue(LEGS);
+  await expect(page.getByText('last: 100 kg x 5')).toBeVisible();
+  await expect(page.getByLabel('Belt squat set 1 weight (kg)')).toHaveValue('100');
+  const set = page.getByRole('checkbox', { name: 'Belt squat set 1 done' });
+  await expect(set).not.toBeChecked();
+  await set.check();
+  await finishOffline(page);
+  await page.getByRole('link', { name: 'Back to Today' }).click();
+  await expect(plannedChip(page, LEGS, 'Waiting to send')).toBeVisible();
+  await expect(startLink(page, LEGS)).toHaveCount(0);
+
+  await page.close();
+  const reopened = await context.newPage();
+  await reopened.goto('/today');
+  await expect(plannedChip(reopened, LEGS, 'Waiting to send')).toBeVisible();
+  await expect(startLink(reopened, LEGS)).toHaveCount(0);
+
+  await context.setOffline(false);
+  await expect(saysDone(reopened, LEGS)).toBeVisible();
+  await expect(entries(reopened, LEGS)).toHaveCount(1);
+  await reopened.reload();
+  await expect(saysDone(reopened, LEGS)).toBeVisible();
+  await expect(entries(reopened, LEGS)).toHaveCount(1);
+
+  await deleteSession(reopened, entries(reopened, LEGS));
+  await removePlan(reopened, LEGS);
+  await reopened.goto(`/today?day=${yesterday()}`);
+  await deleteSession(reopened, entryRow(reopened, LEGS));
+});
+
+test('a planned workout is marked done offline, and counted once', async ({ page, context }) => {
+  const NAME = 'Offline circuit';
+  await setProfile(page);
+  await planToday(page, 'HIIT', { name: NAME, minutes: '30' });
+  await loadTodayForOffline(page, NAME);
+
+  await context.setOffline(true);
+  await page.goto('/today');
+  await markDone(page, NAME).click();
+  const form = markForm(page, NAME);
+  await form.getByLabel('Minutes').fill('0');
+  await form.getByRole('button', { name: 'Mark done' }).click();
+  await expect(form.getByRole('alert')).toHaveText('Duration must be from 1 to 1,440 minutes.');
+  await expect(plannedChip(page, NAME, 'waiting to sync')).toHaveCount(0);
+  await form.getByLabel('Minutes').fill('45');
+  await form.getByRole('button', { name: 'Mark done' }).click();
+  await expect(plannedChip(page, NAME, 'waiting to sync')).toBeVisible();
+  await expect(planned(page, NAME).getByRole('button')).toHaveCount(0);
+  await page.reload();
+  await expect(plannedChip(page, NAME, 'waiting to sync')).toBeVisible();
+  await expect(planned(page, NAME).getByRole('button')).toHaveCount(0);
+
+  await context.setOffline(false);
+  await expect(saysDone(page, NAME)).toBeVisible();
+  await expect(planned(page, NAME)).toContainText('45 min');
+  await expect(entries(page, NAME)).toHaveCount(1);
+  await page.reload();
+  await expect(saysDone(page, NAME)).toBeVisible();
+  await expect(entries(page, NAME)).toHaveCount(1);
+  await expect(entries(page, NAME)).toContainText('45 min');
+
+  await undo(page, NAME).click();
+  await expect(entries(page, NAME)).toHaveCount(0);
+  await removePlan(page, NAME);
+});
+
+test('a workout marked done offline is saved though its plan has gone', async ({ page, context, browser }) => {
+  const NAME = 'Offline sprints';
+  await setProfile(page);
+  await planToday(page, 'HIIT', { name: NAME, minutes: '30' });
+  await loadTodayForOffline(page, NAME);
+
+  await context.setOffline(true);
+  await page.goto('/today');
+  await markDone(page, NAME).click();
+  await markForm(page, NAME).getByRole('button', { name: 'Mark done' }).click();
+  await expect(plannedChip(page, NAME, 'waiting to sync')).toBeVisible();
+
+  const other = await browser.newContext({ storageState: PWA_STORAGE_STATE });
+  const elsewhere = await other.newPage();
+  await elsewhere.goto('/today');
+  await removePlan(elsewhere, NAME);
+  await other.close();
+
+  await context.setOffline(false);
+  await expect(entries(page, NAME)).toHaveCount(1);
+  await expect(entries(page, NAME)).toContainText('30 min');
+  await expect(planned(page, NAME)).toHaveCount(0);
+  await page.reload();
+  await expect(entries(page, NAME)).toHaveCount(1);
+  await expect(planned(page, NAME)).toHaveCount(0);
+  await deleteEntry(page, NAME);
+});
+
+test('a planned workout is skipped offline', async ({ page, context }) => {
+  const NAME = 'Offline intervals';
+  await setProfile(page);
+  await planToday(page, 'HIIT', { name: NAME, minutes: '30' });
+  await loadTodayForOffline(page, NAME);
+
+  await context.setOffline(true);
+  await page.goto('/today');
+  await planned(page, NAME).getByRole('button', { name: `More for ${NAME}` }).click();
+  // The two beside it need a connection.
+  await expect(planned(page, NAME).getByRole('button', { name: 'Change' })).toBeDisabled();
+  await expect(planned(page, NAME).getByRole('button', { name: 'Remove' })).toBeDisabled();
+  await planned(page, NAME).getByRole('button', { name: 'Skip' }).click();
+  await expect(plannedChip(page, NAME, 'waiting to sync')).toBeVisible();
+  await page.reload();
+  await expect(plannedChip(page, NAME, 'waiting to sync')).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(plannedChip(page, NAME, 'Skipped')).toBeVisible();
+  await page.reload();
+  await expect(plannedChip(page, NAME, 'Skipped')).toBeVisible();
+  await expect(entries(page, NAME)).toHaveCount(0);
+  await planned(page, NAME).getByRole('button', { name: `Undo skipping ${NAME}` }).click();
+  await removePlan(page, NAME);
+});
+
+test('a copy of Today from the day before offers Log offline, which starts and loses nothing', async ({ page, context }) => {
+  const NAME = 'Offline plan pull';
+  await setProfile(page);
+  await planToday(page, 'New gym session', { name: NAME, minutes: '60' });
+  await loadGymForOffline(page);
+  await loadTodayForOffline(page, NAME);
+  const drawnOn = logDayFor(new Date());
+  const heldOnPhone = () =>
+    page.evaluate(() =>
+      ['lifeos-gym-draft', 'lifeos-gym-waiting', 'lifeos-offline-queue'].map((key) => localStorage.getItem(key)),
+    );
+
+  // The copy is of today, so the phone's clock goes a day on.
+  await page.clock.setFixedTime(new Date(Date.now() + 24 * 3_600_000));
+  await context.setOffline(true);
+  await page.goto('/today');
+  await expect(plannedChip(page, NAME, 'Not done')).toBeVisible();
+  await expect(startLink(page, NAME)).toHaveCount(0);
+  const log = planned(page, NAME).getByRole('link', { name: `Log ${NAME}` });
+  await expect(log).toHaveAttribute('href', new RegExp(`^/gym\\?day=${drawnOn}&plan=`));
+  const before = await heldOnPhone();
+  await log.click();
+  await expect(page.getByRole('heading', { name: 'You’re offline.' })).toBeVisible();
+  expect(await heldOnPhone()).toEqual(before);
+  await page.goBack();
+  await expect(plannedChip(page, NAME, 'Not done')).toBeVisible();
+  await expect(log).toBeVisible();
+  // Nor did it leave a session in progress on the session screen.
+  await page.goto('/gym');
+  await expect(page.getByRole('heading', { name: 'Start a session', level: 1 })).toBeVisible();
+
+  await page.clock.setFixedTime(new Date());
+  await context.setOffline(false);
+  await page.goto('/today');
+  await expect(startLink(page, NAME)).toBeVisible();
+  await expect(entries(page, NAME)).toHaveCount(0);
+  await removePlan(page, NAME);
 });
