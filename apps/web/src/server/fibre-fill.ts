@@ -173,7 +173,9 @@ export async function fillFibre(
     );
     const byKey = new Map(answers.map((a) => [a.key, cleanFibre(a.estimate?.fibreG)]));
     for (const [key, food] of list.entries()) {
-      const says = byKey.get(key) ?? null;
+      // Left out of the answer, so not looked up yet: it is asked about again next run.
+      const says = byKey.get(key);
+      if (says === undefined) continue;
       await settle(db, food, food.source === 'estimate' ? says : fibreOrNone(null, says), opts.now());
     }
   });

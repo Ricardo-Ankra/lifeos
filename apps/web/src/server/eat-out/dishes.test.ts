@@ -506,6 +506,11 @@ describe('checkDishes', () => {
       change: 'no sauce',
       saves: { kcal: 350, proteinG: 2, carbsG: 40, fatG: 0, fibreG: 3 },
     });
+    // Salad for chips adds fibre, which is not a saving, so what it saves is not known.
+    expect(await run(lighter({ kcal: -300, proteinG: -3, carbsG: -40, fatG: -15, fibreG: 2 }))).toEqual({
+      change: 'no sauce',
+      saves: { kcal: 300, proteinG: 3, carbsG: 40, fatG: 15, fibreG: null },
+    });
     expect(await run(lighter({ kcal: -350, proteinG: 2 }))).toBeNull();
     expect(await run(lighter({ kcal: 0 }))).toBeNull();
     expect(await run(lighter({ kcal: null }))).toBeNull();

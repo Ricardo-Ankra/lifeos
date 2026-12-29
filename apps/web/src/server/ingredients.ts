@@ -172,13 +172,15 @@ type Fix = {
 
 /**
  * The figures of a fix as they go on the food already there. Figures from another source may have
- * their fibre looked up again; a rescan of the same label does not ask twice.
+ * their fibre looked up again; a rescan of the same label does not ask twice. The same USDA food
+ * picked again keeps a figure that USDA does not give.
  */
 function fixValues(row: IngredientRow | null, fix: Fix) {
   const sameSource = row !== null && row.source === fix.source && row.usdaFdcId === fix.usdaFdcId;
+  const own = fix.per100g.fibreG;
   return {
     ...fix.per100g,
-    fibreG: fix.source === 'label' ? fibreToSave(row, fix.per100g.fibreG) : fix.per100g.fibreG,
+    fibreG: fix.source === 'label' ? fibreToSave(row, own) : (own ?? (sameSource ? row.fibreG : null)),
     source: fix.source,
     kind: fix.kind,
     usdaFdcId: fix.usdaFdcId,

@@ -211,12 +211,15 @@ function checkedType(type: string | null): DishType {
   return dishTypeEnum.enumValues.find((t) => t === lower) ?? 'main';
 }
 
-/** What a lighter way saves. The AI often gives the change to the dish, so all below zero reads as savings. */
+/**
+ * What a lighter way saves. The AI often gives the change to the dish, so energy and macros all below
+ * zero read as savings. Fibre may still go up, as with salad for chips; `lighterWay` drops that figure.
+ */
 function asSavings(raw: RawFigures): RawFigures {
   const { kcal, proteinG, carbsG, fatG, fibreG } = raw;
-  const isChange = (kcal ?? 0) < 0 && [proteinG, carbsG, fatG, fibreG].every((n) => (n ?? 0) <= 0);
+  const isChange = (kcal ?? 0) < 0 && [proteinG, carbsG, fatG].every((n) => (n ?? 0) <= 0);
   if (!isChange) return raw;
-  const size = (n: number | null) => (n === null ? null : Math.abs(n));
+  const size = (n: number | null) => (n === null ? null : 0 - n);
   return { kcal: size(kcal), proteinG: size(proteinG), carbsG: size(carbsG), fatG: size(fatG), fibreG: size(fibreG) };
 }
 

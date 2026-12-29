@@ -143,13 +143,22 @@ describe('fillFibre', () => {
     ['estimate', undefined, 3, 3],
     ['estimate', undefined, 0, 0],
     ['estimate', undefined, null, null],
-    ['estimate', undefined, undefined, null],
     ['estimate', undefined, 140, null],
   ])('%s food, source %s, AI %s: %s', async (source, own, says, want) => {
     const id = await oneOf(source);
     const before = await row(id);
     await fillFibre(db, { ai: aiSaying(() => says).ai, usda: usdaWith(() => own).usda, shop: shopWith(() => own).shop }, { now });
     expect(await row(id)).toEqual({ ...before, fibreG: want, fibreCheckedAt: NOW });
+  });
+
+  it('a food the AI leaves out of its answer is asked about again', async () => {
+    const [answered, left] = [await add('Beans'), await add('Oats')];
+    await fillFibre(db, services({ ai: aiSaying((name) => (name === 'Oats' ? undefined : 4)).ai }), { now });
+    expect([await state(answered), await state(left)]).toEqual([[4, true], [null, false]]);
+    const { ai, asked } = aiSaying(() => 10);
+    await fillFibre(db, services({ ai }), { now });
+    expect(asked[0].map((i) => i.name)).toEqual(['Oats']);
+    expect(await state(left)).toEqual([10, true]);
   });
 
   it('asks once: a second run calls nothing', async () => {
