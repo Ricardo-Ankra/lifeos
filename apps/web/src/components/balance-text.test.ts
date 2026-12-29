@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { weekDays } from '@/domain/dates';
 import type { DayRating } from '@/domain/day-rating';
-import { computeWeekForecast, dayOutlook, type WeekForecast } from '@/domain/forecast';
+import { computeWeekForecast, dayOutlook, type DayInput, type WeekForecast } from '@/domain/forecast';
 import { ForecastStrip } from './forecast-strip';
 import {
   carryOffer,
@@ -14,6 +14,8 @@ import {
   pastDayNote,
   pastDayTarget,
   pastWeekText,
+  plannedDayText,
+  plannedLine,
   projectedLine,
   weekDayCells,
   weekStatus,
@@ -28,7 +30,12 @@ const WEEK_BEFORE = new Date('2026-12-10T08:00:00Z');
 function balanceWeek(
   kind: Kind,
   food: (number | null)[] = [],
-  o: { now?: Date; ratings?: (DayRating | null)[]; floorKcal?: number } = {},
+  o: {
+    now?: Date;
+    ratings?: (DayRating | null)[];
+    floorKcal?: number;
+    exercise?: Record<number, DayInput['exercise']>;
+  } = {},
 ): WeekForecast {
   return computeWeekForecast({
     kind,
@@ -42,7 +49,7 @@ function balanceWeek(
       day,
       food: typeof food[i] === 'number' ? [{ kcal: food[i] }] : [],
       planned: [],
-      exercise: [],
+      exercise: o.exercise?.[i] ?? [],
       rating: o.ratings?.[i] ?? null,
     })),
   });
@@ -242,4 +249,22 @@ it('never says deficit, short, pace or carry for these goals', () => {
     }
   }
   expect(said.filter((s) => s !== null && /deficit|short|pace|carr/i.test(s))).toEqual([]);
+});
+
+// 400 kcal in an hour is 273 after the baseline burn of 3,050 a day.
+const hour = (kcal: number) => [{ kcal, hours: 1 }];
+
+it.each(['maintenance', 'muscle_gain'] as const)('%s: a planned workout is more to eat', (kind) => {
+  const f = balanceWeek(kind);
+  const more = balanceWeek(kind, [], { exercise: { 4: hour(400), 5: hour(400) } });
+  expect(plannedLine(f, more, 'kcal')).toEqual({ label: 'With your planned workouts', text: 'about 550 kcal more to eat this week' });
+  expect(plannedLine(f, more, 'kj')?.text).toBe('about 2,280 kJ more to eat this week');
+  expect(plannedLine(f, f, 'kcal')).toBeNull();
+  expect(plannedDayText(f, more, 4, 1, 'kcal')).toBe('About 270 kcal more to eat once your workout is done');
+  expect(plannedDayText(f, more, 5, 2, 'kcal')).toBe('About 270 kcal more to eat once your workouts are done');
+  expect(plannedDayText(f, more, 3, 0, 'kcal')).toBeNull();
+  // A burn no higher than the baseline adds nothing, so there is nothing to say.
+  const slight = balanceWeek(kind, [], { exercise: { 4: hour(130) } });
+  expect(plannedLine(f, slight, 'kcal')).toBeNull();
+  expect(plannedDayText(f, slight, 4, 1, 'kcal')).toBeNull();
 });

@@ -13,6 +13,8 @@ import {
   pastDayHeadline,
   pastDayNote,
   pastWeekText,
+  plannedDayText,
+  plannedLine,
   projectedLine,
   ratingHelp,
   weekDayCells,
@@ -25,6 +27,7 @@ function specWeek(opts: {
   floorKcal?: number;
   foodKcal?: number[];
   planned?: Record<number, DayInput['planned']>;
+  exercise?: Record<number, DayInput['exercise']>;
 }): WeekForecast {
   const weekStart = '2026-12-14';
   const eaten = [2075, 2075, 2075, 2075, ...(opts.foodKcal ?? [])];
@@ -32,7 +35,7 @@ function specWeek(opts: {
     day,
     food: i < eaten.length ? [{ kcal: eaten[i] }] : [],
     planned: opts.planned?.[i] ?? [],
-    exercise: [],
+    exercise: opts.exercise?.[i] ?? [],
   }));
   return computeWeekForecast({
     kind: 'fat_loss',
@@ -641,5 +644,42 @@ describe('weekDayCells', () => {
     expect(cells[0]).toMatchObject({ value: '1,660', warn: false });
     expect(cells[1]).toMatchObject({ value: '+200', warn: true });
     expect(cells[2]).toMatchObject({ value: '0', warn: false });
+  });
+});
+
+// 400 kcal in an hour is 273 after the baseline burn of 3,050 a day.
+const hour = (kcal: number) => [{ kcal, hours: 1 }];
+
+describe('plannedLine', () => {
+  const LABEL = 'With your planned workouts';
+  const f = specWeek({ now: THURSDAY_END });
+  const more = specWeek({ now: THURSDAY_END, exercise: { 4: hour(400) } });
+
+  it('says where the week would land', () => {
+    expect(plannedLine(f, more, 'kcal')).toEqual({ label: LABEL, text: '7,470 of 7,700 deficit' });
+  });
+
+  it('is left out when nothing is added, or too little to show', () => {
+    expect(plannedLine(f, f, 'kcal')).toBeNull();
+    expect(plannedLine(f, specWeek({ now: THURSDAY_END, exercise: { 4: hour(130) } }), 'kcal')).toBeNull();
+  });
+
+  it('is left out when Projected is', () => {
+    const late = { now: new Date('2026-12-20T18:00:00Z'), foodKcal: [2075, 2075] };
+    expect(plannedLine(specWeek(late), specWeek({ ...late, exercise: { 6: hour(400) } }), 'kcal')).toBeNull();
+  });
+
+  it('follows Projected in the strip', () => {
+    const labels = (withPlanned?: WeekForecast | null) => {
+      const html = renderToStaticMarkup(createElement(ForecastStrip, { forecast: f, unit: 'kcal', todayIndex: 3, withPlanned }));
+      return [...html.matchAll(/<dt[^>]*>([^<]*)<\/dt>/g)].map((m) => m[1]);
+    };
+    expect(labels(more)).toEqual(['So far', 'To finish', 'Projected', LABEL]);
+    expect(labels(null)).toEqual(['So far', 'To finish', 'Projected']);
+    expect(labels()).toEqual(['So far', 'To finish', 'Projected']);
+  });
+
+  it('says nothing under a day on fat loss', () => {
+    expect(plannedDayText(f, more, 4, 1, 'kcal')).toBeNull();
   });
 });

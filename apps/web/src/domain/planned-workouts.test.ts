@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchPlanned, type PlannedKind } from './planned-workouts';
+import { matchPlanned, workoutsToCome, type PlannedKind, type PlannedStatus } from './planned-workouts';
 
 type Open = { kind: PlannedKind; name: string; activity: string | null };
 const gym = (name: string): Open => ({ kind: 'gym', name, activity: 'weights' });
@@ -20,4 +20,33 @@ describe('matchPlanned', () => {
   ])('%o against %o', (workout, open, index) =>
     expect(matchPlanned(workout, open)).toBe(index === undefined ? undefined : open[index]),
   );
+});
+
+describe('workoutsToCome', () => {
+  const plan = (day: string, status: PlannedStatus, minutes: number, kcal: number | null) => ({
+    day,
+    status,
+    minutes,
+    kcal,
+  });
+
+  it('keeps those still planned for today or later, with a burn known', () => {
+    const days = [
+      { planned: [plan('2026-12-15', 'planned', 30, 200)] }, // yesterday
+      {
+        planned: [
+          plan('2026-12-16', 'planned', 40, 300),
+          plan('2026-12-16', 'done', 45, 350),
+          plan('2026-12-16', 'skipped', 50, 400),
+          plan('2026-12-16', 'planned', 55, null),
+        ],
+      },
+      { planned: [] },
+      { planned: [{ ...plan('2026-12-18', 'planned', 60, 450), name: 'Legs' }] },
+    ];
+    expect(workoutsToCome(days, '2026-12-16')).toEqual([
+      { day: '2026-12-16', minutes: 40, kcal: 300 },
+      { day: '2026-12-18', minutes: 60, kcal: 450 },
+    ]);
+  });
 });

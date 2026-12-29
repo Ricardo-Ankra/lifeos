@@ -5,7 +5,7 @@ import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
-import { ForecastStrip } from '@/components/forecast-strip';
+import { ForecastStrip, plannedDayText } from '@/components/forecast-strip';
 import { BackIcon, ChevronIcon } from '@/components/icons';
 import type { RecipeOption } from '@/components/meal-picker';
 import { SettingsLink } from '@/components/settings-link';
@@ -19,11 +19,13 @@ import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { onTarget, weekMacroSummary } from '@/domain/macros';
 import { ZERO } from '@/domain/nutrition';
 import { SLOTS } from '@/domain/plan';
+import { workoutsToCome } from '@/domain/planned-workouts';
 import { listEaters, type EaterView } from '@/server/eaters';
 import { ValidationError } from '@/server/errors';
 import { checkPlanWeek, countPlanItemsInWeek, loadWeekPlan, type DayPlan } from '@/server/plan';
+import { loadWeekWorkouts } from '@/server/planned-workouts';
 import { listRecipes } from '@/server/recipes';
-import { loadWeekForecast } from '@/server/week';
+import { loadForecastWith, loadWeekForecast } from '@/server/week';
 
 /** The Monday asked for, or null when it is not a Monday inside the planning window. */
 function plannableWeek(start: string, now: Date): Day | null {
@@ -75,6 +77,7 @@ function DayPanel({
   targetIntake,
   minimumKcal,
   proteinOnTarget,
+  workoutText,
 }: {
   plan: DayPlan;
   eaters: EaterView[];
@@ -88,6 +91,8 @@ function DayPanel({
   minimumKcal: number | null;
   /** A past day whose protein reached the target; false for today and days to come. */
   proteinOnTarget: boolean;
+  /** What the day's workouts to come would add to its target, on maintenance and gain. */
+  workoutText: string | null;
 }) {
   const total = plan.total ?? ZERO;
   const titleId = `day-title-${plan.day}`;
@@ -103,6 +108,7 @@ function DayPanel({
             <EnergyText kcal={targetIntake} unit={unit} roundTo={10} />
           </p>
         </div>
+        {workoutText && <p className="text-sm font-semibold text-muted">{workoutText}</p>}
         {minimumKcal !== null && (
           <p className="text-sm font-semibold text-muted">
             Your minimum is <EnergyText kcal={minimumKcal} unit={unit} roundTo={10} />.
@@ -188,11 +194,14 @@ export default async function WeekPage({
 
   const { forecast, energyUnit: unit, macroTargets, macroDays } = week;
   const macroSummary = weekMacroSummary(macroDays, macroTargets);
-  const [plan, eaters, recipes] = await Promise.all([
+  const [plan, eaters, recipes, workouts] = await Promise.all([
     loadWeekPlan(db, userId, weekStart, now),
     listEaters(db, userId),
     listRecipes(db, userId, 'logged'),
+    loadWeekWorkouts(db, userId, weekStart),
   ]);
+  const toCome = workoutsToCome(workouts, today);
+  const withPlanned = toCome.length > 0 ? await loadForecastWith(db, userId, weekStart, now, toCome) : null;
   const weekIsEmpty = plan.every((d) => d.items.length === 0);
   const offerCopy = weekIsEmpty && (await countPlanItemsInWeek(db, userId, addDays(weekStart, -7))) > 0;
   const todayIndex = forecast.days.findIndex((d) => d.status === 'today');
@@ -229,6 +238,10 @@ export default async function WeekPage({
                 macroDays[i].hasEntries &&
                 onTarget('proteinG', macroDays[i].eaten.proteinG, macroTargets[i].proteinG)
               }
+              workoutText={
+                withPlanned &&
+                plannedDayText(forecast, withPlanned, i, toCome.filter((w) => w.day === d.day).length, unit)
+              }
             />
           ))}
         />
@@ -237,6 +250,7 @@ export default async function WeekPage({
           forecast={forecast}
           unit={unit}
           todayIndex={todayIndex}
+          withPlanned={withPlanned}
           title={weekStart === weekStartOf(today) ? undefined : formatWeekRange(weekStart)}
         />
       </main>

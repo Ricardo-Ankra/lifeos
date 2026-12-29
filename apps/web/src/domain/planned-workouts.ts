@@ -32,6 +32,20 @@ export type DoneWorkout = {
   kcal?: number;
 };
 
+export type WorkoutToCome = { day: Day; minutes: number; kcal: number };
+
+/** Planned, today or later, neither done nor skipped, and with a burn known. */
+export function workoutsToCome(
+  days: { planned: { day: Day; status: PlannedStatus; minutes: number; kcal: number | null }[] }[],
+  today: Day,
+): WorkoutToCome[] {
+  return days.flatMap((d) =>
+    d.planned.flatMap(({ day, status, minutes, kcal }) =>
+      status === 'planned' && day >= today && kcal !== null ? [{ day, minutes, kcal }] : [],
+    ),
+  );
+}
+
 /** The two weights activities count as the same when matching (section 5.4). */
 const withoutEffort = (activity: string) => (activity === 'weights-hard' ? 'weights' : activity);
 

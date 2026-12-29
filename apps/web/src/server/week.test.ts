@@ -6,6 +6,7 @@ import { goal, ingredient, planWeek, recipe, recipeLine } from '@/db/schema';
 import { setDayRating } from './day-ratings';
 import { addEater, listEaters } from './eaters';
 import { addPlanItems } from './plan';
+import { addPlannedWorkouts } from './planned-workouts';
 import { confirmPlanItem, skipPlanItem } from './plan-log';
 import { setLineGrams } from './recipes';
 import { addFoodEntry } from './food-log';
@@ -15,7 +16,15 @@ import { setGoal, setGoalPace, setup } from './test-helpers';
 import { upsertWeighIn } from './weigh-ins';
 import { addWorkout } from './workouts';
 import type { Day } from '@/domain/dates';
-import { carryInto, carryShortfall, loadBalanceDays, loadWeekForecast, setCarryOn, ValidationError } from './week';
+import {
+  carryInto,
+  carryShortfall,
+  loadBalanceDays,
+  loadForecastWith,
+  loadWeekForecast,
+  setCarryOn,
+  ValidationError,
+} from './week';
 
 const now = new Date('2026-12-16T13:00:00Z'); // Wednesday 15:00 local
 const WEEK = '2026-12-14';
@@ -61,6 +70,25 @@ describe('week forecast', () => {
   it('asks for a goal once the profile is complete', async () => {
     await fillSettings();
     expect(await loadWeekForecast(db, userId, WEEK, now)).toEqual({ status: 'incomplete', missing: ['goal'] });
+  });
+
+  it('adds workouts to come by the existing rules, and changes nothing else that is loaded', async () => {
+    await fillProfile();
+    const before = await loadWeekForecast(db, userId, WEEK, now);
+    if (before.status !== 'ok') throw new Error('incomplete');
+    await addPlannedWorkouts(
+      db,
+      userId,
+      { kind: 'activity', name: '', activity: 'hiit', minutes: 60, kcal: 400, days: ['2026-12-18'] },
+      now,
+    );
+    expect(await loadWeekForecast(db, userId, WEEK, now)).toEqual(before);
+    const withPlanned = await loadForecastWith(db, userId, WEEK, now, [{ day: '2026-12-18', minutes: 60, kcal: 400 }]);
+    expect(withPlanned!.projected - before.forecast.projected).toBeCloseTo(400 - before.forecast.baselineKcal / 24, 6);
+  });
+
+  it('has no forecast with workouts until the profile and goal are there', async () => {
+    expect(await loadForecastWith(db, userId, WEEK, now, [])).toBeNull();
   });
 
   it('a new goal moves the whole current week and no closed week', async () => {

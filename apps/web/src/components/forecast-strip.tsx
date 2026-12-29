@@ -5,6 +5,7 @@ import type { EnergyUnit } from '@/domain/energy';
 import type { WeekForecast } from '@/domain/forecast';
 import {
   forecastStripLines,
+  plannedLine,
   projectedLine,
   type DayNote,
   STRIP_GAP,
@@ -23,6 +24,8 @@ export {
   pastDayTarget,
   pastWeekText,
   forecastStripLines,
+  plannedDayText,
+  plannedLine,
   projectedLine,
   ratingHelp,
   weekDayCells,
@@ -82,6 +85,7 @@ export function ForecastStrip({
   showStatus = false,
   title = 'This week',
   selectedDay,
+  withPlanned,
 }: {
   forecast: WeekForecast;
   unit: EnergyUnit;
@@ -89,11 +93,15 @@ export function ForecastStrip({
   showStatus?: boolean;
   title?: string;
   selectedDay?: string;
+  /** The forecast with the week's planned workouts done; only the Week tab has one. */
+  withPlanned?: WeekForecast | null;
 }) {
   const [target, ...lines] = forecastStripLines(forecast, unit, todayIndex);
   const [targetText] = target.text.split(STRIP_GAP);
   const projected = projectedLine(forecast, unit);
   if (projected) lines.push(projected);
+  const planned = withPlanned ? plannedLine(forecast, withPlanned, unit) : null;
+  if (planned) lines.push(planned);
   const cells = weekDayCells(forecast, unit);
 
   return (
