@@ -146,14 +146,24 @@ export async function fillFibre(
     if (failure) throw failure.reason;
   }
 
+  /** A page that fails is passed over, so it cannot hold back the rest. A block ends the reading. */
   async function fromPages(client: ShopClient): Promise<void> {
+    let failure: ShopUnavailableError | null = null;
     for (const page of picked.pages) {
       if (over) return;
-      const fibreG = await pageFibre(client, page.path);
+      let fibreG: number | null;
+      try {
+        fibreG = await pageFibre(client, page.path);
+      } catch (err) {
+        if (!(err instanceof ShopUnavailableError)) throw err;
+        failure ??= err;
+        continue;
+      }
       if (over) return;
       if (fibreG !== null) await db.update(product).set({ fibreG }).where(eq(product.id, page.productId));
       await found(page.foods, fibreG);
     }
+    if (failure) throw failure;
   }
 
   await within(
