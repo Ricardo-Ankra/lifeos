@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, lte } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db/client';
 import { gymSession, manualWorkout, weighIn } from '@/db/schema';
@@ -62,13 +62,22 @@ export async function prepareWorkout(db: Db, userId: string, input: WorkoutInput
   return { ...row, kcal, isEstimate: true };
 }
 
-/** The latest weigh-in on or before `day`, or else the starting weight. */
-async function weightOn(db: Db, userId: string, day: Day): Promise<number | null> {
+/** Reads the weigh-ins once. Gives the latest one on or before a day, or else the starting weight. */
+export async function weightsByDay(db: Db, userId: string): Promise<(day: Day) => number | null> {
   const weighIns = await db
     .select({ day: weighIn.day, weightKg: weighIn.weightKg })
     .from(weighIn)
-    .where(and(eq(weighIn.userId, userId), lte(weighIn.day, day)));
-  return currentWeight(weighIns, (await getProfile(db, userId)).startWeightKg);
+    .where(eq(weighIn.userId, userId));
+  const { startWeightKg } = await getProfile(db, userId);
+  return (day) =>
+    currentWeight(
+      weighIns.filter((w) => w.day <= day),
+      startWeightKg,
+    );
+}
+
+async function weightOn(db: Db, userId: string, day: Day): Promise<number | null> {
+  return (await weightsByDay(db, userId))(day);
 }
 
 export async function addWorkout(
