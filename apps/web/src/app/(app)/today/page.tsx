@@ -326,6 +326,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <MacroPanel
           eaten={week.macroDays[past ? dayIndex : todayIndex].eaten}
           target={week.macroTargets[past ? dayIndex : todayIndex]}
+          fibre={week.macroDays[past ? dayIndex : todayIndex].fibre}
+          fibreTarget={week.fibreTarget}
           kcalWithoutMacros={week.macroDays[past ? dayIndex : todayIndex].kcalWithoutMacros}
           unit={unit}
         >
@@ -389,6 +391,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                       proteinG: e.f.proteinG,
                       carbsG: e.f.carbsG,
                       fatG: e.f.fatG,
+                      fibreG: e.f.fibreG,
                       day: e.f.day,
                       loggedAt: e.f.loggedAt.toISOString(),
                       isEstimate: e.f.isEstimate,

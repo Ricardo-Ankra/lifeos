@@ -10,6 +10,8 @@ import {
   PHOTO_AI_MODEL,
   PHOTO_SYSTEM_PROMPT,
   PHOTO_TIMEOUT_MS,
+  RESOLVE_SYSTEM_PROMPT,
+  SUGGEST_SYSTEM_PROMPT,
   createGatewayMealAi,
   parsePrompt,
   photoNotePrompt,
@@ -51,7 +53,7 @@ describe('gateway meal AI', () => {
       unit: 'cup',
       grams: 185,
       amountGuessed: false,
-      estimate: { kcal: 360, proteinG: 7, carbsG: 80, fatG: 0.7 },
+      estimate: { kcal: 360, proteinG: 7, carbsG: 80, fatG: 0.7, fibreG: null },
       kind: 'generic',
       savedId: 'abc',
       search: 'rice, basmati, raw',
@@ -136,7 +138,7 @@ describe('gateway meal AI', () => {
   it('gateway resolve returns resolutions', async () => {
     const resolutions = [
       { key: 0, fdcId: 123, estimate: null },
-      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 } },
+      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8, fibreG: 4 } },
     ];
     const ai = createGatewayMealAi({ model: modelReturning({ resolutions }) });
     const result = await ai.resolve([
@@ -144,6 +146,14 @@ describe('gateway meal AI', () => {
       { key: 1, name: 'teriyaki sauce', state: 'na', kind: 'packaged', candidates: [] },
     ]);
     expect(result).toEqual(resolutions);
+  });
+
+  it('items with no candidates are asked for estimates only, with no place for an id', async () => {
+    const estimate = { kcal: 370, proteinG: 14, carbsG: 60, fatG: 7, fibreG: 10 };
+    const model = modelReturning({ resolutions: [{ key: 0, estimate }] });
+    const item = { key: 0, name: 'rolled oats', state: 'raw' as const, kind: 'generic' as const, candidates: [] };
+    expect(await createGatewayMealAi({ model }).resolve([item])).toEqual([{ key: 0, fdcId: null, estimate }]);
+    expect(JSON.stringify(model.doGenerateCalls[0].responseFormat)).not.toContain('fdcId');
   });
 });
 
@@ -155,6 +165,7 @@ describe('gateway readPhoto', () => {
     proteinG: 10,
     carbsG: 60,
     fatG: 8,
+    fibreG: null,
     basis: 'per100g',
     servingG: 45,
     servingName: '2 biscuits',
@@ -174,7 +185,7 @@ describe('gateway readPhoto', () => {
       unit: null,
       grams: 150,
       amountGuessed: true,
-      estimate: { kcal: 130, proteinG: 3, carbsG: 28, fatG: 0.3 },
+      estimate: { kcal: 130, proteinG: 3, carbsG: 28, fatG: 0.3, fibreG: null },
       kind: 'generic',
       savedId: 'abc',
       search: 'rice, basmati, cooked',
@@ -264,6 +275,7 @@ describe('fake readPhoto', () => {
     proteinG: 10,
     carbsG: 60,
     fatG: 8,
+    fibreG: null,
     basis: 'per100g' as const,
     servingG: 45,
     servingName: '1 bowl',
@@ -358,7 +370,7 @@ describe('fake meal AI', () => {
     ]);
     expect(out).toEqual([
       { key: 0, fdcId: 7, estimate: null },
-      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 } },
+      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8, fibreG: 4 } },
     ]);
   });
 });
@@ -412,6 +424,13 @@ describe('serving prompts', () => {
   it('the photo prompt asks for a servingName', () => {
     expect(PHOTO_SYSTEM_PROMPT).toContain('"servingName"');
   });
+
+  it('tells every reader what has no fibre, and never to guess a label', () => {
+    for (const prompt of [PARSE_SYSTEM_PROMPT, EATEN_SYSTEM_PROMPT, PHOTO_SYSTEM_PROMPT, SUGGEST_SYSTEM_PROMPT, RESOLVE_SYSTEM_PROMPT]) {
+      expect(prompt).toContain('It is 0 for plain meat, fish, eggs, plain dairy, oils and sugar.');
+    }
+    expect(PHOTO_SYSTEM_PROMPT).toContain('Never estimate the fibre on a label.');
+  });
 });
 
 describe('isAiBusy', () => {
@@ -438,7 +457,7 @@ describe('gateway suggest', () => {
     unit: 'g',
     grams,
     amountGuessed: false,
-    estimate: { kcal: 150, proteinG: 20, carbsG: 10, fatG: 3 },
+    estimate: { kcal: 150, proteinG: 20, carbsG: 10, fatG: 3, fibreG: null },
     kind: 'generic',
     savedId: null,
     search: name,

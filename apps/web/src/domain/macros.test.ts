@@ -7,7 +7,7 @@ const WEEK = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-1
 const planned = (slot: MacroPlanned['slot'], proteinG: number, skipped = false): MacroPlanned => ({
   slot,
   skipped,
-  nutrition: { kcal: proteinG * 10, proteinG, carbsG: 20, fatG: 10 },
+  nutrition: { kcal: proteinG * 10, proteinG, carbsG: 20, fatG: 10, fibreG: 5, fibreUnknownKcal: 0 },
 });
 
 const week = (overrides: Record<string, Partial<MacroDayInput>> = {}): MacroDayInput[] =>
@@ -18,7 +18,7 @@ describe('computeDayMacros', () => {
     const days = computeDayMacros(
       week({
         '2026-12-15': {
-          food: [{ kcal: 300, proteinG: 20, carbsG: 30, fatG: 10 }],
+          food: [{ kcal: 300, proteinG: 20, carbsG: 30, fatG: 10, fibreG: null, fibreUnknownKcal: 0 }],
           planned: [planned('breakfast', 30), planned('dinner', 40)],
         },
       }),
@@ -45,8 +45,8 @@ describe('computeDayMacros', () => {
       week({
         '2026-12-15': {
           food: [
-            { kcal: 320, proteinG: null, carbsG: null, fatG: null },
-            { kcal: 100, proteinG: 5, carbsG: 10, fatG: null },
+            { kcal: 320, proteinG: null, carbsG: null, fatG: null, fibreG: null, fibreUnknownKcal: 0 },
+            { kcal: 100, proteinG: 5, carbsG: 10, fatG: null, fibreG: null, fibreUnknownKcal: 0 },
           ],
         },
       }),
@@ -86,12 +86,12 @@ describe('weekMacroSummary', () => {
     const days = computeDayMacros(
       week({
         '2026-12-14': { planned: [planned('lunch', 150)] },
-        '2026-12-15': { food: [{ kcal: 500, proteinG: 170, carbsG: 50, fatG: 20 }] },
+        '2026-12-15': { food: [{ kcal: 500, proteinG: 170, carbsG: 50, fatG: 20, fibreG: null, fibreUnknownKcal: 0 }] },
         '2026-12-16': { planned: [planned('lunch', 100)] },
       }),
       NOW,
     );
-    const summary = weekMacroSummary(days, days.map(() => target));
+    const summary = weekMacroSummary(days, days.map(() => target), 27);
     expect(summary.counted).toEqual(['2026-12-14', '2026-12-15']);
     const protein = summary.rows.find((r) => r.key === 'proteinG')!;
     expect(protein.average).toBe(160);
@@ -101,27 +101,81 @@ describe('weekMacroSummary', () => {
 
   it('lists past and today days with nothing logged as empty', () => {
     const days = computeDayMacros(
-      week({ '2026-12-15': { food: [{ kcal: 500, proteinG: 170, carbsG: 50, fatG: 20 }] } }),
+      week({ '2026-12-15': { food: [{ kcal: 500, proteinG: 170, carbsG: 50, fatG: 20, fibreG: null, fibreUnknownKcal: 0 }] } }),
       NOW,
     );
-    expect(weekMacroSummary(days, days.map(() => target)).empty).toEqual(['2026-12-14']);
+    expect(weekMacroSummary(days, days.map(() => target), 27).empty).toEqual(['2026-12-14']);
   });
 
   it('judges each day by its own target and shows the average target of the days counted', () => {
     const days = computeDayMacros(
       week({
-        '2026-12-14': { food: [{ kcal: 500, proteinG: 0, carbsG: 200, fatG: 0 }] },
-        '2026-12-15': { food: [{ kcal: 500, proteinG: 0, carbsG: 300, fatG: 0 }] },
+        '2026-12-14': { food: [{ kcal: 500, proteinG: 0, carbsG: 200, fatG: 0, fibreG: null, fibreUnknownKcal: 0 }] },
+        '2026-12-15': { food: [{ kcal: 500, proteinG: 0, carbsG: 300, fatG: 0, fibreG: null, fibreUnknownKcal: 0 }] },
       }),
       NOW,
     );
     const targets = days.map((_, i) => ({ ...target, carbsG: i === 1 ? 300 : 200 }));
-    const carbs = weekMacroSummary(days, targets).rows.find((r) => r.key === 'carbsG')!;
+    const carbs = weekMacroSummary(days, targets, 27).rows.find((r) => r.key === 'carbsG')!;
     expect(carbs).toMatchObject({ average: 250, target: 250, onTargetDays: 2 });
   });
 
   it('shows the plain target before anything is logged', () => {
     const days = computeDayMacros(week({}), NOW);
-    expect(weekMacroSummary(days, days.map(() => target)).rows.map((r) => r.target)).toEqual([176, 70, 190]);
+    expect(weekMacroSummary(days, days.map(() => target), 27).rows.map((r) => r.target)).toEqual([176, 70, 190]);
+  });
+});
+
+const f = (kcal: number, fibreG: number | null, unknown = 0, macros = true) => ({
+  kcal,
+  proteinG: macros ? 10 : null,
+  carbsG: macros ? 10 : null,
+  fatG: macros ? 5 : null,
+  fibreG,
+  fibreUnknownKcal: unknown,
+});
+
+describe('the day’s fibre', () => {
+  const fibreOn = (food: MacroDayInput['food'], plannedMeals: MacroPlanned[] = []) =>
+    computeDayMacros(week({ '2026-12-15': { food, planned: plannedMeals } }), NOW)[1].fibre;
+
+  it('adds up known grams and unknown calories, with planned meals whose time has passed', () => {
+    const fibre = fibreOn([f(254, 14.8), f(420, null)], [planned('breakfast', 30), planned('dinner', 40)]);
+    expect(fibre).toMatchObject({ kcal: 974, fibreUnknownKcal: 420, sameAsMacros: false });
+    expect(fibre.fibreG).toBeCloseTo(19.8, 9);
+  });
+
+  it('ignores a black coffee', () => {
+    expect(fibreOn([f(900, 12), f(5, null)]).fibreUnknownKcal).toBe(0);
+  });
+
+  it('knows when the food without macros is the food without fibre', () => {
+    expect(fibreOn([f(500, 8), f(350, null, 0, false)])).toMatchObject({ fibreUnknownKcal: 350, sameAsMacros: true });
+    expect(fibreOn([f(500, 8), f(350, null, 0, false), f(100, null)]).sameAsMacros).toBe(false);
+    // Typed with fibre and no macros, beside as many calories with macros and no fibre.
+    expect(fibreOn([f(350, 6, 0, false), f(350, null)]).sameAsMacros).toBe(false);
+    expect(fibreOn([f(500, 8)]).sameAsMacros).toBe(false);
+  });
+});
+
+describe('the week’s fibre', () => {
+  const NOW_WED = new Date('2026-12-16T18:00:00Z');
+  const summary = (...foods: MacroDayInput['food'][]) => {
+    const days = computeDayMacros(week(Object.fromEntries(foods.map((food, i) => [WEEK[i], { food }]))), NOW_WED);
+    return weekMacroSummary(days, days.map(() => ({ proteinG: 176, fatG: 70, carbsG: 190 })), 27);
+  };
+
+  it('counts days with at least half their calories known', () => {
+    const s = summary([f(1000, 25)], [f(1000, 20), f(1000, null)], [f(900, 10), f(1000, null)]);
+    expect(s.counted).toHaveLength(3);
+    expect(s.fibre).toEqual({ counted: 2, average: 22.5, target: 27, onTargetDays: 1, atLeast: true });
+  });
+
+  it('is on target from 90%', () => {
+    expect(summary([f(1000, 24.3)], [f(1000, 24.2)]).fibre).toMatchObject({ onTargetDays: 1, atLeast: false });
+  });
+
+  it('is null when no day has enough known, as in a week before the release', () => {
+    expect(summary([f(1000, null)], [f(1000, null)]).fibre).toBeNull();
   });
 });

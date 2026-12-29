@@ -5,10 +5,11 @@ import { saveScannedFoodAction } from '@/app/(app)/meals/foods/actions';
 import { logLabelAction } from '@/app/(app)/today/actions';
 import { formatEnergy, kjToKcal, type EnergyUnit } from '@/domain/energy';
 import { forGrams, labelProblem, type Per100g } from '@/domain/nutrition';
-import { typedNumber } from '@/domain/typed-number';
+import { numberOrNull, typedNumber } from '@/domain/typed-number';
 import type { LabelDraft } from '@/server/photo';
 import { attempt, TRY_AGAIN } from './attempt';
 import type { EntryState, LoggedEntry } from './entry-state';
+import { fibreText } from './macro-text';
 import { labelStart } from './meals/line-list';
 import { MoreDetail } from './more-detail';
 import { errorText, fieldLabel, input, noteText, panel, primaryButton, secondaryButton } from './ui';
@@ -40,6 +41,7 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
   const [proteinG, setProteinG] = useState(start.proteinG);
   const [carbsG, setCarbsG] = useState(start.carbsG);
   const [fatG, setFatG] = useState(start.fatG);
+  const [fibreG, setFibreG] = useState(start.fibreG);
   const [edited, setEdited] = useState(false);
   const [servings, setServings] = useState('1');
   const [gramsText, setGramsText] = useState('');
@@ -50,16 +52,18 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
   const kj = unit === 'kj';
 
   const energy = num(value);
-  const label = { value: energy, unit, proteinG: num(proteinG), carbsG: num(carbsG), fatG: num(fatG) };
+  const label = { value: energy, unit, proteinG: num(proteinG), carbsG: num(carbsG), fatG: num(fatG), fibreG: numberOrNull(fibreG) };
   const per100g: Per100g = {
     kcal: kj ? kjToKcal(energy) : energy,
     proteinG: label.proteinG,
     carbsG: label.carbsG,
     fatG: label.fatG,
+    fibreG: label.fibreG,
   };
   // Named in the owner's unit, so a kJ owner is never told a limit in kcal.
   const problem = labelProblem(label);
   const figuresOk = problem === null;
+  // Fibre may stay blank, so it never counts here.
   const filled = [energy, label.proteinG, label.carbsG, label.fatG].every(Number.isFinite);
 
   // Grams, when filled, override servings.
@@ -153,7 +157,8 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
           <span>per 100 g</span>
           {figuresOk ? (
             <span>
-              {formatEnergy(per100g.kcal, unit)} · P {proteinG} · C {carbsG} · F {fatG}
+              {formatEnergy(per100g.kcal, unit)} · P {proteinG} · C {carbsG} · F {fatG} ·{' '}
+              {label.fibreG === null ? 'Fibre not known' : `Fibre ${fibreG} g`}
             </span>
           ) : (
             <span className="text-muted">figures needed</span>
@@ -163,10 +168,11 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
         <MoreDetail summary="Change figures" open={open}>
           {showCheck && <p className={errorText}>{CHECK_FIGURES}</p>}
           {figure('value', value, setValue, `Energy per 100 g (${kj ? 'kJ' : 'kcal'})`)}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {figure('proteinG', proteinG, setProteinG, 'Protein (g)')}
             {figure('carbsG', carbsG, setCarbsG, 'Carbs (g)')}
             {figure('fatG', fatG, setFatG, 'Fat (g)')}
+            {figure('fibreG', fibreG, setFibreG, 'Fibre (g)')}
           </div>
           {filled && problem && (
             <p role="alert" className={errorText}>
@@ -224,7 +230,7 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
         {error('day')}
         <p role="status" aria-label="Total" className="text-[0.9375rem] font-bold">
           {total
-            ? `${formatEnergy(total.kcal, unit)} · P ${Math.round(total.proteinG)} g · C ${Math.round(total.carbsG)} g · F ${Math.round(total.fatG)} g`
+            ? `${formatEnergy(total.kcal, unit)} · P ${Math.round(total.proteinG)} g · C ${Math.round(total.carbsG)} g · F ${Math.round(total.fatG)} g · ${fibreText(total)}`
             : 'Enter the figures and an amount to see the total.'}
         </p>
       </div>

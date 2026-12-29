@@ -153,12 +153,19 @@ describe('eating out actions', () => {
     expect(revalidatePath).toHaveBeenCalledWith('/eat-out');
   });
 
+  it('pass a typed fibre figure on, and a blank one to be scaled', async () => {
+    correctDish.mockResolvedValue({ restaurantId: 'r1', dishId: 'd1' });
+    await correctDishAction({ id: 'r1' }, { dishId: 'd1' }, { value: 900, unit: 'kcal', fibreG: 7.5 });
+    await correctDishAction({ id: 'r1' }, { dishId: 'd1' }, { value: 900, unit: 'kcal' });
+    expect(correctDish.mock.calls.map((c) => c[4].fibreG)).toEqual([7.5, null]);
+  });
+
   it('pass a kcal figure on unchanged and show a refusal in the form', async () => {
     correctDish.mockRejectedValueOnce(new ValidationError({ kcal: 'Enter calories from 1 to 4,000 kcal.' }));
     expect(await correctDishAction({ name: 'Corner Bistro' }, { dishId: 'd1' }, { value: 9000, unit: 'kcal' })).toEqual({
       error: 'Enter calories from 1 to 4,000 kcal.',
     });
-    expect(correctDish.mock.calls[0][4]).toEqual({ kcal: 9000, proteinG: null, carbsG: null, fatG: null });
+    expect(correctDish.mock.calls[0][4]).toEqual({ kcal: 9000, proteinG: null, carbsG: null, fatG: null, fibreG: null });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 

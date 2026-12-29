@@ -3,7 +3,7 @@ import { localDay, localMinutes, logDayFor, type Day } from './dates';
 import { formatEnergy, formatEnergyNumber, roundedEnergy, type EnergyUnit } from './energy';
 import { SLOT_TIMES, type Slot } from './forecast';
 import type { GoalKind } from './goal';
-import type { Nutrition } from './nutrition';
+import type { Figures } from './nutrition';
 import { joinSlots, type PlanStatus } from './plan';
 
 export type DishView = {
@@ -11,7 +11,7 @@ export type DishView = {
   name: string;
   comesWith: string | null;
   type: DishType;
-  figure: Nutrition;
+  figure: Figures;
   basis: DishBasis;
   rejectedKcal: number | null;
   sourceUrl: string | null;
@@ -20,8 +20,8 @@ export type DishView = {
 };
 /** `id: null` is a restaurant that is not saved yet. `menuDay: null` means no menu was found. */
 export type RestaurantView = { id: string | null; name: string; menuDay: Day | null; dishes: DishView[] };
-export type CheckedDish = { name: string; comesWith: string | null; type: DishType; figure: Nutrition };
-export type CheckRow = { dishId: string | null; dish: CheckedDish; lighter: { change: string; saves: Nutrition } | null };
+export type CheckedDish = { name: string; comesWith: string | null; type: DishType; figure: Figures };
+export type CheckRow = { dishId: string | null; dish: CheckedDish; lighter: { change: string; saves: Figures } | null };
 /** Meals the owner eats today. `kcal` is the owner's own portion. */
 export type PlannedMeal = { id: string; slot: Slot; name: string; kcal: number; status: PlanStatus };
 export type EatOutDay = {

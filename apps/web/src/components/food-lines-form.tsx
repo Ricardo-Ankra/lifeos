@@ -8,6 +8,7 @@ import { typedNumber } from '@/domain/typed-number';
 import type { EntryLine } from '@/server/food-log';
 import { attempt, TRY_AGAIN } from './attempt';
 import { CloseIcon } from './icons';
+import { fibreText } from './macro-text';
 import { MoreDetail } from './more-detail';
 import { errorText, fieldLabel, input, noteText, primaryButton } from './ui';
 
@@ -120,7 +121,7 @@ export function FoodLinesForm({
       <p aria-live="polite" className="flex items-baseline justify-between gap-3 rounded-2xl bg-sunken px-4 py-3">
         <span className="text-sm font-bold">Total {formatEnergy(total.kcal, unit)}</span>
         <span className="text-xs font-semibold text-muted">
-          P {roundG(total.proteinG)} · C {roundG(total.carbsG)} · F {roundG(total.fatG)}
+          P {roundG(total.proteinG)} · C {roundG(total.carbsG)} · F {roundG(total.fatG)} · {fibreText(total)}
         </span>
       </p>
       <label className={fieldLabel}>

@@ -4,7 +4,8 @@ import type { Db } from '@/db/client';
 import { dishTypeEnum, restaurant, restaurantDish, type DishType } from '@/db/schema';
 import { correctedFigure, restaurantKey, type ListedFigures } from '@/domain/dish-figures';
 import type { CheckedDish, CheckRow, DishView } from '@/domain/eating-out';
-import { normaliseName, type Nutrition } from '@/domain/nutrition';
+import { cleanFibre } from '@/domain/fibre';
+import { normaliseName, type Figures } from '@/domain/nutrition';
 import { NotFoundError, parseInput, ValidationError } from '../errors';
 import { checkId, macro, numberIn } from '../schemas';
 import {
@@ -20,9 +21,10 @@ import {
   keptComesWith,
   MACRO_MAX_G,
   ownedRestaurant,
+  pageFibre,
   usableEstimate,
 } from './menus';
-import type { RawCheck, RestaurantAi } from './restaurant-ai';
+import type { RawCheck, RawFigures, RestaurantAi } from './restaurant-ai';
 
 /** A restaurant that is saved, or one that exists only as typed. */
 export type RestaurantRef = { id: string } | { name: string };
@@ -44,12 +46,20 @@ const typedSchema = z.object({
   proteinG: macro('Protein').nullable(),
   carbsG: macro('Carbs').nullable(),
   fatG: macro('Fat').nullable(),
+  // A page from before fibre leaves it out, which means the same as a blank box.
+  fibreG: macro('Fibre').nullish().transform((g) => g ?? null),
 });
 
 /** A dish the owner typed and the check worked out, as the page sends it back. */
 export const checkedSchema = z.object({
   ...dishFields,
-  figure: z.object({ kcal: ownerKcal, proteinG: macro('Protein'), carbsG: macro('Carbs'), fatG: macro('Fat') }),
+  figure: z.object({
+    kcal: ownerKcal,
+    proteinG: macro('Protein'),
+    carbsG: macro('Carbs'),
+    fatG: macro('Fat'),
+    fibreG: pageFibre,
+  }),
 });
 
 type Place = { kind: 'saved'; id: string; name: string } | { kind: 'typed'; name: string };
@@ -142,7 +152,7 @@ export async function saveDish(
 
 /**
  * The owner's own figure for a dish, saving the dish first when it was only typed. `typed.kcal`
- * is already in kcal; a blank macro is the old one scaled to the new energy.
+ * is already in kcal; a blank macro or fibre is the old one scaled to the new energy.
  */
 export async function correctDish(
   db: Db,
@@ -201,15 +211,28 @@ function checkedType(type: string | null): DishType {
   return dishTypeEnum.enumValues.find((t) => t === lower) ?? 'main';
 }
 
-/** A lighter way to order, kept only with a short change and usable figures. A blank macro saves nothing. */
-function lighterWay(raw: RawCheck['lighter']): CheckRow['lighter'] {
-  if (!raw) return null;
+/**
+ * What a lighter way saves. The AI often gives the change to the dish, so energy and macros all below
+ * zero read as savings. Fibre may still go up, as with salad for chips; `lighterWay` drops that figure.
+ */
+function asSavings(raw: RawFigures): RawFigures {
+  const { kcal, proteinG, carbsG, fatG, fibreG } = raw;
+  const isChange = (kcal ?? 0) < 0 && [proteinG, carbsG, fatG].every((n) => (n ?? 0) <= 0);
+  if (!isChange) return raw;
+  const size = (n: number | null) => (n === null ? null : 0 - n);
+  return { kcal: size(kcal), proteinG: size(proteinG), carbsG: size(carbsG), fatG: size(fatG), fibreG: size(fibreG) };
+}
+
+/** A lighter way to order, kept only with a short change and usable figures. A blank macro saves nothing; blank fibre is not known. */
+function lighterWay(answer: RawCheck['lighter']): CheckRow['lighter'] {
+  if (!answer) return null;
+  const raw = { ...asSavings(answer), change: answer.change };
   const change = raw.change?.trim() ?? '';
   if (change === '' || change.length > CHANGE_MAX) return null;
   if (!isFiniteIn(raw.kcal, ESTIMATE_MIN_KCAL, ESTIMATE_MAX_KCAL)) return null;
   const [proteinG, carbsG, fatG] = [raw.proteinG, raw.carbsG, raw.fatG].map((n) => n ?? 0);
   if (![proteinG, carbsG, fatG].every((n) => isFiniteIn(n, 0, MACRO_MAX_G))) return null;
-  const saves: Nutrition = { kcal: raw.kcal, proteinG, carbsG, fatG };
+  const saves: Figures = { kcal: raw.kcal, proteinG, carbsG, fatG, fibreG: cleanFibre(raw.fibreG, MACRO_MAX_G) };
   return { change, saves };
 }
 

@@ -121,7 +121,7 @@ describe('logSuggestion', () => {
           state: 'raw' as const,
           kind: 'generic' as const,
           grams: 200,
-          per100g: { kcal: 60, proteinG: 10, carbsG: 4, fatG: 0.4 },
+          per100g: { kcal: 60, proteinG: 10, carbsG: 4, fatG: 0.4, fibreG: null },
           source: 'estimate' as const,
           usdaFdcId: null,
         },
@@ -191,7 +191,7 @@ describe('suggestionInputSchema', () => {
     state: 'raw',
     kind: 'generic',
     grams: 200,
-    per100g: { kcal: 60, proteinG: 10, carbsG: 4, fatG: 0.4 },
+    per100g: { kcal: 60, proteinG: 10, carbsG: 4, fatG: 0.4, fibreG: null },
     source: 'estimate',
     usdaFdcId: null,
   };
@@ -199,6 +199,20 @@ describe('suggestionInputSchema', () => {
   it('accepts a meal, a saved line and a new line', () => {
     expect(suggestionInputSchema.safeParse({ pick: { kind: 'meal', recipeId: id, portions: 1.25 }, insteadOf: id }).success).toBe(true);
     expect(suggestionInputSchema.safeParse(mix([saved, made])).success).toBe(true);
+  });
+
+  it('takes a new line with no fibre, or an odd one, as not known', () => {
+    const { fibreG: _, ...figures } = made.per100g;
+    for (const [per100g, want] of [
+      [figures, null],
+      [{ ...figures, fibreG: null }, null],
+      [{ ...figures, fibreG: 140 }, null],
+      [{ ...figures, fibreG: 2.6 }, 2.6],
+    ] as const) {
+      const parsed = suggestionInputSchema.safeParse(mix([{ ...made, per100g }]));
+      expect(parsed.success).toBe(true);
+      expect(parsed.data).toMatchObject({ pick: { lines: [{ per100g: { kcal: 60, fibreG: want } }] } });
+    }
   });
 
   it('cuts a long mix or line name to 200 characters instead of refusing it', () => {

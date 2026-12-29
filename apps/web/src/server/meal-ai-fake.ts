@@ -10,6 +10,7 @@ const TEST_LABEL: LabelReading = {
   proteinG: 10,
   carbsG: 60,
   fatG: 8,
+  fibreG: null,
   basis: 'per100g',
   servingG: 45,
   servingName: '1 bowl',
@@ -35,15 +36,15 @@ const FAKE_IDEAS: MealIdea[] = [
   {
     name: 'Chicken and rice',
     lines: [
-      ideaLine('chicken breast', 150, { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6 }),
-      ideaLine('basmati rice', 150, { kcal: 130, proteinG: 2.7, carbsG: 28, fatG: 0.3 }),
+      ideaLine('chicken breast', 150, { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6, fibreG: 0 }),
+      ideaLine('basmati rice', 150, { kcal: 130, proteinG: 2.7, carbsG: 28, fatG: 0.3, fibreG: 0.4 }),
     ],
   },
   {
     name: 'Eggs on toast',
     lines: [
-      ideaLine('egg', 100, { kcal: 143, proteinG: 12.6, carbsG: 0.7, fatG: 9.5 }, 'raw'),
-      ideaLine('wholewheat toast', 60, { kcal: 250, proteinG: 12, carbsG: 43, fatG: 3.5 }),
+      ideaLine('egg', 100, { kcal: 143, proteinG: 12.6, carbsG: 0.7, fatG: 9.5, fibreG: 0 }, 'raw'),
+      ideaLine('wholewheat toast', 60, { kcal: 250, proteinG: 12, carbsG: 43, fatG: 3.5, fibreG: 7 }),
     ],
   },
 ];
@@ -98,7 +99,7 @@ export function createFakeMealAi(): MealAi {
         const first = item.candidates[0];
         return first
           ? { key: item.key, fdcId: first.fdcId, estimate: null }
-          : { key: item.key, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 } };
+          : { key: item.key, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8, fibreG: 4 } };
       });
     },
     async suggest() {

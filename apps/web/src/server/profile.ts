@@ -21,10 +21,12 @@ export type ProfileInput = {
   proteinG: number | null;
   fatG: number | null;
   carbsG: number | null;
+  fibreG: number | null;
   energyUnit: EnergyUnit;
 };
 
 const FLOOR_MAX = 4000;
+const FIBRE_MESSAGE = 'Fibre must be a whole number from 1 to 100 g.';
 
 const profileSchema = z.object({
   sex: z.enum(['male', 'female'], { error: 'Choose male or female.' }),
@@ -39,6 +41,7 @@ const profileSchema = z.object({
   proteinG: macro('Protein').int('Protein must be a whole number of grams.').nullable(),
   fatG: macro('Fat').int('Fat must be a whole number of grams.').nullable(),
   carbsG: macro('Carbs').int('Carbs must be a whole number of grams.').nullable(),
+  fibreG: numberIn(1, 100, FIBRE_MESSAGE).int(FIBRE_MESSAGE).nullable(),
   energyUnit: z.enum(['kcal', 'kj'], { error: 'Choose kcal or kJ.' }),
 });
 

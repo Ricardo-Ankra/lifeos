@@ -34,6 +34,7 @@ describe('goals', () => {
         proteinG: null,
         fatG: null,
         carbsG: null,
+        fibreG: null,
         energyUnit: 'kcal',
       },
       now,
@@ -165,7 +166,7 @@ describe('goals', () => {
       status: 'ok',
       context: {
         today: '2026-12-27', weightKg: 80, heightCm: 180, minimumKcal: 1755,
-        typed: { proteinG: null, fatG: null, carbsG: null },
+        typed: { proteinG: null, fatG: null, carbsG: null, fibreG: null },
       },
       current: { startDay: '2000-01-01', paceValue: 1 },
       weighedOn: null,

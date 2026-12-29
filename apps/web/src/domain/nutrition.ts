@@ -1,9 +1,14 @@
 import { kcalToKj, kjToKcal, type EnergyUnit } from './energy';
+import { fibreProblem } from './fibre';
 
-export type Per100g = { kcal: number; proteinG: number; carbsG: number; fatG: number };
-export type Nutrition = Per100g;
+export type MacroFigures = { kcal: number; proteinG: number; carbsG: number; fatG: number };
+/** A food's or a dish's own figures. `fibreG` null: not known. */
+export type Figures = MacroFigures & { fibreG: number | null };
+export type Per100g = Figures;
+/** A total: the fibre known, and the calories of the food whose fibre is not known. */
+export type Nutrition = MacroFigures & { fibreG: number; fibreUnknownKcal: number };
 
-export const ZERO: Nutrition = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+export const ZERO: Nutrition = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fibreG: 0, fibreUnknownKcal: 0 };
 
 function scale(n: Nutrition, factor: number): Nutrition {
   return {
@@ -11,11 +16,14 @@ function scale(n: Nutrition, factor: number): Nutrition {
     proteinG: n.proteinG * factor,
     carbsG: n.carbsG * factor,
     fatG: n.fatG * factor,
+    fibreG: n.fibreG * factor,
+    fibreUnknownKcal: n.fibreUnknownKcal * factor,
   };
 }
 
 export function forGrams(per100: Per100g, grams: number): Nutrition {
-  return scale(per100, grams / 100);
+  const { fibreG } = per100;
+  return scale({ ...per100, fibreG: fibreG ?? 0, fibreUnknownKcal: fibreG === null ? per100.kcal : 0 }, grams / 100);
 }
 
 export function addUp(items: Nutrition[]): Nutrition {
@@ -25,6 +33,8 @@ export function addUp(items: Nutrition[]): Nutrition {
       proteinG: sum.proteinG + n.proteinG,
       carbsG: sum.carbsG + n.carbsG,
       fatG: sum.fatG + n.fatG,
+      fibreG: sum.fibreG + n.fibreG,
+      fibreUnknownKcal: sum.fibreUnknownKcal + n.fibreUnknownKcal,
     }),
     ZERO,
   );
@@ -47,7 +57,7 @@ export const MAX_KCAL_PER_100G = 950;
 export const MAX_MACRO_G = 100;
 export const MAX_MACROS_TOTAL_G = 102;
 
-export function per100gProblem(p: Per100g): string | null {
+export function per100gProblem(p: MacroFigures): string | null {
   if (!(Number.isFinite(p.kcal) && p.kcal >= 0)) return 'Calories per 100 g cannot be negative.';
   if (p.kcal > MAX_KCAL_PER_100G) return `Calories per 100 g cannot be more than ${MAX_KCAL_PER_100G}.`;
   const macros: [string, number][] = [
@@ -67,14 +77,22 @@ export function per100gProblem(p: Per100g): string | null {
 }
 
 /** True when the energy disagrees with the macros: kcal against 4 x protein + 4 x carbs + 9 x fat is outside 0.6 to 1.6, with both above 40. It catches kJ typed or read as kcal. */
-export function energyMismatch(p: Per100g): boolean {
+export function energyMismatch(p: MacroFigures): boolean {
   const macroKcal = 4 * p.proteinG + 4 * p.carbsG + 9 * p.fatG;
   const ratio = macroKcal > 0 ? p.kcal / macroKcal : 1;
   return p.kcal > 40 && macroKcal > 40 && (ratio < 0.6 || ratio > 1.6);
 }
 
 /** A label's figures as typed: energy per 100 g in the owner's unit, macros in grams. */
-export type LabelFigures = { value: number; unit: EnergyUnit; proteinG: number; carbsG: number; fatG: number };
+export type LabelFigures = {
+  value: number;
+  unit: EnergyUnit;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  /** Null: the box was empty. Left out: the form had no fibre box. */
+  fibreG?: number | null;
+};
 
 /** The kcal limit in kJ, rounded down so a value at it never passes the kcal limit. */
 export const MAX_KJ_PER_100G = Math.floor(kcalToKj(MAX_KCAL_PER_100G));
@@ -91,5 +109,9 @@ export function labelEnergyProblem(value: number, unit: EnergyUnit): string | nu
 /** What is wrong with a label's figures, with energy in the owner's unit, or null. */
 export function labelProblem(f: LabelFigures): string | null {
   const kcal = f.unit === 'kj' ? kjToKcal(f.value) : f.value;
-  return labelEnergyProblem(f.value, f.unit) ?? per100gProblem({ kcal, proteinG: f.proteinG, carbsG: f.carbsG, fatG: f.fatG });
+  return (
+    labelEnergyProblem(f.value, f.unit) ??
+    per100gProblem({ kcal, proteinG: f.proteinG, carbsG: f.carbsG, fatG: f.fatG }) ??
+    fibreProblem(f.fibreG)
+  );
 }

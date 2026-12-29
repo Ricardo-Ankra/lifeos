@@ -68,7 +68,7 @@ export function optionText(o: PlanOption, unit: EnergyUnit): OptionText {
 }
 
 function macrosText(m: PlanOption['macros']): string {
-  return `Protein ${m.proteinG} g, fat ${m.fatG} g, carbs ${m.carbsG} g`;
+  return `Protein ${m.proteinG} g, fat ${m.fatG} g, carbs ${m.carbsG} g, fibre ${m.fibreG} g`;
 }
 
 /** The Maintain card in words. */

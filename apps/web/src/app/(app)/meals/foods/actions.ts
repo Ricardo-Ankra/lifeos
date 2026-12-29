@@ -12,14 +12,14 @@ import { deleteFood, updateFood } from '@/server/my-foods';
 import { NotALabelError, readLabel, type LabelDraft } from '@/server/photo';
 import { getProfile } from '@/server/profile';
 import { photoFromForm } from '../../photo-form';
-import { failed, optional, readValues, required, revalidateScreens } from '../../form-fields';
+import { boxed, failed, optional, readValues, required, revalidateScreens } from '../../form-fields';
 
 const BAD_UPLOAD = "Couldn't use that photo. Try taking it again from the camera.";
 const NOT_A_LABEL = "Couldn't see a nutrition label in that photo. Try again closer to the label.";
 const SCAN_BUSY = 'Too many scans in a minute. Wait a moment and try again.';
 const SCAN_AI_DOWN = "Couldn't work that out right now. Try again in a moment.";
 const TRY_AGAIN = "Couldn't do that right now. Try again in a moment.";
-const EDIT_FIELDS = ['id', 'name', 'value', 'proteinG', 'carbsG', 'fatG', 'servingG', 'servingName'] as const;
+const EDIT_FIELDS = ['id', 'name', 'value', 'proteinG', 'carbsG', 'fatG', 'fibreG', 'servingG', 'servingName'] as const;
 
 /** Reads a nutrition label photo into a draft. Field: photo (a file). Nothing is saved or stored. */
 export async function scanLabelAction(form: FormData): Promise<{ label: LabelDraft } | { error: string }> {
@@ -71,6 +71,7 @@ export async function updateFoodAction(previous: EntryState, form: FormData): Pr
         proteinG: required(values.proteinG),
         carbsG: required(values.carbsG),
         fatG: required(values.fatG),
+        fibreG: boxed(form, 'fibreG'),
       },
       serving: {
         servingG: optional(values.servingG) ?? null,

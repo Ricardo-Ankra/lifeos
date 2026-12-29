@@ -29,7 +29,7 @@ function listed(
   type: string,
   energy: [number, 'kcal' | 'kJ'] | null,
   macros: [number, number, number] | null,
-  estimate: [number, number, number, number],
+  estimate: [number, number, number, number, number | null],
 ): FakeDish {
   return {
     dish: {
@@ -41,29 +41,30 @@ function listed(
       proteinG: macros?.[0] ?? null,
       carbsG: macros?.[1] ?? null,
       fatG: macros?.[2] ?? null,
+      fibreG: null,
       source: 0,
     },
-    estimate: { kcal: estimate[0], proteinG: estimate[1], carbsG: estimate[2], fatG: estimate[3] },
+    estimate: { kcal: estimate[0], proteinG: estimate[1], carbsG: estimate[2], fatG: estimate[3], fibreG: estimate[4] },
   };
 }
 
 /** Later steps and the end to end run rely on these exact values. */
 const STEERS: FakeDish[] = [
-  listed('Flame-grilled chicken', 'side salad', 'main', [520, 'kcal'], [48, 20, 27], [560, 45, 22, 30]),
-  listed('Burger & Chips', null, 'main', [299, 'kcal'], null, [900, 35, 95, 42]),
-  listed('Grilled chicken salad', null, 'light', [1500, 'kJ'], [35, 12, 18], [380, 34, 14, 20]),
-  listed('King burger', 'chips', 'main', null, null, [1150, 48, 100, 60]),
-  listed('Ribs 400 g', null, 'main', null, null, [1200, 70, 60, 75]),
-  listed('Chips', null, 'side', [380, 'kcal'], null, [400, 5, 50, 20]),
-  listed('Milkshake', null, 'drink', null, null, [550, 12, 80, 20]),
+  listed('Flame-grilled chicken', 'side salad', 'main', [520, 'kcal'], [48, 20, 27], [560, 45, 22, 30, 3]),
+  listed('Burger & Chips', null, 'main', [299, 'kcal'], null, [900, 35, 95, 42, 7]),
+  listed('Grilled chicken salad', null, 'light', [1500, 'kJ'], [35, 12, 18], [380, 34, 14, 20, 4]),
+  listed('King burger', 'chips', 'main', null, null, [1150, 48, 100, 60, 6]),
+  listed('Ribs 400 g', null, 'main', null, null, [1200, 70, 60, 75, 2]),
+  listed('Chips', null, 'side', [380, 'kcal'], null, [400, 5, 50, 20, 5]),
+  listed('Milkshake', null, 'drink', null, null, [550, 12, 80, 20, null]),
 ];
 
-const MOONLIGHT: FakeDish[] = [listed('Grilled hake', null, 'main', null, null, [600, 45, 40, 28])];
+const MOONLIGHT: FakeDish[] = [listed('Grilled hake', null, 'main', null, null, [600, 45, 40, 28, 4])];
 
 const ESTIMATES = new Map([...STEERS, ...MOONLIGHT].map((d) => [restaurantKey(d.dish.name ?? ''), d.estimate]));
 
-const CHECKED: RawFigures = { kcal: 800, proteinG: 40, carbsG: 70, fatG: 40 };
-const SKIP_THE_CHIPS = { change: 'skip the chips', kcal: 380, proteinG: 4, carbsG: 48, fatG: 19 };
+const CHECKED: RawFigures = { kcal: 800, proteinG: 40, carbsG: 70, fatG: 40, fibreG: 5 };
+const SKIP_THE_CHIPS = { change: 'skip the chips', kcal: 380, proteinG: 4, carbsG: 48, fatG: 19, fibreG: 4 };
 
 function isSteers(key: string): boolean {
   return key.includes('steers') || key.includes('stears');

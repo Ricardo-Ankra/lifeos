@@ -8,6 +8,7 @@ import {
   type NutritionSource,
 } from '@/db/schema';
 import { kjToKcal } from '@/domain/energy';
+import { fibreProblem, fibreToSave } from '@/domain/fibre';
 import {
   MAX_MACRO_G,
   labelEnergyProblem,
@@ -27,7 +28,7 @@ const SAVED_LIMIT = 8;
 const USDA_LIMIT = 5;
 
 export function per100gOf(row: IngredientRow): Per100g {
-  return { kcal: row.kcal, proteinG: row.proteinG, carbsG: row.carbsG, fatG: row.fatG };
+  return { kcal: row.kcal, proteinG: row.proteinG, carbsG: row.carbsG, fatG: row.fatG, fibreG: row.fibreG };
 }
 
 export async function listSavedRefs(db: Db, userId: string): Promise<SavedRef[]> {
@@ -169,13 +170,31 @@ type Fix = {
   serving?: ServingInput;
 };
 
+/**
+ * The figures of a fix as they go on the food already there. Figures from another source may have
+ * their fibre looked up again; a rescan of the same label does not ask twice. The same USDA food
+ * picked again keeps a figure that USDA does not give.
+ */
+function fixValues(row: IngredientRow | null, fix: Fix) {
+  const sameSource = row !== null && row.source === fix.source && row.usdaFdcId === fix.usdaFdcId;
+  const own = fix.per100g.fibreG;
+  return {
+    ...fix.per100g,
+    fibreG: fix.source === 'label' ? fibreToSave(row, own) : (own ?? (sameSource ? row.fibreG : null)),
+    source: fix.source,
+    kind: fix.kind,
+    usdaFdcId: fix.usdaFdcId,
+    ...(sameSource ? {} : { fibreCheckedAt: null }),
+  };
+}
+
 /** Writes a fix onto the ingredient named after the line, creating it if need be. */
 async function upsertNamed(db: Db, userId: string, name: string, state: IngredientState, fix: Fix): Promise<string> {
   const serving =
     fix.serving && fix.serving.servingG !== null
       ? { servingG: fix.serving.servingG, servingName: fix.serving.servingName }
       : {};
-  const values = { ...fix.per100g, source: fix.source, kind: fix.kind, usdaFdcId: fix.usdaFdcId, ...serving };
+  const values = { ...fixValues(await findByName(db, userId, name, state), fix), ...serving };
   const [row] = await db
     .insert(ingredient)
     .values({ userId, name: name.trim(), normName: normaliseName(name), state, ...values })
@@ -187,11 +206,11 @@ async function upsertNamed(db: Db, userId: string, name: string, state: Ingredie
   return row.id;
 }
 
-async function overwrite(db: Db, userId: string, id: string, fix: Fix): Promise<string> {
+async function overwrite(db: Db, userId: string, row: IngredientRow, fix: Fix): Promise<string> {
   const rows = await db
     .update(ingredient)
-    .set({ ...fix.per100g, source: fix.source, kind: fix.kind, usdaFdcId: fix.usdaFdcId, updatedAt: new Date() })
-    .where(and(eq(ingredient.id, id), eq(ingredient.userId, userId)))
+    .set({ ...fixValues(row, fix), updatedAt: new Date() })
+    .where(and(eq(ingredient.id, row.id), eq(ingredient.userId, userId)))
     .returning({ id: ingredient.id });
   if (rows.length === 0) throw new NotFoundError('Ingredient');
   return rows[0].id;
@@ -221,7 +240,7 @@ export async function applyMatch(
   if (per100gProblem(food.per100g) !== null) throw new ValidationError({ form: UNUSABLE_FOOD });
   const fix: Fix = { per100g: food.per100g, source: 'usda', kind: 'generic', usdaFdcId: food.fdcId };
   const current = await currentOf(db, userId, target);
-  if (current && madeFromLine(current, target)) return overwrite(db, userId, current.id, fix);
+  if (current && madeFromLine(current, target)) return overwrite(db, userId, current, fix);
   return upsertNamed(db, userId, target.name, target.state, fix);
 }
 
@@ -247,7 +266,7 @@ export function checkServing(s: ServingInput): ServingInput {
 
 export function checkLabel(input: LabelInput): Per100g {
   const kcal = input.unit === 'kj' ? kjToKcal(input.value) : input.value;
-  const p: Per100g = { kcal, proteinG: input.proteinG, carbsG: input.carbsG, fatG: input.fatG };
+  const p: Per100g = { kcal, proteinG: input.proteinG, carbsG: input.carbsG, fatG: input.fatG, fibreG: input.fibreG ?? null };
   const fields: Record<string, string> = {};
   const energyProblem = labelEnergyProblem(input.value, input.unit);
   if (energyProblem) fields.value = energyProblem;
@@ -263,6 +282,8 @@ export function checkLabel(input: LabelInput): Per100g {
   }
   const problem = per100gProblem(p);
   if (Object.keys(fields).length === 0 && problem) fields.value = problem;
+  const fibre = fibreProblem(input.fibreG);
+  if (fibre) fields.fibreG = fibre;
   if (Object.keys(fields).length > 0) throw new ValidationError(fields);
   return p;
 }
@@ -282,7 +303,7 @@ export async function applyLabel(
   const fix: Fix = { per100g: p, source: 'label', kind: 'packaged', usdaFdcId: null };
   const current = await currentOf(db, userId, target);
   if (current && madeFromLine(current, target)) {
-    if (current.source !== 'usda') return overwrite(db, userId, current.id, fix);
+    if (current.source !== 'usda') return overwrite(db, userId, current, fix);
   } else if (current) {
     const named = await findByName(db, userId, target.name, target.state);
     if (!named || named.source !== 'usda') return upsertNamed(db, userId, target.name, target.state, fix);

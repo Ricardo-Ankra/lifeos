@@ -21,7 +21,7 @@ import { addOtherUser, setup } from './test-helpers';
 import { createFakeUsdaClient, FAKE_USDA_FOODS } from './usda-fake';
 
 const services: MealServices = { ai: createFakeMealAi(), usda: createFakeUsdaClient() };
-const per100g = { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 };
+const per100g = { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1, fibreG: null };
 const BREAD_FDC = 9000007;
 
 describe('ingredients', () => {
@@ -336,8 +336,8 @@ describe('ingredients', () => {
     ai: services.ai,
     usda: { search: async () => foods, get: async (id) => foods.find((f) => f.fdcId === id) ?? null },
   });
-  const lard = { fdcId: 1, description: 'Lard', per100g: { kcal: 960, proteinG: 0, carbsG: 0, fatG: 100 } };
-  const salt = { fdcId: 2, description: 'Salt, table', per100g: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 } };
+  const lard = { fdcId: 1, description: 'Lard', per100g: { kcal: 960, proteinG: 0, carbsG: 0, fatG: 100, fibreG: null } };
+  const salt = { fdcId: 2, description: 'Salt, table', per100g: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fibreG: null } };
 
   it('searchFoods drops USDA foods that fail the limits but keeps 0 kcal ones', async () => {
     const found = await searchFoods(db, userId, 'salt', stubUsda([lard, salt]));
@@ -413,7 +413,7 @@ describe('ingredients', () => {
         name: 'oil',
         state: 'na',
         kind: 'generic',
-        per100g: { kcal: 884, proteinG: 0, carbsG: 0, fatG: 100 },
+        per100g: { kcal: 884, proteinG: 0, carbsG: 0, fatG: 100, fibreG: null },
         source: 'usda',
         usdaFdcId: 123,
       });
@@ -431,6 +431,65 @@ describe('ingredients', () => {
       const row = (await getIngredients(db, userId, [id])).get(id);
       expect(row?.name).toBe(`${'a'.repeat(193)} (pack)`);
       expect(row?.name.length).toBeLessThanOrEqual(200);
+    });
+
+    it('a rescan with a blank fibre box keeps the figure the food has', async () => {
+      const id = await saveLabelFood(db, userId, 'Muesli', { ...label, fibreG: 10.7 });
+      await saveLabelFood(db, userId, 'Muesli', { ...label, value: 410, fibreG: null });
+      expect((await getIngredients(db, userId, [id])).get(id)).toMatchObject({ kcal: 410, fibreG: 10.7 });
+    });
+
+    it('refuses typed fibre out of range by field', async () => {
+      const err = await saveLabelFood(db, userId, 'Muesli', { ...label, fibreG: 101 }).catch((e) => e);
+      expect(err.fields).toEqual({ fibreG: 'Fibre per 100 g must be between 0 and 100 g.' });
+    });
+
+    it('label values over an estimate drop its fibre unless it was 0', async () => {
+      for (const [name, had, want] of [['stew', 3, null], ['steak', 0, 0]] as const) {
+        const food = await createIngredient(db, userId, {
+          name,
+          state: 'raw',
+          kind: 'generic',
+          per100g: { ...per100g, fibreG: had },
+          source: 'estimate',
+        });
+        await applyLabel(db, userId, { ingredientId: food.id, name, state: 'raw' }, label);
+        expect((await getIngredients(db, userId, [food.id])).get(food.id)).toMatchObject({ source: 'label', fibreG: want });
+      }
+    });
+
+    it('a match to another source clears the memory of a lookup, a rescan of the same label does not', async () => {
+      const id = await saveLabelFood(db, userId, 'Bread', label);
+      const row = async () => (await getIngredients(db, userId, [id])).get(id)!;
+      await db.update(ingredient).set({ fibreCheckedAt: new Date() }).where(eq(ingredient.id, id));
+      await saveLabelFood(db, userId, 'Bread', { ...label, value: 410 });
+      expect((await row()).fibreCheckedAt).not.toBeNull();
+      await applyMatch(db, userId, { ingredientId: id, name: 'Bread', state: 'na' }, { kind: 'usda', fdcId: BREAD_FDC }, services);
+      expect(await row()).toMatchObject({ source: 'usda', fibreG: 6, fibreCheckedAt: null });
+    });
+
+    it('picking the same USDA food again keeps a fibre figure USDA does not give', async () => {
+      const usda = {
+        search: async () => [],
+        get: async (fdcId: number) => ({ fdcId, description: 'Chicken', dataType: 'Foundation', per100g }),
+      };
+      const pick = (id: string, fdcId: number) =>
+        applyMatch(db, userId, { ingredientId: id, name: 'Chicken', state: 'raw' }, { kind: 'usda', fdcId }, { ...services, usda });
+      const { id } = await createIngredient(db, userId, {
+        name: 'Chicken',
+        state: 'raw',
+        kind: 'generic',
+        per100g: { ...per100g, fibreG: 4.1 },
+        source: 'usda',
+        usdaFdcId: 5,
+      });
+      const checked = new Date('2026-12-30T04:00:00Z');
+      await db.update(ingredient).set({ fibreCheckedAt: checked }).where(eq(ingredient.id, id));
+      const row = async () => (await getIngredients(db, userId, [id])).get(id);
+      expect(await pick(id, 5)).toBe(id);
+      expect(await row()).toMatchObject({ fibreG: 4.1, fibreCheckedAt: checked });
+      await pick(id, 6);
+      expect(await row()).toMatchObject({ usdaFdcId: 6, fibreG: null, fibreCheckedAt: null });
     });
 
     it('rejects a blank name', async () => {

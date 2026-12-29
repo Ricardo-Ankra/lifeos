@@ -25,9 +25,9 @@ import { getProfile } from '@/server/profile';
 import { addWorkout, deleteWorkout, updateWorkout } from '@/server/workouts';
 import { workOut, type WorkedLine } from '@/server/work-out';
 import { photoFromForm } from '../photo-form';
-import { failed, optional, readValues, required, revalidateScreens, succeeded } from '../form-fields';
+import { boxed, failed, optional, readValues, required, revalidateScreens, succeeded } from '../form-fields';
 
-const FOOD_FIELDS = ['name', 'value', 'proteinG', 'carbsG', 'fatG', 'day'] as const;
+const FOOD_FIELDS = ['name', 'value', 'proteinG', 'carbsG', 'fatG', 'fibreG', 'day'] as const;
 const RECIPE_FIELDS = ['recipeId', 'portions', 'day'] as const;
 const AI_UNAVAILABLE = "Couldn't work that out right now. Your text is kept, so try again in a moment.";
 const PHOTO_AI_UNAVAILABLE = "Couldn't work that out right now. Try again in a moment.";
@@ -36,7 +36,7 @@ const PHOTO_BAD_UPLOAD = "Couldn't use that photo. Try taking it again from the 
 const TRY_AGAIN = "Couldn't do that right now. Try again in a moment.";
 const WORKOUT_FIELDS = ['activity', 'name', 'kcal', 'minutes', 'day'] as const;
 
-async function foodInput(userId: string, values: Record<string, string>) {
+async function foodInput(userId: string, values: Record<string, string>, form: FormData) {
   const { energyUnit } = await getProfile(getDb(), userId);
   return {
     name: values.name,
@@ -45,6 +45,7 @@ async function foodInput(userId: string, values: Record<string, string>) {
     proteinG: optional(values.proteinG),
     carbsG: optional(values.carbsG),
     fatG: optional(values.fatG),
+    fibreG: boxed(form, 'fibreG'),
   };
 }
 
@@ -62,7 +63,7 @@ export async function addFood(previous: EntryState, form: FormData): Promise<Ent
   const values = readValues(form, FOOD_FIELDS);
   let entry: { id: string; day: string; name: string; kcal: number };
   try {
-    const input = await foodInput(userId, values);
+    const input = await foodInput(userId, values, form);
     entry = await addFoodEntry(getDb(), userId, { ...input, day: values.day || undefined }, new Date());
   } catch (err) {
     return failed(previous, err, values);
@@ -75,7 +76,7 @@ export async function updateFood(previous: EntryState, form: FormData): Promise<
   const { userId } = await requireOwner();
   const values = readValues(form, [...FOOD_FIELDS, 'id']);
   try {
-    const input = await foodInput(userId, values);
+    const input = await foodInput(userId, values, form);
     await updateFoodEntry(getDb(), userId, values.id, { ...input, day: values.day }, new Date());
   } catch (err) {
     return failed(previous, err, values);
