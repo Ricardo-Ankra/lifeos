@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanFibre,
+  editedFibre,
   fibreOrNone,
   fibreProblem,
   fibreState,
@@ -80,6 +81,23 @@ describe('fibre rules', () => {
     expect(fibreOrNone(null, 0)).toBe(0);
     for (const says of [3, 0.1, null, undefined]) expect(fibreOrNone(null, says)).toBeNull();
     expect(fibreOrNone(2.6, 0)).toBe(2.6);
+  });
+});
+
+describe('editedFibre', () => {
+  const partly = { fibreG: 14.83, fibreUnknownKcal: 110 };
+  const none = { fibreG: null, fibreUnknownKcal: 0 };
+  it.each([
+    ['untouched', partly, 14.8, 364, partly],
+    ['untouched, fewer calories', partly, 14.8, 90, { fibreG: 14.83, fibreUnknownKcal: 90 }],
+    ['no box on the form', partly, undefined, 364, partly],
+    ['changed is the whole entry', partly, 20, 364, { fibreG: 20, fibreUnknownKcal: 0 }],
+    ['cleared', partly, null, 364, none],
+    ['blank stays blank', none, null, 300, none],
+    ['no box on an entry not known', none, undefined, 300, none],
+    ['filled in', none, 6, 300, { fibreG: 6, fibreUnknownKcal: 0 }],
+  ])('%s', (_n, before, typed, kcal, want) => {
+    expect(editedFibre(before, typed, kcal)).toEqual(want);
   });
 });
 

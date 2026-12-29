@@ -71,3 +71,16 @@ export function fibreToSave(
   if (typed !== null && typed !== undefined) return sameAsShown(existing.fibreG, typed) ? existing.fibreG : typed;
   return existing.source === 'estimate' && existing.fibreG !== 0 ? null : existing.fibreG;
 }
+
+/**
+ * An entry's fibre after its total was edited by hand. An untouched box, or a form without one, keeps
+ * what was known and not known, though never more calories not known than the entry now has. A figure
+ * the owner types is the whole entry's fibre, and a cleared box means not known.
+ */
+export function editedFibre(before: StoredFibre, typed: number | null | undefined, kcal: number): StoredFibre {
+  if (typed === null) return { fibreG: null, fibreUnknownKcal: 0 };
+  if (typed === undefined || sameAsShown(before.fibreG, typed)) {
+    return { fibreG: before.fibreG, fibreUnknownKcal: Math.min(before.fibreUnknownKcal, kcal) };
+  }
+  return { fibreG: typed, fibreUnknownKcal: 0 };
+}

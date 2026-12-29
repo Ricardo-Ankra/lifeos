@@ -58,3 +58,48 @@ export async function addTestRecipe(db: Db, userId: string, name: string, kcal: 
   });
   return r.id;
 }
+
+/** A recipe of foods with their own calories and fibre per 100 g, for tests that follow fibre through. */
+export async function addFibreRecipe(
+  db: Db,
+  userId: string,
+  name: string,
+  portions: number,
+  foods: { name: string; grams: number; kcal: number; fibreG: number | null }[],
+): Promise<string> {
+  const [r] = await db.insert(recipe).values({ userId, name, portions, ingredientText: '' }).returning({ id: recipe.id });
+  for (const [position, f] of foods.entries()) {
+    const [ing] = await db
+      .insert(ingredient)
+      .values({
+        userId,
+        name: f.name,
+        normName: f.name,
+        state: 'raw',
+        kind: 'generic',
+        kcal: f.kcal,
+        proteinG: 5,
+        carbsG: 10,
+        fatG: 1,
+        fibreG: f.fibreG,
+        source: 'usda',
+      })
+      .returning({ id: ingredient.id });
+    await db.insert(recipeLine).values({
+      recipeId: r.id,
+      position,
+      sourceText: `${f.grams} g ${f.name}`,
+      name: f.name,
+      state: 'raw',
+      grams: f.grams,
+      ingredientId: ing.id,
+    });
+  }
+  return r.id;
+}
+
+/** 200 g of beans with a figure and 100 g of a wrap without one: 14.8 g known, 110 of 364 kcal not. */
+export const BEANS_AND_WRAP = [
+  { name: 'beans', grams: 200, kcal: 127, fibreG: 7.4 },
+  { name: 'wrap', grams: 100, kcal: 110, fibreG: null },
+];

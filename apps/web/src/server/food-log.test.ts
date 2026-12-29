@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { closeTestDbs } from '@/db/test-db';
 import { logDayFor } from '@/domain/dates';
 import { typedValue } from '@/components/entry-state';
 import { foodLogLine, ingredient } from '@/db/schema';
-import { createIngredient } from './ingredients';
+import { createIngredient, saveLabelFood } from './ingredients';
 import { createFakeMealAi } from './meal-ai-fake';
 import type { MealServices } from './meal-services';
 import { deleteRecipe, getRecipe, saveRecipe } from './recipes';
@@ -22,7 +23,7 @@ import {
   updateFoodLines,
   ValidationError,
 } from './food-log';
-import { addOtherUser, setup } from './test-helpers';
+import { addFibreRecipe, addOtherUser, BEANS_AND_WRAP, setup } from './test-helpers';
 
 const now = new Date('2026-12-16T13:00:00Z');
 
@@ -246,12 +247,12 @@ describe('logging from recipes and typed food', () => {
     expect(err.fields.day).toBeDefined();
   });
 
-  const food = (name: string, kcal: number, source: 'usda' | 'estimate' = 'usda') =>
+  const food = (name: string, kcal: number, source: 'usda' | 'estimate' = 'usda', fibreG: number | null = null) =>
     createIngredient(db, userId, {
       name,
       state: 'raw',
       kind: 'generic',
-      per100g: { kcal, proteinG: 10, carbsG: 20, fatG: 5, fibreG: null },
+      per100g: { kcal, proteinG: 10, carbsG: 20, fatG: 5, fibreG },
       source,
     });
 
@@ -567,6 +568,89 @@ describe('logging from recipes and typed food', () => {
       const [after] = await listFood(db, userId, day);
       expect(after.name).toBe('Test muesli, 45 g');
       expect(after.kcal).toBeCloseTo(180, 5);
+    });
+  });
+
+  describe('fibre', () => {
+    const entryOf = async (id: string, day = logDayFor(now)) => {
+      const row = (await listFood(db, userId, day)).find((e) => e.id === id);
+      if (!row) throw new Error('No such entry');
+      return row;
+    };
+    const beansAndWrap = async () => {
+      const beans = await food('beans', 127, 'usda', 7.4);
+      const wrap = await food('wrap', 110);
+      const { id } = await logTyped(
+        db,
+        userId,
+        {
+          text: 'beans and a wrap',
+          lines: [
+            { name: 'beans', grams: 200, ingredientId: beans.id },
+            { name: 'wrap', grams: 100, ingredientId: wrap.id },
+          ],
+        },
+        now,
+      );
+      return { beans, entry: await entryOf(id) };
+    };
+
+    it("typed food keeps what is known, what is not, and each food's figure", async () => {
+      const { entry } = await beansAndWrap();
+      expect(entry).toMatchObject({ kcal: 364, fibreUnknownKcal: 110 });
+      expect(entry.fibreG).toBeCloseTo(14.8, 9);
+      expect(entry.lines.map((l) => l.per100g.fibreG)).toEqual([7.4, null]);
+    });
+
+    it("a meal's portion scales both, and one with no figures at all is not known", async () => {
+      const meal = await addFibreRecipe(db, userId, 'Bean wrap', 2, BEANS_AND_WRAP);
+      const { id } = await logRecipe(db, userId, { recipeId: meal, portions: 1 }, now);
+      const entry = await entryOf(id);
+      expect(entry.fibreG).toBeCloseTo(7.4, 9);
+      expect(entry.fibreUnknownKcal).toBeCloseTo(55, 9);
+      const plain = await addFibreRecipe(db, userId, 'Plain wrap', 1, [{ name: 'other wrap', grams: 71.7, kcal: 110, fibreG: null }]);
+      const bite = await logRecipe(db, userId, { recipeId: plain, portions: 0.3 }, now);
+      expect(await entryOf(bite.id)).toMatchObject({ fibreG: null, fibreUnknownKcal: 0 });
+    });
+
+    it('a rescanned label with a blank box logs the figure the food kept', async () => {
+      const label = { value: 400, unit: 'kcal' as const, proteinG: 10, carbsG: 50, fatG: 5 };
+      await saveLabelFood(db, userId, 'Muesli', { ...label, fibreG: 10 });
+      const { id } = await logLabel(db, userId, { name: 'Muesli', label: { ...label, fibreG: null }, grams: 50 }, now);
+      const entry = await entryOf(id);
+      expect(entry).toMatchObject({ fibreG: 5, fibreUnknownKcal: 0 });
+      expect(entry.lines[0].per100g.fibreG).toBe(10);
+    });
+
+    it("new amounts use the entry's own figures, not the saved food's", async () => {
+      const { beans, entry } = await beansAndWrap();
+      await db.update(ingredient).set({ fibreG: 1 }).where(eq(ingredient.id, beans.id));
+      const lines = [{ id: entry.lines[0].id, grams: 100 }];
+      await updateFoodLines(db, userId, entry.id, { name: entry.name, day: entry.day, lines }, now);
+      expect(await entryOf(entry.id)).toMatchObject({ fibreG: 7.4, fibreUnknownKcal: 0 });
+    });
+
+    it('a typed total takes fibre with or without macros, and refuses more than 1,000 g', async () => {
+      const base = { name: 'Bran', value: 200, unit: 'kcal' as const };
+      const typed = await addFoodEntry(db, userId, { ...base, fibreG: 6 }, now);
+      expect(await entryOf(typed.id)).toMatchObject({ fibreG: 6, fibreUnknownKcal: 0, proteinG: null });
+      const without = await addFoodEntry(db, userId, base, now);
+      expect(await entryOf(without.id)).toMatchObject({ fibreG: null, fibreUnknownKcal: 0 });
+      const err = await addFoodEntry(db, userId, { ...base, fibreG: 1001 }, now).catch((e) => e);
+      expect(err.fields).toEqual({ fibreG: 'Fibre must be from 0 to 1,000 g.' });
+    });
+
+    it("editing a total follows the box, and another owner's entry is still not found", async () => {
+      const { entry } = await beansAndWrap();
+      const edit = { name: entry.name, value: 500, unit: 'kcal' as const, day: entry.day };
+      await updateFoodEntry(db, userId, entry.id, { ...edit, fibreG: 14.8 }, now);
+      const kept = await entryOf(entry.id);
+      expect(kept).toMatchObject({ kcal: 500, fibreUnknownKcal: 110 });
+      expect(kept.fibreG).toBeCloseTo(14.8, 9);
+      await updateFoodEntry(db, userId, entry.id, { ...edit, fibreG: null }, now);
+      expect(await entryOf(entry.id)).toMatchObject({ fibreG: null, fibreUnknownKcal: 0 });
+      const other = await addOtherUser(db);
+      await expect(updateFoodEntry(db, other, entry.id, edit, now)).rejects.toBeInstanceOf(NotFoundError);
     });
   });
 });

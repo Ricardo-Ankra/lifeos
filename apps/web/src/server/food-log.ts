@@ -4,6 +4,7 @@ import type { Db } from '@/db/client';
 import { foodLog, foodLogLine, type NutritionSource } from '@/db/schema';
 import { logDayFor, type Day } from '@/domain/dates';
 import { kjToKcal, type EnergyUnit } from '@/domain/energy';
+import { editedFibre, storedFibre } from '@/domain/fibre';
 import { addUp, forGrams, times, type Per100g } from '@/domain/nutrition';
 import { NotFoundError, ValidationError, zodFields } from './errors';
 import { checkLabel, checkServing, getIngredients, per100gOf, saveLabelFood, type LabelInput, type ServingInput } from './ingredients';
@@ -19,6 +20,8 @@ export type FoodInput = {
   proteinG?: number;
   carbsG?: number;
   fatG?: number;
+  /** Null: the box was empty. Left out: the form had no fibre box. */
+  fibreG?: number | null;
   day?: Day;
 };
 
@@ -36,6 +39,7 @@ const foodSchema = z.object({
   proteinG: macro('Protein').optional(),
   carbsG: macro('Carbs').optional(),
   fatG: macro('Fat').optional(),
+  fibreG: macro('Fibre').nullish(),
   day: dayString.optional(),
 });
 
@@ -60,6 +64,7 @@ function prepare(input: FoodInput, now: Date) {
     proteinG: data.proteinG ?? null,
     carbsG: data.carbsG ?? null,
     fatG: data.fatG ?? null,
+    fibreG: data.fibreG,
     day: data.day,
   };
 }
@@ -70,11 +75,11 @@ export async function addFoodEntry(
   input: FoodInput,
   now: Date,
 ): Promise<{ id: string; day: Day; name: string; kcal: number }> {
-  const { day: given, ...data } = prepare(input, now);
+  const { day: given, fibreG, ...data } = prepare(input, now);
   const day = given ?? logDayFor(now);
   const [row] = await db
     .insert(foodLog)
-    .values({ userId, day, loggedAt: now, source: 'manual', ...data })
+    .values({ userId, day, loggedAt: now, source: 'manual', ...data, fibreG: fibreG ?? null })
     .returning({ id: foodLog.id, name: foodLog.name, kcal: foodLog.kcal });
   return { id: row.id, day, name: row.name, kcal: row.kcal };
 }
@@ -87,14 +92,19 @@ export async function updateFoodEntry(
   now: Date = new Date(),
 ): Promise<void> {
   checkId(id, 'Food entry');
-  const { day, ...data } = prepare(input, now);
+  const { day, fibreG, ...data } = prepare(input, now);
   await db.transaction(async (tx) => {
-    const rows = await tx
+    const mine = and(eq(foodLog.id, id), eq(foodLog.userId, userId));
+    const [before] = await tx
+      .select({ fibreG: foodLog.fibreG, fibreUnknownKcal: foodLog.fibreUnknownKcal })
+      .from(foodLog)
+      .where(mine)
+      .for('update');
+    if (!before) throw new NotFoundError('Food entry');
+    await tx
       .update(foodLog)
-      .set({ ...data, day, updatedAt: new Date() })
-      .where(and(eq(foodLog.id, id), eq(foodLog.userId, userId)))
-      .returning({ id: foodLog.id });
-    if (rows.length === 0) throw new NotFoundError('Food entry');
+      .set({ ...data, ...editedFibre(before, fibreG, data.kcal), day, updatedAt: new Date() })
+      .where(mine);
     // Totals typed by hand win, so the foods behind the old total no longer apply.
     await tx.delete(foodLogLine).where(eq(foodLogLine.foodLogId, id));
   });
@@ -147,6 +157,7 @@ const lineValues = (foodLogId: string) => (l: NewLine, position: number) => ({
   proteinPer100g: l.per100g.proteinG,
   carbsPer100g: l.per100g.carbsG,
   fatPer100g: l.per100g.fatG,
+  fibrePer100g: l.per100g.fibreG,
   source: l.source,
   amountGuessed: l.amountGuessed,
 });
@@ -237,6 +248,7 @@ export async function logRecipe(
       proteinG: eaten.proteinG,
       carbsG: eaten.carbsG,
       fatG: eaten.fatG,
+      ...storedFibre(eaten),
       enteredUnit: 'kcal',
       enteredValue: oneDecimal(eaten.kcal),
       isEstimate: recipe.estimated.length > 0 || recipe.needsFixing.length > 0,
@@ -297,6 +309,7 @@ export async function logTyped(
         proteinG: total.proteinG,
         carbsG: total.carbsG,
         fatG: total.fatG,
+        ...storedFibre(total),
         enteredUnit: 'kcal',
         enteredValue: oneDecimal(total.kcal),
         isEstimate: items.some((i) => i.source === 'estimate'),
@@ -320,12 +333,15 @@ export async function logLabel(
     throw new ValidationError({ grams: 'Enter an amount above 0, up to 5,000 g.' });
   }
   const day = resolveDay(input.day, now);
-  const per100g = checkLabel(input.label);
-  const eaten = forGrams(per100g, grams);
+  const checked = checkLabel(input.label);
   const serving = input.serving ? checkServing(input.serving) : undefined;
-  if (tooBigToEdit(eaten)) throw new ValidationError({ form: TOO_BIG_TYPED_MESSAGE });
+  if (tooBigToEdit(forGrams(checked, grams))) throw new ValidationError({ form: TOO_BIG_TYPED_MESSAGE });
   // Every check above runs before any write. The product is saved so it can be logged again.
-  await saveLabelFood(db, userId, input.name, input.label, serving);
+  const foodId = await saveLabelFood(db, userId, input.name, input.label, serving);
+  // A blank fibre box keeps the figure the food already had, so the entry uses that one too.
+  const saved = (await getIngredients(db, userId, [foodId])).get(foodId);
+  const per100g = { ...checked, fibreG: saved ? saved.fibreG : checked.fibreG };
+  const eaten = forGrams(per100g, grams);
   const name = input.name.trim();
   return db.transaction(async (tx) => {
     const [entry] = await tx
@@ -340,6 +356,7 @@ export async function logLabel(
         proteinG: eaten.proteinG,
         carbsG: eaten.carbsG,
         fatG: eaten.fatG,
+        ...storedFibre(eaten),
         enteredUnit: 'kcal',
         enteredValue: oneDecimal(eaten.kcal),
         isEstimate: false,
@@ -432,6 +449,7 @@ export async function updateFoodLines(
         proteinG: total.proteinG,
         carbsG: total.carbsG,
         fatG: total.fatG,
+        ...storedFibre(total),
         enteredUnit: 'kcal',
         enteredValue: oneDecimal(total.kcal),
         isEstimate: items.some((i) => i.source === 'estimate'),
