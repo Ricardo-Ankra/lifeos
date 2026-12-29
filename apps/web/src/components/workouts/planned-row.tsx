@@ -68,7 +68,12 @@ export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; un
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const off = busy || !online;
-  const close = () => setOpen(null);
+  // An old refusal does not belong to what is opened next.
+  const show = (next: typeof open) => {
+    setOpen(next);
+    setError(null);
+  };
+  const close = () => show(null);
 
   const run = (change: () => Promise<{ error?: string } | null>) =>
     start(async () => {
@@ -128,7 +133,7 @@ export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; un
             {about}
           </Link>
         ) : (
-          <button type="button" onClick={() => setOpen('workout')} className={openable}>
+          <button type="button" onClick={() => show('workout')} className={openable}>
             <span className="sr-only">Open </span>
             {about}
           </button>
@@ -149,10 +154,7 @@ export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; un
             type="button"
             aria-label={`Mark done: ${item.name}`}
             disabled={busy}
-            onClick={() => {
-              setOpen('markDone');
-              setError(null);
-            }}
+            onClick={() => show('markDone')}
             className={`${primaryPair} shrink-0`}
           >
             Mark done
@@ -168,10 +170,7 @@ export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; un
             type="button"
             aria-label={`More for ${item.name}`}
             aria-expanded={open !== null}
-            onClick={() => {
-              setOpen(open === null ? 'menu' : null);
-              setError(null);
-            }}
+            onClick={() => show(open === null ? 'menu' : null)}
             className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-lg font-bold text-ink hover:bg-sunken"
           >
             {open === null ? <span aria-hidden="true">⋯</span> : <CloseIcon size={20} />}
@@ -197,11 +196,11 @@ export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; un
       {state.kind === 'open' && open === 'menu' && (
         <div className="-mx-2 flex flex-wrap items-center pb-2">
           {item.kind === 'gym' && action !== null && (
-            <button type="button" disabled={busy} onClick={() => setOpen('markDone')} className={quietButton}>
+            <button type="button" disabled={busy} onClick={() => show('markDone')} className={quietButton}>
               Mark done without sets
             </button>
           )}
-          <button type="button" disabled={off} onClick={() => setOpen('change')} className={quietButton}>
+          <button type="button" disabled={off} onClick={() => show('change')} className={quietButton}>
             Change
           </button>
           <button type="button" disabled={busy} onClick={skip} className={quietButton}>
