@@ -116,7 +116,7 @@ The same buttons appear in the Week tab's panel for today and days gone by. A wo
 - **Finish** saves the session as now and ticks off the plan, even if its name was changed during the session.
 - While that session is in progress, the planned row says "In progress" in place of Start. Once finished but not yet sent, it says "Waiting to send". In both states the row has no ⋯. If the server refused the session, the row says "Couldn't be sent" with a Fix link, as Today's gym panel does. *(settled in the build)*
 - If another session is already in progress, the existing message shows: finish or discard that one first.
-- Opening or reloading the same page again after the session was finished or discarded does not start a second one. A saved copy of Today from before the session was sent can still offer Start: that opens a new session, to be discarded, and one that is finished is saved as not started from that plan. *(settled in the build)*
+- Opening or reloading the same page again after the session was finished or discarded does not start a second one. A saved copy of Today from before the session was sent can still offer Start: that opens a new session. The owner can discard it. If they finish it instead, it is saved as one not started from that plan. *(settled in the build)*
 - On a day gone by, the button reads **Log** and opens the session screen for that day, which needs a connection as it does now.
 - ⋯ also offers **Mark done without sets**, which works as in 5.3 and logs a plain weights workout under that name with the planned effort. *(Claude's call)*
 
