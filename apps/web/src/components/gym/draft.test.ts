@@ -59,6 +59,29 @@ describe('startDraft', () => {
   it('starts empty without a session to copy', () => {
     expect(start()).toMatchObject({ name: '', exercises: [] });
   });
+
+  it('starts from a plan, under its name, with the copy’s sets', () => {
+    const plan = { id: 'p1', name: 'Legs' };
+    const draft = start({ plan });
+    expect(draft).toMatchObject({ name: 'Legs', plannedId: 'p1', exercises: [] });
+    // The plan's own spelling of the name, over the past session's.
+    expect(start({ plan, copy: chest })).toEqual({ ...copied(), name: 'Legs', plannedId: 'p1' });
+    const renamed = changeDraft(draft, { type: 'rename', name: 'Push' });
+    const sent = toFinished(renamed, { minutes: 60, hard: false });
+    expect(sent).toMatchObject({ name: 'Push', plannedId: 'p1' });
+    expect(fromFinished(sent, book).plannedId).toBe('p1'); // a refused session, corrected, still ticks off its plan
+  });
+
+  it('has no plan id when not started from one', () => {
+    // Nor from the session it copies: one still waiting to be sent has the id of its own plan.
+    const waiting: FinishedSession = { ...chest, minutes: 45, hard: false, plannedId: 'p1' };
+    for (const draft of [start(), start({ copy: waiting })]) {
+      const sent = toFinished(draft, { minutes: 60, hard: false });
+      expect('plannedId' in draft).toBe(false);
+      expect('plannedId' in sent).toBe(false);
+      expect('plannedId' in fromFinished(sent, book)).toBe(false);
+    }
+  });
 });
 
 describe('readSet', () => {

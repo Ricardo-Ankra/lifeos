@@ -81,6 +81,14 @@ const isDraftSet = (v: unknown) =>
 const isDraft = (v: unknown) =>
   isFields(v) && isSession(v, isDraftSet) && typeof v.live === 'boolean';
 
+/** A plan id that is not text is dropped, and never the session. One kept from before plans existed has none. */
+function withPlanIdRead<T extends { plannedId?: unknown }>(session: T): T {
+  if (session.plannedId === undefined || isText(session.plannedId)) return session;
+  const kept = { ...session };
+  delete kept.plannedId;
+  return kept;
+}
+
 function readWaiting(v: unknown): Waiting | null {
   if (!isFields(v) || !isTextOrNull(v.refused) || !isFields(v.session) || !isSession(v.session)) return null;
   const { minutes, kcal, hard } = v.session;
@@ -88,7 +96,7 @@ function readWaiting(v: unknown): Waiting | null {
   const isFigure = (figure: unknown) => figure === null || isNumber(figure);
   if (typeof hard !== 'boolean' || !isFigure(minutes) || (kcal !== undefined && !isFigure(kcal))) return null;
   const session = { ...v.session, minutes: minutes ?? Number.NaN, ...(kcal === null ? { kcal: Number.NaN } : {}) };
-  return { session: session as FinishedSession, refused: v.refused as string | null };
+  return { session: withPlanIdRead(session as FinishedSession), refused: v.refused as string | null };
 }
 
 /** `whole` is false when some of the text could not be read. */
@@ -107,7 +115,7 @@ function readDraft(raw: string | null): Read<Draft | null> {
   if (!raw) return { value: null, whole: true };
   const value = valueIn(raw, 'draft');
   if (!isDraft(value)) return { value: null, whole: false };
-  const draft = value as Draft;
+  const draft = withPlanIdRead(value as Draft);
   // The book only serves the marks, so a bad one does not cost the session.
   return { value: isBook(draft.book) ? draft : { ...draft, book: emptyBook(draft.day) }, whole: true };
 }
