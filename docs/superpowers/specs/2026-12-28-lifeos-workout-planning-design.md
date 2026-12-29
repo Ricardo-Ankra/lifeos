@@ -1,6 +1,6 @@
 # LifeOS: planning workouts, and consistency
 
-Status: checked by a builder's review, waiting for the owner's approval.
+Status: approved by the owner on 2026-12-29. Plan: `docs/superpowers/plans/2026-12-29-lifeos-workout-planning.md`.
 Parent design: `2026-12-14-lifeos-design.md`. Build 2 of the workout tracker; build 1 is `2026-12-27-lifeos-gym-sessions-design.md`. Also builds on the workout estimate (`2026-12-16-lifeos-workout-estimate-design.md`), the week planner (`2026-12-15-lifeos-week-planner-design.md`) and the goal planner (`2026-12-27-lifeos-goal-planner-design.md`).
 
 Items marked *(Claude's call)* were not decided by the owner and are open to correction. Items marked *(shown to the owner)* were Claude's proposals, played back on 2026-12-28 and not corrected.
