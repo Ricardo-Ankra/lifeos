@@ -226,6 +226,22 @@ describe('fillFibre', () => {
     expect(await Promise.all(ids.map(state))).toEqual([[0, true], [0, true], [0, true], [10.7, true], [0, true]]);
   });
 
+  it('a page that fails does not hold back the pages after it, but a block stops them', async () => {
+    const ids = [await add('Broken', await onPage('broken')), await add('Good', await onPage('good'))];
+    const failing = (err: Error) =>
+      shopWith((path) => {
+        if (path.endsWith('broken')) throw err;
+        return 10.7;
+      });
+    const blocked = failing(new ShopBlockedError('/prod/broken', 'status 403'));
+    await fillFibre(db, services({ shop: blocked.shop }), { now });
+    expect(blocked.reads).toEqual(['/prod/broken']);
+
+    await fillFibre(db, services({ shop: failing(new ShopUnavailableError()).shop }), { now });
+    expect(await Promise.all(ids.map(state))).toEqual([[null, false], [10.7, true]]);
+    expect(console.error).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps an edit the owner makes while it runs', async () => {
     const typed = await add('Typed', onUsda(1));
     const moved = await add('Moved', onUsda(2));

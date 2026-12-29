@@ -155,6 +155,36 @@ describe('gateway meal AI', () => {
     expect(await createGatewayMealAi({ model }).resolve([item])).toEqual([{ key: 0, fdcId: null, estimate }]);
     expect(JSON.stringify(model.doGenerateCalls[0].responseFormat)).not.toContain('fdcId');
   });
+
+  it('one item without an estimate does not lose the others', async () => {
+    const estimate = { kcal: 370, proteinG: 14, carbsG: 60, fatG: 7, fibreG: 10 };
+    const resolutions = [{ key: 0, estimate }, { key: 1, estimate: null }];
+    const items = ['oats', 'asdf'].map((name, key) => ({ key, name, state: 'na' as const, kind: 'generic' as const, candidates: [] }));
+    expect(await createGatewayMealAi({ model: modelReturning({ resolutions }) }).resolve(items)).toEqual(
+      resolutions.map((r) => ({ ...r, fdcId: null })),
+    );
+  });
+
+  it('an estimate or a label without a fibre field has fibre not known, though the field is asked for', async () => {
+    const figures = { kcal: 130, proteinG: 3, carbsG: 28, fatG: 0.3 };
+    const line = {
+      text: 'rice', name: 'rice', state: 'cooked', quantity: null, unit: null, grams: 100,
+      amountGuessed: false, estimate: figures, kind: 'generic', savedId: null, search: null,
+    };
+    const model = modelReturning({ lines: [line] });
+    const [parsed] = await createGatewayMealAi({ model }).parse('rice', []);
+    expect(parsed.estimate).toEqual({ ...figures, fibreG: null });
+    expect(JSON.stringify(model.doGenerateCalls[0].responseFormat)).toContain('"required":["kcal","proteinG","carbsG","fatG","fibreG"]');
+    expect(JSON.stringify(model.doGenerateCalls[0].responseFormat)).toContain('"amountGuessed","estimate","kind"');
+
+    const label = {
+      name: 'Muesli', energy: { value: 1630, unit: 'kj' }, proteinG: 10, carbsG: 60, fatG: 8,
+      basis: 'per100g', servingG: 45, servingName: null,
+    };
+    const photo = { bytes: new Uint8Array([1, 2, 3]), mediaType: 'image/jpeg' as const };
+    const reading = await createGatewayMealAi({ model: modelReturning({ kind: 'label', lines: [], label }) }).readPhoto(photo, null, []);
+    expect(reading).toMatchObject({ kind: 'label', label: { name: 'Muesli', fibreG: null } });
+  });
 });
 
 describe('gateway readPhoto', () => {

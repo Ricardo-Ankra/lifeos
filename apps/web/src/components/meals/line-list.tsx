@@ -197,7 +197,7 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, 
         )}
       </MoreDetail>
 
-      <MoreDetail summary="Label values" open={Boolean(errors.value || errors.proteinG || errors.carbsG || errors.fatG)}>
+      <MoreDetail summary="Label values" open={Boolean(errors.value || errors.proteinG || errors.carbsG || errors.fatG || errors.fibreG)}>
         <form
           onSubmit={(e) =>
             submit(e, (d) =>

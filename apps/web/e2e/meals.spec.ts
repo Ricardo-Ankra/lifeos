@@ -30,7 +30,16 @@ test('builds a meal and fixes a line', async ({ page }) => {
   await expect(sauce.getByLabel('Protein (g)')).toHaveValue('5');
   await expect(sauce.getByLabel('Carbs (g)')).toHaveValue('40');
   await expect(sauce.getByLabel('Fat (g)')).toHaveValue('8');
+  // Each problem is shown, also when the next one is only the fibre.
+  await sauce.getByLabel('Energy per 100 g (kcal)').fill('5000');
+  await sauce.getByRole('button', { name: 'Save label values' }).click();
+  await expect(sauce.getByRole('alert')).toBeVisible();
   await sauce.getByLabel('Energy per 100 g (kcal)').fill('300');
+  await sauce.getByLabel('Fibre (g)').fill('140');
+  await sauce.getByRole('button', { name: 'Save label values' }).click();
+  await expect(sauce.getByRole('alert')).toHaveText('Fibre per 100 g must be between 0 and 100 g.');
+  await expect(sauce.getByRole('alert')).toBeVisible();
+  await sauce.getByLabel('Fibre (g)').fill('2');
   await sauce.getByLabel('Protein (g)').fill('1');
   await sauce.getByLabel('Carbs (g)').fill('60');
   await sauce.getByLabel('Fat (g)').fill('0');
