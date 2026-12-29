@@ -25,6 +25,11 @@ function minutesProblem(minutes: number): string | null {
   return Number.isInteger(minutes) ? null : WHOLE_MINUTES_MESSAGE;
 }
 
+/** A plan's figures as its forms open with them. An estimated burn is left blank, so new minutes estimate it again. */
+export function typedFigures({ minutes, kcal, isEstimate }: { minutes: number; kcal: number | null; isEstimate: boolean }) {
+  return { minutes: String(minutes), kcal: isEstimate || kcal === null ? '' : String(kcal) };
+}
+
 /** The estimate to show as the minutes are typed; null when there is none that would be saved. */
 export function estimateFor(activity: string | null, weightKg: number | null, minutes: string): number | null {
   const known = activityOf(activity);

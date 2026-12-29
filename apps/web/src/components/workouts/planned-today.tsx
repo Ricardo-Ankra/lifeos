@@ -1,0 +1,35 @@
+import type { Day } from '@/domain/dates';
+import type { EnergyUnit } from '@/domain/energy';
+import type { PlannedWorkoutView } from '@/server/planned-workouts';
+import { panel, sectionTitle } from '../ui';
+import { OfflineNote } from '../week/plan-parts';
+import { PlannedRow } from './planned-row';
+
+/** The planned workouts of the day on Today, or nothing without any. `offlineNote` is for when no panel above has it. */
+export function PlannedWorkouts({
+  items,
+  unit,
+  today,
+  offlineNote,
+}: {
+  items: PlannedWorkoutView[];
+  unit: EnergyUnit;
+  today: Day;
+  offlineNote: boolean;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <section aria-labelledby="planned-workouts-title" className={`${panel} px-5 pt-4 pb-2`}>
+      <h2 id="planned-workouts-title" className={`${sectionTitle} pb-1`}>
+        Planned workouts
+      </h2>
+      {offlineNote && <OfflineNote />}
+      <ul>
+        {items.map((item) => (
+          // Keyed by status too, so a change of it closes what was open on the row.
+          <PlannedRow key={`${item.id}:${item.status}`} item={item} unit={unit} today={today} />
+        ))}
+      </ul>
+    </section>
+  );
+}

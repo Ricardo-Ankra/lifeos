@@ -31,6 +31,7 @@ import { QuickAdd } from '@/components/quick-add';
 import { SavedCopyNote } from '@/components/saved-copy-note';
 import { SuggestPanel } from '@/components/suggest-panel';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
+import { PlannedWorkouts } from '@/components/workouts/planned-today';
 import { consistencyOf } from '@/domain/consistency';
 import { formatLogDay, formatShortDay, logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
@@ -41,6 +42,7 @@ import { loadTrainingRecord } from '@/server/consistency';
 import { listEaters } from '@/server/eaters';
 import { ValidationError } from '@/server/errors';
 import { loadWeekPlan, type DayPlan } from '@/server/plan';
+import { loadWeekWorkouts } from '@/server/planned-workouts';
 import { insteadChoices } from '@/server/suggest';
 import { dayString } from '@/server/schemas';
 import { listFood } from '@/server/food-log';
@@ -266,11 +268,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const { forecast, energyUnit: unit } = week;
   const todayIndex = forecast.days.findIndex((d) => d.status === 'today');
   const dayIndex = forecast.days.findIndex((d) => d.day === day);
-  const [food, workouts, recipes, plan, eaters, training] = await Promise.all([
+  const [food, workouts, recipes, plan, weekWorkouts, eaters, training] = await Promise.all([
     listFood(db, userId, day),
     listWorkouts(db, userId, day),
     listRecipes(db, userId, 'logged'),
     planFor(db, userId, weekStart, now),
+    loadWeekWorkouts(db, userId, weekStart),
     listEaters(db, userId),
     past ? null : loadTrainingRecord(db, userId),
   ]);
@@ -356,6 +359,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <QuickAdd key={past ? day : 'today'} unit={unit} defaultDay={day} recipes={recipes} room={outlook === null ? null : dayHeadline(outlook, unit).room} isToday={!past} />
 
         <PlannedMeals items={plannedToday} eaters={eaters} unit={unit} today={today} />
+
+        <PlannedWorkouts
+          items={weekWorkouts.find((d) => d.day === day)?.planned ?? []}
+          unit={unit}
+          today={today}
+          offlineNote={plannedToday.length === 0}
+        />
 
         <ForecastStrip
           forecast={forecast}

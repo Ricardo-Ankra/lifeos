@@ -11,7 +11,7 @@ import { errorText, fieldLabel, input, primaryButton, quietButton } from '../ui'
 import { useOnline } from '../use-online';
 import { FieldError } from '../week/plan-parts';
 import { FigureFields } from './figure-fields';
-import { estimateFor, readFigures } from './figures';
+import { estimateFor, readFigures, typedFigures } from './figures';
 
 /** Moves a planned workout or changes its figures. A blank burn is estimated again, so only a typed one is filled in. */
 export function ChangePlannedForm({
@@ -25,10 +25,7 @@ export function ChangePlannedForm({
 }) {
   const online = useOnline();
   const [day, setDay] = useState(item.day);
-  const [figures, setFigures] = useState({
-    minutes: String(item.minutes),
-    kcal: item.isEstimate || item.kcal === null ? '' : String(item.kcal),
-  });
+  const [figures, setFigures] = useState(typedFigures(item));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, start] = useTransition();
   const estimate = estimateFor(item.activity, item.weightKg, figures.minutes);

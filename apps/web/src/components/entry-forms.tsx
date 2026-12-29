@@ -372,6 +372,38 @@ export function AddWorkoutForm({ defaultDay }: { defaultDay: string }) {
   );
 }
 
+/** The panel that edits or deletes a workout, in the place of its row. Not for a gym session. */
+export function WorkoutEditor({ entry, onClose }: { entry: WorkoutEntry; onClose: () => void }) {
+  return (
+    <EditPanel onCancel={onClose} deleteAction={deleteWorkoutEntry} id={entry.id} name={entry.name}>
+      <EntryForm
+        label={`Edit ${entry.name}`}
+        action={updateWorkoutEntry}
+        submitLabel="Save"
+        onDone={onClose}
+        initial={{
+          activity: entry.activity ?? '',
+          name: entry.name,
+          // Blank keeps an estimate an estimate, so new minutes work it out again.
+          kcal: entry.isEstimate ? '' : String(entry.kcal),
+          minutes: String(entry.minutes),
+          day: entry.day,
+        }}
+        extra={<input type="hidden" name="id" value={entry.id} />}
+      >
+        {(field, shows, values) => (
+          <WorkoutFields
+            field={field}
+            shows={shows}
+            activity={values.activity ?? ''}
+            estimate={entry.isEstimate ? entry.kcal : undefined}
+          />
+        )}
+      </EntryForm>
+    </EditPanel>
+  );
+}
+
 export function WorkoutRow({ entry, unit }: { entry: WorkoutEntry; unit: EnergyUnit }) {
   const [editing, setEditing] = useState(false);
   const line = {
@@ -387,32 +419,7 @@ export function WorkoutRow({ entry, unit }: { entry: WorkoutEntry; unit: EnergyU
       {entry.gymSessionId !== null ? (
         <EntryLine {...line} href={`/gym/${entry.gymSessionId}`} />
       ) : editing ? (
-        <EditPanel onCancel={() => setEditing(false)} deleteAction={deleteWorkoutEntry} id={entry.id} name={entry.name}>
-          <EntryForm
-            label={`Edit ${entry.name}`}
-            action={updateWorkoutEntry}
-            submitLabel="Save"
-            onDone={() => setEditing(false)}
-            initial={{
-              activity: entry.activity ?? '',
-              name: entry.name,
-              // Blank keeps an estimate an estimate, so new minutes work it out again.
-              kcal: entry.isEstimate ? '' : String(entry.kcal),
-              minutes: String(entry.minutes),
-              day: entry.day,
-            }}
-            extra={<input type="hidden" name="id" value={entry.id} />}
-          >
-            {(field, shows, values) => (
-              <WorkoutFields
-                field={field}
-                shows={shows}
-                activity={values.activity ?? ''}
-                estimate={entry.isEstimate ? entry.kcal : undefined}
-              />
-            )}
-          </EntryForm>
-        </EditPanel>
+        <WorkoutEditor entry={entry} onClose={() => setEditing(false)} />
       ) : (
         <EntryLine {...line} onOpen={() => setEditing(true)} />
       )}

@@ -4,7 +4,7 @@ import { closeTestDbs } from '@/db/test-db';
 import { ValidationError } from '@/server/errors';
 import { setup } from '@/server/test-helpers';
 import { prepareWorkout } from '@/server/workouts';
-import { estimateFor, readFigures, readNameAndDays } from './figures';
+import { estimateFor, readFigures, readNameAndDays, typedFigures } from './figures';
 
 const hiit = { activity: 'hiit', weightKg: 80 };
 
@@ -31,6 +31,15 @@ describe('readFigures', () => {
     ],
     [{ minutes: '30', kcal: '' }, { activity: null, weightKg: 80 }, { errors: { kcal: 'Enter the energy.' } }],
   ])('%o', (typed, about, expected) => expect(readFigures(typed, about)).toEqual(expected));
+});
+
+describe('typedFigures', () => {
+  it('fills in a typed burn, and leaves an estimate or none at all blank', () => {
+    expect(typedFigures({ minutes: 45, kcal: 312.5, isEstimate: false })).toEqual({ minutes: '45', kcal: '312.5' });
+    expect(typedFigures({ minutes: 45, kcal: 0, isEstimate: false })).toEqual({ minutes: '45', kcal: '0' });
+    expect(typedFigures({ minutes: 45, kcal: 420, isEstimate: true })).toEqual({ minutes: '45', kcal: '' });
+    expect(typedFigures({ minutes: 45, kcal: null, isEstimate: true })).toEqual({ minutes: '45', kcal: '' });
+  });
 });
 
 describe('estimateFor', () => {

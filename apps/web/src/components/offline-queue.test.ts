@@ -351,6 +351,65 @@ describe('createOfflineQueue', () => {
     ]);
   });
 
+  it('withdraws what waits for one plan, here and in storage, and nothing else', async () => {
+    const storage = memoryStorage();
+    const queue = createOfflineQueue(storage);
+    queue.add({ kind: 'workoutDone', workout: WORKOUT });
+    queue.add({ kind: 'workoutDone', workout: { ...WORKOUT, plannedId: 'w2' } });
+    queue.add({ kind: 'confirm', planItemId: 'p1' });
+    const heard = vi.fn();
+    queue.subscribe(heard);
+    await queue.withdraw('w1');
+    expect(queue.list().map(planId)).toEqual(['w2', 'p1']);
+    expect(createOfflineQueue(storage).list()).toEqual(queue.list());
+    expect(heard).toHaveBeenCalledTimes(1);
+    await queue.withdraw('w1');
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<Outcome>(['ok', 'gone', 'retry'])(
+    'waits for a Mark done already being sent before it is withdrawn, and never sends it again after "%s"',
+    async (outcome) => {
+      const queue = createOfflineQueue(memoryStorage());
+      queue.add({ kind: 'workoutDone', workout: WORKOUT });
+      queue.add({ kind: 'confirm', planItemId: 'p1' });
+      const log: string[] = [];
+      let answer: (outcome: Outcome) => void = () => {};
+      const replayed = queue.replay((a) => {
+        log.push(`send ${planId(a)}`);
+        return planId(a) === 'w1' ? new Promise((resolve) => (answer = resolve)) : Promise.resolve('ok');
+      });
+      await vi.waitFor(() => expect(log).toEqual(['send w1']));
+
+      const withdrawn = queue.withdraw('w1').then(() => log.push('undo'));
+      // Gone from the list at once, but an Undo sent now could overtake it.
+      expect(queue.list().map(planId)).toEqual(['p1']);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(log).toEqual(['send w1']);
+
+      answer(outcome);
+      await Promise.all([withdrawn, replayed]);
+      await queue.replay(async (a) => {
+        log.push(`send ${planId(a)}`);
+        return 'ok';
+      });
+      expect([...log].sort()).toEqual(['send p1', 'send w1', 'undo']);
+      expect(queue.list()).toEqual([]);
+    },
+  );
+
+  it('does not hold a withdrawal up for another change being sent', async () => {
+    const queue = createOfflineQueue(memoryStorage(), undefined, { actionTimeoutMs: 50 });
+    queue.add({ kind: 'confirm', planItemId: 'p1' });
+    queue.add({ kind: 'workoutDone', workout: WORKOUT });
+    let settled = false;
+    const replayed = queue.replay(() => new Promise<Outcome>(() => {})).then(() => (settled = true));
+    await queue.withdraw('w1');
+    expect(settled).toBe(false);
+    expect(queue.list().map(planId)).toEqual(['p1']);
+    await replayed;
+  });
+
   it('uses the key it is given', () => {
     const storage = memoryStorage();
     createOfflineQueue(storage, 'other-key').add({ kind: 'confirm', planItemId: 'A' });
@@ -494,6 +553,27 @@ describe('sendOrQueueWith', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('does not queue a Mark done whose call fails only after the owner undid it', async () => {
+    const queue = createOfflineQueue(memoryStorage());
+    const via = { queue, replayer: { replaySoon: vi.fn() }, online: () => true };
+    const change = { kind: 'workoutDone', workout: WORKOUT } as const;
+    let fail: (reason: Error) => void = () => {};
+    const lost = () => new Promise<object>((_, reject) => (fail = reject));
+
+    // The server had saved it, so the row said Done and offered Undo while the call was still open.
+    const first = sendOrQueueWith(via, change, lost);
+    await queue.withdraw('w1');
+    fail(new TypeError('Failed to fetch'));
+    expect(await first).toBeNull();
+    expect(queue.list()).toEqual([]);
+
+    // Marked done once more after the Undo, it waits as usual.
+    const second = sendOrQueueWith(via, change, lost);
+    fail(new TypeError('Failed to fetch'));
+    await second;
+    expect(queue.list().map(planId)).toEqual(['w1']);
   });
 
   it('queues a second change to a planned workout behind the one that waits', async () => {
