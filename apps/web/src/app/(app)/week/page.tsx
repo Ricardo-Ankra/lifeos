@@ -5,6 +5,7 @@ import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { DayWatch } from '@/components/day-watch';
 import { EnergyText } from '@/components/energy-text';
+import { fibreText } from '@/components/macro-text';
 import { ForecastStrip } from '@/components/forecast-strip';
 import { BackIcon, ChevronIcon } from '@/components/icons';
 import type { RecipeOption } from '@/components/meal-picker';
@@ -16,6 +17,7 @@ import { WeekMacros } from '@/components/week/week-macros';
 import { CopyLastWeekButton, OfflineNote, PlanSlot } from '@/components/week/plan-slot';
 import { addDays, formatLongDay, formatWeekRange, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
+import { withoutSmallGap } from '@/domain/fibre';
 import { onTarget, weekMacroSummary } from '@/domain/macros';
 import { ZERO } from '@/domain/nutrition';
 import { SLOTS } from '@/domain/plan';
@@ -109,7 +111,8 @@ function DayPanel({
           </p>
         )}
         <p className="text-sm font-semibold text-muted">
-          P {Math.round(total.proteinG)} g · C {Math.round(total.carbsG)} g · F {Math.round(total.fatG)} g
+          P {Math.round(total.proteinG)} g · C {Math.round(total.carbsG)} g · F {Math.round(total.fatG)} g ·{' '}
+          {fibreText(withoutSmallGap(total))}
         </p>
         {proteinOnTarget && (
           <p className="text-sm font-semibold text-muted">

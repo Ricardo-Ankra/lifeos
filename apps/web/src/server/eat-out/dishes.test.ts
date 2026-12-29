@@ -257,8 +257,9 @@ describe('correctDish', () => {
     const checked = { ...PRAWN_CURRY, figure: { ...PRAWN_CURRY.figure, fibreG: 8 } };
     const { restaurantId, dishId } = await correctDish(db, userId, JOES, { checked }, { ...BLANK, kcal: 400 }, NOW);
     expect((await dishNamed(db, userId, restaurantId, 'Prawn curry')).figure.fibreG).toBe(4);
-    const { fibreG: _none, ...oldPage } = { ...BLANK, kcal: 200 };
-    await correctDish(db, userId, { id: restaurantId }, { dishId }, oldPage as typeof BLANK & { kcal: number }, NOW);
+    // A page from before fibre sends no such key.
+    const oldPage = { kcal: 200, proteinG: null, carbsG: null, fatG: null } as Parameters<typeof correctDish>[4];
+    await correctDish(db, userId, { id: restaurantId }, { dishId }, oldPage, NOW);
     expect((await dishNamed(db, userId, restaurantId, 'Prawn curry')).figure.fibreG).toBe(2);
     await correctDish(db, userId, { id: restaurantId }, { dishId }, { ...BLANK, kcal: 200, fibreG: 7.5 }, NOW);
     expect((await dishNamed(db, userId, restaurantId, 'Prawn curry')).figure.fibreG).toBe(7.5);

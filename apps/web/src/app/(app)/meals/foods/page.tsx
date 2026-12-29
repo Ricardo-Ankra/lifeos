@@ -27,7 +27,10 @@ function FoodRow({ food, unit }: { food: FoodView; unit: 'kcal' | 'kj' }) {
           {food.name}
           {food.state !== 'na' && ` (${food.state})`}
         </span>
-        <span className="block text-xs font-semibold text-muted">per 100 g{servingText(food)}</span>
+        <span className="block text-xs font-semibold text-muted">
+          per 100 g{servingText(food)}
+          {food.per100g.fibreG === null && ' · no fibre figure'}
+        </span>
       </span>
       {badge && <span className="rounded-full bg-sunken px-2 py-0.5 text-xs font-bold text-muted">{badge}</span>}
       <span className="shrink-0 text-right text-[0.9375rem] font-bold">
