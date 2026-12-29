@@ -25,7 +25,7 @@ Non-goals
 Anti-goals (a failure even if everything else works)
 - A gap shown as 0 g, or a partly known total shown as if it were complete.
 - Missing or odd fibre stopping a food from being saved or logged, or making its other macros count as missing.
-- Meat, fish, eggs and dairy showing as "not known" every day.
+- Plain meat, fish, eggs and dairy showing as "not known" every day.
 - Extra AI requests while logging.
 
 ## 3. Approaches
@@ -41,6 +41,14 @@ The owner also accepted, with B: the target in section 5, the layout in section 
 - Fibre is grams of dietary fibre, per 100 g on a food and in total on a dish or an entry.
 - It stands alone. South African labels print it separately from "glycaemic carbohydrate"; USDA counts it inside carbs. So it is never added to or taken from carbs or calories, and no check compares it with carbs, protein or fat. The one exception is the Burger King rule in 7.5.
 - A food's fibre is a number from 0 to 100 g per 100 g, or not known. A figure outside that range from any automatic source becomes not known and the rest of the food is kept. One typed by the owner is refused with "Fibre per 100 g must be between 0 and 100 g."
+
+### The none rule
+
+USDA, packs and shop pages often leave fibre out for food that has none, such as meat, milk and oil. Fibre comes from plants, so those foods should read 0 g, not "not known". One rule covers every such gap:
+
+**When a food has real figures but no fibre figure, the AI may say it has none. It may never put any other number on it.** An AI answer of exactly 0 becomes 0 g. Any other answer, or no answer, leaves the food not known.
+
+The AI is told that fibre is 0 for plain meat, fish, eggs, plain dairy, oils and sugar, and not for anything crumbed, filled, sauced or made from plants. My call, after the reviewer pointed out that a pack of chicken or milk would otherwise be "not known" for good.
 
 ### Adding up
 
@@ -109,7 +117,7 @@ These lines end with "Fibre 8 g", "Fibre at least 8 g" or "Fibre not known": a m
 
 ### 6.4 Forms
 
-- **Label screen, a meal line's Label values, and My foods**: a "Fibre (g)" box after Fat. It may stay blank, which means not known. The other three are still required.
+- **Label screen, a meal line's Label values, and My foods**: a "Fibre (g)" box after Fat. It may stay blank, which means not known on a new food. The other three are still required.
 - **Add food and Edit, under "Macros and day"**: an optional "Fibre (g)" box.
 - **Restaurant dish**: an optional box. Blank scales the old fibre with the new calories, as the other macros do, and stays not known if it was not known.
 - Commas and points both work, as in the other figure boxes.
@@ -118,6 +126,7 @@ These lines end with "Fibre 8 g", "Fibre at least 8 g" or "Fibre not known": a m
 Saving rules
 - Changing only the fibre of a saved food keeps where its other figures came from. A USDA food stays a USDA food.
 - Saving a form without touching the fibre box leaves the stored figure exactly as it was, even though the box shows one decimal.
+- My call: a blank box on the label screen or a meal line's Label values never wipes a figure the food already has, so rescanning a pack without a fibre row is safe. The entry being logged uses the kept figure too. The exception is a food whose figures were an AI estimate: a figure above 0 is dropped, as in 7.4. Only My foods can clear a figure.
 - Editing an entry's total: if the fibre box still holds what it showed, the known grams stay, and the unknown calories stay but never exceed the new calories. A figure the owner changes is the whole entry's fibre, so nothing is unknown. A cleared box means not known. A box that starts blank and stays blank stays not known.
 
 ## 7. Where the figures come from
@@ -125,27 +134,25 @@ Saving rules
 ### 7.1 USDA
 
 - Nutrient 1079, in both the search results and the single-food answer.
-- Missing is not zero. USDA's Foundation foods leave fibre out for meat and dairy: raw chicken breast, beef tenderloin, cheddar, ricotta and plain yoghurt all came back without it on 2026-12-29.
-- So when fibre is missing and USDA's own food category is one that holds only animal foods or pure fats, it is 0 g. The categories are Dairy and Egg Products, Poultry Products, Beef Products, Pork Products, Lamb, Veal, and Game Products, Finfish and Shellfish Products, and Fats and Oils. Fibre comes from plants. In any other category it is not known.
-- To check at build time: the exact category names, and that both answers carry them (the search as text, the single food as an object with a description). The test key hit its limit before I could. If the single-food answer lacks it, the rule applies to search results only.
+- Missing is not zero. USDA's Foundation foods leave fibre out for meat and dairy: raw chicken breast, beef tenderloin, cheddar, ricotta and plain yoghurt all came back without it on 2026-12-29. The none rule settles these.
+- For typed food, photos and meal ideas the AI's own estimate of the food is already in the same answer, so the rule applies at once. A USDA food the owner picks by hand has no such answer, so it is settled by the morning job.
 
 ### 7.2 Typed food, meal photos and AI meal ideas
 
-- A matched USDA food uses USDA's figure, or not known. Its gap is not filled from the AI.
-- Otherwise the AI's estimate, which already carries the other four figures, also carries fibre. It is asked for in the same request, and the prompt says fibre is 0 for meat, fish, eggs, plain dairy, oils and sugar.
+- A matched USDA food uses USDA's figure. A gap follows the none rule.
+- Otherwise the AI's estimate, which already carries the other four figures, also carries fibre. It is asked for in the same request, with the wording in section 4.
 - The AI may leave fibre empty. The estimate is then kept with fibre not known.
 
 ### 7.3 Labels
 
-- The photo reader also returns the printed dietary fibre, or nothing when the pack has no such row. It must never estimate it. "Less than 0.5 g" is read as 0.5.
+- The photo reader also returns the printed dietary fibre, and never estimates it. When the pack has no such row it answers 0 for a food the none rule covers, and nothing for any other. Either way the owner sees it in the box before saving. "Less than 0.5 g" is read as 0.5.
 - A per-serving figure is scaled to 100 g with the others.
 - Missing fibre never raises "Check these figures against the label."
 
 ### 7.4 Woolworths
 
 - The product page's NUTRITIONAL row whose name is "Dietary fibre", ignoring case and trailing marks. The saved sample prints it as "Dietary fibre#".
-- A page without that row gives not known.
-- When a food takes a product's figures, it takes the product's fibre too, even when that is not known. Pack figures and an estimate are never mixed.
+- When a food takes a product's figures it takes the product's fibre too. If the page has no fibre row, a food that was at 0 g stays at 0 g, and any other becomes not known until the morning job applies the none rule. An estimate above 0 is never kept beside pack figures.
 
 ### 7.5 Restaurants
 
@@ -162,16 +169,17 @@ This runs inside the existing morning price job (06:00 and 06:30 South African t
 
 It takes saved foods with no fibre figure that have not been looked up before:
 
-| Saved food | Looked up from |
-|---|---|
-| USDA | its USDA number |
-| Taken from a Woolworths product | that product's page |
-| AI estimate | one AI request for up to 20 foods, using the existing estimate call |
-| Label | never; the owner types it or scans again |
+| Saved food | First looked up from | If that has no figure |
+|---|---|---|
+| USDA | its USDA number | the none rule |
+| Taken from a Woolworths product | that product's page | the none rule |
+| Label | nowhere | the none rule |
+| AI estimate | an AI estimate of its fibre | not known |
 
-- **The AI estimate row is my addition.** The owner was told only about USDA and Woolworths. Without it, a food saved earlier from an estimate would stay "not known" every time it is logged, since the app reuses saved foods. Its other figures are already AI estimates.
+- **The AI's part here is my addition.** The owner was told only about USDA and Woolworths, and that label foods wait for them to type a figure. That stays true for any label food with fibre in it; plain chicken or milk becomes 0 g by itself. The estimate row matters because the app reuses saved foods, so one saved earlier from an estimate would stay "not known" every time. Its other figures are already AI estimates.
+- All the foods that need the AI share one request, up to 20 a run, using the existing estimate call.
 - Only fibre is written, never another figure, and only if the food still has no fibre and the same source as when it was picked. An edit the owner makes meanwhile wins.
-- Each food remembers that it was looked up, whether or not a figure was found, so it is asked for once. A failure (no connection, a limit, a block) does not count, and the next run tries again. Linking or matching a food to a new source clears that memory.
+- Each food remembers when it has been through every step it needs, whether or not a figure was found, so it is not asked for again. A failure (no connection, a limit, a block) does not count, and the next run tries again. Linking or matching a food to a new source clears that memory.
 - At most 30 USDA foods, 10 Woolworths pages and one AI request a run, within 40 seconds. The job has 300 seconds and prices use up to 240.
 - Woolworths pages go through the same polite client. If the price run was blocked or failed, the Woolworths part is skipped that morning.
 - A failure here never changes the price run's result or stops the other two lookups.
@@ -206,7 +214,8 @@ The next free migration number on `main` is 0013. The workout planning design on
 ## 11. Testing
 
 - Unit: adding up and scaling for complete, partly known and not known totals; the target at 1,600, 1,900 and 2,600 kcal (25, 27 and 36 g) and with the owner's own figure; every row of the 6.1 table; the 25 kcal allowance; the half-known rule for the week.
-- Sources: USDA with fibre, without it in an animal category, and without it elsewhere; the Woolworths sample page; Burger King's false zero; Nando's "<0.2"; a label with and without a fibre row, per 100 g and per serving; an AI answer with fibre empty or out of range.
+- Sources: USDA with fibre, and without it when the AI says 0, says 3 or says nothing; the Woolworths sample page; Burger King's false zero; Nando's "<0.2"; a label with and without a fibre row, per 100 g and per serving; an AI answer with fibre empty or out of range.
+- The none rule on every path: a scanned pack of milk with no fibre row, a chicken estimate linked to a Woolworths page with none, and a rescan with a blank box over a typed figure.
 - Server: each logging path stores fibre; each saving rule in 6.4; the morning job's limits, its single lookup, an edit made while it runs, and a failure in one source.
 - Suggestions: the same foods give the same suggestions as before.
 - Browser: scan a label, type its fibre, log it and see the row change; log a food without fibre and see "at least"; set a target in Settings.
