@@ -1,6 +1,6 @@
 # LifeOS: fibre
 
-Date: 2026-12-29. Status: draft for the owner's approval.
+Date: 2026-12-29. Status: approved by the owner on 2026-12-29.
 
 ## 1. Why
 
