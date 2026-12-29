@@ -3,6 +3,7 @@ import { formatLongDay, type Day } from '@/domain/dates';
 import { formatEnergy } from '@/domain/energy';
 import { typedNumber } from '@/domain/typed-number';
 import { CloseIcon } from '../icons';
+import { EffortChoice } from './effort-choice';
 import { errorText, fieldLabel, input, noteText, panel, primaryButton, sectionTitle } from '../ui';
 
 export type FinishFigures = { minutes: number; hard: boolean; kcal?: number };
@@ -132,26 +133,7 @@ export function FinishPanel({
           ? 'You can leave the energy blank. It is then estimated from your weight.'
           : `Estimated at ${formatEnergy(estimate, 'kcal')} now. Leave the energy blank to estimate it again from your weight.`}
       </p>
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="pb-1.5 text-sm font-semibold text-muted">Effort</legend>
-        <div className="grid grid-cols-2 gap-1 rounded-full bg-sunken p-1">
-          {[false, true].map((option) => (
-            <label
-              key={String(option)}
-              className="relative flex min-h-11 cursor-pointer items-center justify-center rounded-full text-base font-bold text-muted has-checked:bg-panel has-checked:text-ink has-checked:shadow-[0_1px_3px_rgba(11,27,43,0.12)] has-focus-visible:outline-2 has-focus-visible:outline-ink"
-            >
-              <input
-                type="radio"
-                name={`${id}-effort`}
-                checked={hard === option}
-                onChange={() => onType({ hard: option })}
-                className="sr-only"
-              />
-              {option ? 'Hard' : 'Normal'}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <EffortChoice hard={hard} onChange={(option) => onType({ hard: option })} />
       {unticked > 0 && (
         <p className="text-sm font-bold">
           {unticked === 1 ? "1 set isn't ticked" : `${unticked} sets aren't ticked`} and won&apos;t be saved.

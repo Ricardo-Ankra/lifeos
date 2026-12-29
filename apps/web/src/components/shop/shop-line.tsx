@@ -19,7 +19,7 @@ import { ChevronIcon } from '../icons';
 import { useOfflineQueue } from '../offline-queue';
 import { errorText, fieldLabel, input, noteText, primaryButton, quietButton, secondaryPair } from '../ui';
 import { useOnline } from '../use-online';
-import { WaitingToSync } from '../week/plan-slot';
+import { WaitingToSync } from '../week/plan-parts';
 import { FieldError, panelBox, panelLink, useEntryForm } from './panel-parts';
 import { ProductPicker, usePickerSearch } from './product-picker';
 import { checkedText, lineName, pickText, wasPriceCents } from './shop-text';

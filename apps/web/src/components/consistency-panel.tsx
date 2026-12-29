@@ -16,7 +16,7 @@ import {
   sectionTitle,
 } from './ui';
 import { useOnline } from './use-online';
-import { OfflineNote } from './week/plan-slot';
+import { OfflineNote } from './week/plan-parts';
 
 /** Sets the weekly number, or removes the one in force. */
 function NumberForm({ perWeek, onDone }: { perWeek: number | null; onDone: () => void }) {

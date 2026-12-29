@@ -9,7 +9,7 @@ import { SettingsLink } from '@/components/settings-link';
 import { NotOnListRow, ShopLine } from '@/components/shop/shop-line';
 import { priceAgeNote, totalText } from '@/components/shop/shop-text';
 import { pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
-import { OfflineNote } from '@/components/week/plan-slot';
+import { OfflineNote } from '@/components/week/plan-parts';
 import { addDays, formatWeekRange, logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import { ValidationError } from '@/server/errors';
 import { checkPlanWeek } from '@/server/plan';

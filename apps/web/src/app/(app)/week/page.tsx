@@ -13,7 +13,9 @@ import { ProfileGate } from '@/components/profile-gate';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { WeekDays } from '@/components/week/day-strip';
 import { WeekMacros } from '@/components/week/week-macros';
-import { CopyLastWeekButton, OfflineNote, PlanSlot } from '@/components/week/plan-slot';
+import { OfflineNote } from '@/components/week/plan-parts';
+import { CopyLastWeekButton, PlanSlot } from '@/components/week/plan-slot';
+import { CopyWorkoutsButton, WorkoutsPanel } from '@/components/workouts/week-workouts';
 import { addDays, formatLongDay, formatWeekRange, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import { onTarget, weekMacroSummary } from '@/domain/macros';
@@ -23,7 +25,13 @@ import { workoutsToCome } from '@/domain/planned-workouts';
 import { listEaters, type EaterView } from '@/server/eaters';
 import { ValidationError } from '@/server/errors';
 import { checkPlanWeek, countPlanItemsInWeek, loadWeekPlan, type DayPlan } from '@/server/plan';
-import { loadWeekWorkouts } from '@/server/planned-workouts';
+import {
+  canCopyWorkouts,
+  listPastSessions,
+  loadWeekWorkouts,
+  type DayWorkouts,
+  type PastSession,
+} from '@/server/planned-workouts';
 import { listRecipes } from '@/server/recipes';
 import { loadForecastWith, loadWeekForecast } from '@/server/week';
 
@@ -65,7 +73,7 @@ function Header({ weekStart, now }: { weekStart: Day; now: Date }) {
   );
 }
 
-/** One day of the plan: its energy and macros, then each meal time. */
+/** One day of the plan: its energy and macros, each meal time, then its workouts. */
 function DayPanel({
   plan,
   eaters,
@@ -78,6 +86,9 @@ function DayPanel({
   minimumKcal,
   proteinOnTarget,
   workoutText,
+  workouts,
+  pastSessions,
+  weightKg,
 }: {
   plan: DayPlan;
   eaters: EaterView[];
@@ -93,6 +104,9 @@ function DayPanel({
   proteinOnTarget: boolean;
   /** What the day's workouts to come would add to its target, on maintenance and gain. */
   workoutText: string | null;
+  workouts: DayWorkouts;
+  pastSessions: PastSession[];
+  weightKg: number;
 }) {
   const total = plan.total ?? ZERO;
   const titleId = `day-title-${plan.day}`;
@@ -153,6 +167,14 @@ function DayPanel({
           Also logged: <EnergyText kcal={plan.alsoLogged.kcal} unit={unit} />
         </p>
       )}
+      <WorkoutsPanel
+        workouts={workouts}
+        pastSessions={pastSessions}
+        days={days}
+        weightKg={weightKg}
+        unit={unit}
+        today={today}
+      />
     </>
   );
 }
@@ -194,11 +216,13 @@ export default async function WeekPage({
 
   const { forecast, energyUnit: unit, macroTargets, macroDays } = week;
   const macroSummary = weekMacroSummary(macroDays, macroTargets);
-  const [plan, eaters, recipes, workouts] = await Promise.all([
+  const [plan, eaters, recipes, workouts, pastSessions, offerWorkoutCopy] = await Promise.all([
     loadWeekPlan(db, userId, weekStart, now),
     listEaters(db, userId),
     listRecipes(db, userId, 'logged'),
     loadWeekWorkouts(db, userId, weekStart),
+    listPastSessions(db, userId, today),
+    canCopyWorkouts(db, userId, weekStart, now),
   ]);
   const toCome = workoutsToCome(workouts, today);
   const withPlanned = toCome.length > 0 ? await loadForecastWith(db, userId, weekStart, now, toCome) : null;
@@ -212,13 +236,18 @@ export default async function WeekPage({
         <Header weekStart={weekStart} now={now} />
         <OfflineNote />
         {offerCopy && <CopyLastWeekButton weekStart={weekStart} />}
+        {offerWorkoutCopy && <CopyWorkoutsButton weekStart={weekStart} />}
 
         <WeekMacros summary={macroSummary} />
 
         <WeekDays
           key={weekStart}
           weekStart={weekStart}
-          days={plan.map((d) => ({ day: d.day, kcal: d.total?.kcal ?? null }))}
+          days={plan.map((d, i) => ({
+            day: d.day,
+            kcal: d.total?.kcal ?? null,
+            workout: workouts[i].hasWorkout,
+          }))}
           initial={selected}
           unit={unit}
           panels={plan.map((d, i) => (
@@ -240,8 +269,17 @@ export default async function WeekPage({
               }
               workoutText={
                 withPlanned &&
-                plannedDayText(forecast, withPlanned, i, toCome.filter((w) => w.day === d.day).length, unit)
+                plannedDayText(
+                  forecast,
+                  withPlanned,
+                  i,
+                  workouts[i].planned.filter((w) => w.status === 'planned').length,
+                  unit,
+                )
               }
+              workouts={workouts[i]}
+              pastSessions={pastSessions}
+              weightKg={week.weightKg}
             />
           ))}
         />

@@ -13,7 +13,7 @@ import {
   unskipPlanItemAction,
 } from '@/app/(app)/week/actions';
 import type { PlanResult } from '@/app/(app)/form-fields';
-import { formatLongDay, formatShortWeekday, type Day } from '@/domain/dates';
+import type { Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import type { Slot } from '@/domain/forecast';
 import { SLOT_NAMES } from '@/domain/plan';
@@ -40,30 +40,9 @@ import {
   sectionTitle,
 } from '../ui';
 import { useOnline } from '../use-online';
-
-const OFFLINE_NOTE = "You're offline. This needs a connection.";
+import { Chip, DayChips, FieldError, WaitingToSync } from './plan-parts';
 
 type FormAction = (previous: EntryState, form: FormData) => Promise<EntryState>;
-
-/** Shown once at the top of a screen whose buttons need a connection. */
-export function OfflineNote() {
-  const online = useOnline();
-  if (online) return null;
-  return (
-    <p role="status" className="rounded-2xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral-ink">
-      {OFFLINE_NOTE}
-    </p>
-  );
-}
-
-/** Marks a change made offline that is queued until the connection returns. */
-export function WaitingToSync() {
-  return (
-    <span role="status" className="rounded-full bg-sunken px-2 py-0.5 text-xs font-bold whitespace-nowrap text-muted">
-      waiting to sync
-    </span>
-  );
-}
 
 /** A form's state; `onStart` runs as it is sent, `onDone` after a save that worked. */
 function usePlanForm(action: FormAction, onDone?: () => void, onStart?: () => void) {
@@ -73,50 +52,6 @@ function usePlanForm(action: FormAction, onDone?: () => void, onStart?: () => vo
     if (next.saved > previous.saved) onDone?.();
     return next;
   }, initialEntryState);
-}
-
-function FieldError({ message }: { message: string | undefined }) {
-  if (!message) return null;
-  return (
-    <span role="alert" className={errorText}>
-      {message}
-    </span>
-  );
-}
-
-/** A checkbox drawn as a chip: the box covers the chip, so a tap anywhere on it ticks it. */
-function Chip({
-  name,
-  value,
-  defaultChecked,
-  label,
-  children,
-  wide = false,
-}: {
-  name: string;
-  value: string;
-  defaultChecked: boolean;
-  label?: string;
-  children: React.ReactNode;
-  wide?: boolean;
-}) {
-  return (
-    <label
-      className={`relative flex min-h-11 items-center justify-center rounded-2xl text-sm font-bold text-ink ring-[1.5px] ring-line ring-inset transition-colors has-checked:bg-ink has-checked:text-white has-checked:ring-ink ${
-        wide ? 'px-4' : 'flex-col px-1 py-1.5 leading-4'
-      }`}
-    >
-      <input
-        type="checkbox"
-        name={name}
-        value={value}
-        defaultChecked={defaultChecked}
-        aria-label={label}
-        className="absolute inset-0 cursor-pointer appearance-none rounded-2xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink"
-      />
-      {children}
-    </label>
-  );
 }
 
 function EaterChips({ eaters, ticked, error }: { eaters: EaterView[]; ticked: (id: string) => boolean; error?: string }) {
@@ -178,26 +113,7 @@ function AddPlanForm({
       )}
       <MealPicker recipes={recipes} unit={unit} initialId={kept?.recipeId} />
       <EaterChips eaters={eaters} ticked={(id) => listed('eaterIds', id) ?? true} error={state.errors.eaterIds} />
-      <fieldset className="flex flex-col gap-2">
-        <legend className="pb-1.5 text-sm font-semibold text-muted">Days</legend>
-        <div className="grid grid-cols-4 gap-2">
-          {days.map((day) => (
-            <Chip
-              key={day}
-              name="days"
-              value={day}
-              defaultChecked={listed('days', day) ?? day === selectedDay}
-              label={formatLongDay(day)}
-            >
-              <span aria-hidden="true" className="text-xs">
-                {formatShortWeekday(day)}
-              </span>
-              <span aria-hidden="true">{Number(day.slice(8))}</span>
-            </Chip>
-          ))}
-        </div>
-        <FieldError message={state.errors.days} />
-      </fieldset>
+      <DayChips days={days} ticked={(day) => listed('days', day) ?? day === selectedDay} error={state.errors.days} />
       <div className="flex flex-wrap gap-1">
         <button type="submit" disabled={pending || !online} className={primaryButton}>
           {pending ? 'Adding' : 'Add'}
@@ -518,7 +434,7 @@ export function CopyLastWeekButton({ weekStart }: { weekStart: Day }) {
     <form action={formAction} className="flex flex-col gap-2">
       <input type="hidden" name="weekStart" value={weekStart} />
       <button type="submit" disabled={pending || !online} className={`${secondaryButton} self-start`}>
-        {pending ? 'Copying' : 'Copy last week'}
+        {pending ? 'Copying' : "Copy last week's meals"}
       </button>
       {error && (
         <p role="alert" className={errorText}>

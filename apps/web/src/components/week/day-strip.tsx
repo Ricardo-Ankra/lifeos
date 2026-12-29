@@ -4,8 +4,9 @@ import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
 import { formatLongDay, formatShortWeekday, type Day } from '@/domain/dates';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
+import { RunIcon } from '../icons';
 
-export type StripDay = { day: Day; kcal: number | null };
+export type StripDay = { day: Day; kcal: number | null; workout: boolean };
 
 /**
  * The week's seven days, each with the owner's planned and logged energy; one is open below.
@@ -28,7 +29,7 @@ export function DayStrip({
   return (
     <nav aria-label="Days">
       <ol className="grid grid-cols-7 gap-px">
-        {days.map(({ day, kcal }) => {
+        {days.map(({ day, kcal, workout }) => {
           const current = day === selected;
           const energy = kcal === null ? null : formatEnergy(kcal, unit);
           return (
@@ -45,12 +46,14 @@ export function DayStrip({
                   onPick(day);
                 }}
                 aria-current={current ? 'date' : undefined}
-                aria-label={`${formatLongDay(day)}, ${energy ?? 'nothing planned'}`}
+                aria-label={`${formatLongDay(day)}, ${energy ?? 'nothing planned'}${workout ? ', workout' : ''}`}
                 scroll={false}
-                className={`flex h-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-2xl ${
+                className={`relative flex h-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-2xl pt-2 ${
                   current ? 'bg-ink text-white' : 'text-ink hover:bg-sunken'
                 }`}
               >
+                {/* A workout planned or done that day; the label says it for a screen reader. */}
+                {workout && <RunIcon size={11} className="absolute top-[3px] right-2" />}
                 <span className={`text-xs font-semibold ${current ? 'text-on-ink-muted' : 'text-muted'}`}>
                   {formatShortWeekday(day)}
                 </span>
