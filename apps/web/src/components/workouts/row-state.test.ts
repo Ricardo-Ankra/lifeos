@@ -33,6 +33,7 @@ const doneWith: DoneView = {
   isEstimate: true,
   activity: 'weights',
   gymSessionId: 's1',
+  timed: false,
 };
 
 type Gym = Pick<GymState, 'draft' | 'waiting' | 'results'>;

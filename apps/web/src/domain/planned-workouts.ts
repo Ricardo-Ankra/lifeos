@@ -46,8 +46,9 @@ export function workoutsToCome(
   );
 }
 
-/** The two weights activities count as the same when matching (section 5.4). */
-const withoutEffort = (activity: string) => (activity === 'weights-hard' ? 'weights' : activity);
+/** The two weights activities count as the same when matching (section 5.4), and so do the two running ones. */
+const withoutEffort = (activity: string) =>
+  activity === 'weights-hard' ? 'weights' : activity === 'jog' ? 'run' : activity;
 
 /** The plan a newly logged workout ticks off, from those still open in the order they are listed: by name, else by activity. */
 export function matchPlanned<T extends { kind: PlannedKind; name: string; activity: string | null }>(

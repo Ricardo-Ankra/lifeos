@@ -34,6 +34,7 @@ export function revalidateScreens(): void {
   revalidatePath('/today');
   revalidatePath('/progress', 'layout');
   revalidatePath('/gym', 'layout');
+  revalidatePath('/timed', 'layout');
   revalidatePath('/meals', 'layout');
   revalidatePath('/week');
   revalidatePath('/shop');

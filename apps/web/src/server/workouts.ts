@@ -1,7 +1,7 @@
-import { and, asc, eq, getTableColumns } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db/client';
-import { gymSession, manualWorkout, weighIn } from '@/db/schema';
+import { gymSession, manualWorkout, timedSession, weighIn } from '@/db/schema';
 import { ACTIVITIES, activityOf, estimateWorkoutKcal } from '@/domain/activities';
 import { logDayFor, type Day } from '@/domain/dates';
 import { currentWeight } from '@/domain/targets';
@@ -152,9 +152,15 @@ export async function deleteWorkout(db: Db, userId: string, id: string): Promise
 export async function listWorkouts(db: Db, userId: string, day: Day) {
   checkDay(day);
   return db
-    .select({ ...getTableColumns(manualWorkout), gymSessionId: gymSession.id, startedAt: gymSession.startedAt })
+    .select({
+      ...getTableColumns(manualWorkout),
+      gymSessionId: gymSession.id,
+      startedAt: gymSession.startedAt,
+      timed: sql<boolean>`${timedSession.workoutId} is not null`,
+    })
     .from(manualWorkout)
     .leftJoin(gymSession, eq(gymSession.workoutId, manualWorkout.id))
+    .leftJoin(timedSession, eq(timedSession.workoutId, manualWorkout.id))
     .where(and(eq(manualWorkout.userId, userId), eq(manualWorkout.day, day)))
     .orderBy(asc(manualWorkout.createdAt));
 }

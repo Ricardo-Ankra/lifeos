@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
-import { gymSession, manualWorkout, plannedWorkout } from '@/db/schema';
+import { gymSession, manualWorkout, plannedWorkout, timedSession } from '@/db/schema';
 import { activityOf, estimateWorkoutKcal } from '@/domain/activities';
 import { addDays, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
 import { normaliseName } from '@/domain/nutrition';
@@ -29,6 +29,8 @@ export type DoneView = {
   isEstimate: boolean;
   activity: string | null;
   gymSessionId: string | null;
+  /** A run, Hyrox session or sim, which has a screen of its own as a gym session does. */
+  timed: boolean;
 };
 
 /** `kcal` is the typed burn or the estimate for the weight on that day; null when no weight is known. */
@@ -142,11 +144,16 @@ async function doneByPlan(db: Db, userId: string, planIds: string[]): Promise<Ma
   const out = new Map<string, DoneView>();
   if (planIds.length === 0) return out;
   const rows = await db
-    .select({ workout: manualWorkout, gymSessionId: gymSession.id })
+    .select({
+      workout: manualWorkout,
+      gymSessionId: gymSession.id,
+      timed: sql<boolean>`${timedSession.workoutId} is not null`,
+    })
     .from(manualWorkout)
     .leftJoin(gymSession, eq(gymSession.workoutId, manualWorkout.id))
+    .leftJoin(timedSession, eq(timedSession.workoutId, manualWorkout.id))
     .where(and(eq(manualWorkout.userId, userId), inArray(manualWorkout.plannedWorkoutId, planIds)));
-  for (const { workout: w, gymSessionId } of rows) {
+  for (const { workout: w, gymSessionId, timed } of rows) {
     out.set(w.plannedWorkoutId!, {
       workoutId: w.id,
       link: w.planLink!,
@@ -157,6 +164,7 @@ async function doneByPlan(db: Db, userId: string, planIds: string[]): Promise<Ma
       isEstimate: w.isEstimate,
       activity: w.activity,
       gymSessionId,
+      timed,
     });
   }
   return out;

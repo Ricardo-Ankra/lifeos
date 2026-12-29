@@ -17,6 +17,7 @@ export function TrendLine({
   decimals,
   title,
   empty,
+  format,
 }: {
   points: LinePoint[];
   unit: string;
@@ -25,11 +26,14 @@ export function TrendLine({
   title: string;
   /** Said instead of a line with fewer than two points. */
   empty: string;
+  /** Writes a figure that is not a plain number with a unit, such as a time. */
+  format?: (value: number) => string;
 }) {
   if (points.length < 2) {
     return <p className="rounded-2xl bg-ground px-4 py-6 text-center text-sm font-semibold text-muted">{empty}</p>;
   }
   const amount = (value: number) => {
+    if (format) return format(value);
     const text = value.toFixed(decimals);
     return `${text} ${unit === 'reps' && text === '1' ? 'rep' : unit}`;
   };
