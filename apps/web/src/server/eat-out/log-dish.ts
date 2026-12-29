@@ -47,7 +47,6 @@ const lighterSchema = z
   })
   .nullable();
 
-
 /** The restaurant's name for a dish that is logged without being saved: the saved name, else as typed. */
 async function placeName(tx: Db, userId: string, where: RestaurantRef): Promise<string> {
   if (!isObject(where)) throw new NotFoundError('Restaurant');
@@ -102,7 +101,7 @@ export async function logDish(db: Db, userId: string, input: LogDishInput, now: 
   return db.transaction(async (tx) => {
     const entry = await entryFor(tx, userId, input, lighter, now);
     await replacePlanItems(tx, userId, input.replacing, day);
-    const { kcal, proteinG, carbsG, fatG } = entry.figure;
+    const { kcal, proteinG, carbsG, fatG, fibreG } = entry.figure;
     const [row] = await tx
       .insert(foodLog)
       .values({
@@ -115,6 +114,7 @@ export async function logDish(db: Db, userId: string, input: LogDishInput, now: 
         proteinG,
         carbsG,
         fatG,
+        fibreG,
         enteredUnit: 'kcal',
         enteredValue: oneDecimal(kcal),
         isEstimate: true,

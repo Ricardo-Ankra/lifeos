@@ -75,15 +75,19 @@ function menuFigureFails(listed: ListedFigures, estimate: Figures): boolean {
   return false;
 }
 
-/** The figures given, with each gap filled from the base scaled to the same energy. */
+/**
+ * The figures given, with each gap filled from the base scaled to the same energy. Fibre that
+ * neither knows stays not known.
+ */
 function fillGaps(listed: ListedFigures, base: Figures): Figures {
   const factor = base.kcal > 0 ? listed.kcal / base.kcal : 1;
+  const baseFibre = base.fibreG === null ? null : base.fibreG * factor;
   return {
     kcal: listed.kcal,
     proteinG: listed.proteinG ?? base.proteinG * factor,
     carbsG: listed.carbsG ?? base.carbsG * factor,
     fatG: listed.fatG ?? base.fatG * factor,
-    fibreG: null,
+    fibreG: listed.fibreG ?? baseFibre,
   };
 }
 
@@ -116,7 +120,10 @@ export function correctedFigure(before: Figures, typed: ListedFigures): Figures 
   return fillGaps(typed, before);
 }
 
-/** A dish with something left off. Null when the saving is too small or leaves too little of the dish. */
+/**
+ * A dish with something left off. Null when the saving is too small or leaves too little of the
+ * dish. Its fibre is known only when both the dish's and the saving's are.
+ */
 export function lighterFigure(figure: Figures, saves: Figures): Figures | null {
   if (saves.kcal < MIN_SAVING_KCAL) return null;
   const kcal = figure.kcal - saves.kcal;
@@ -126,7 +133,7 @@ export function lighterFigure(figure: Figures, saves: Figures): Figures | null {
     proteinG: Math.max(0, figure.proteinG - saves.proteinG),
     carbsG: Math.max(0, figure.carbsG - saves.carbsG),
     fatG: Math.max(0, figure.fatG - saves.fatG),
-    fibreG: null,
+    fibreG: figure.fibreG === null || saves.fibreG === null ? null : Math.max(0, figure.fibreG - saves.fibreG),
   };
 }
 

@@ -20,7 +20,7 @@ const listed = (
   fatG: number | null = null,
   fibreG: number | null = null,
 ) =>
-  ({ kcal, proteinG, carbsG, fatG, fibreG: null });
+  ({ kcal, proteinG, carbsG, fatG, fibreG });
 
 describe('restaurant names', () => {
   it('ignores case, spaces, apostrophes, accents and "the"', () => {
@@ -97,6 +97,13 @@ describe('settleMenu', () => {
     ]);
     expect(settled.every((s) => s.basis === 'estimate')).toBe(true);
   });
+  it('fills missing fibre from the estimate, scaled, and keeps a gap a gap', () => {
+    expect(firstOf({ listed: listed(500), estimate: est(1000, 40, 80, 50, 6) }).basis).toBe('estimate');
+    expect(firstOf({ listed: listed(500), estimate: est(625, 25, 50, 31, 6) }).figure.fibreG).toBeCloseTo(4.8);
+    expect(firstOf({ listed: listed(500, null, null, null, 9), estimate: est(500, 20, 40, 25, 6) }).figure.fibreG).toBe(9);
+    expect(firstOf({ listed: listed(500, null, null, null, 0), estimate: est(500, 20, 40, 25, 6) }).figure.fibreG).toBe(0);
+    expect(firstOf({ listed: listed(500), estimate: est(500, 20, 40, 25, null) }).figure.fibreG).toBeNull();
+  });
   it('returns an empty list for no dishes', () => {
     expect(settleMenu([])).toEqual([]);
   });
@@ -172,6 +179,19 @@ describe('lighterFigure', () => {
   });
   it('floors macros at 0', () => {
     expect(lighterFigure(est(800, 5, 90, 30), est(100, 20, 10, 5))).toEqual({ kcal: 700, proteinG: 0, carbsG: 80, fatG: 25, fibreG: null });
+  });
+});
+
+describe('fibre of a corrected or lighter dish', () => {
+  it('scales fibre when the owner leaves it blank', () => {
+    expect(correctedFigure(est(1000, 40, 80, 50, 8), listed(500)).fibreG).toBe(4);
+    expect(correctedFigure(est(1000, 40, 80, 50, null), listed(500)).fibreG).toBeNull();
+    expect(correctedFigure(est(1000, 40, 80, 50, null), listed(500, null, null, null, 7)).fibreG).toBe(7);
+  });
+  it('takes off the fibre a lighter order saves, never below 0, and only when both are known', () => {
+    const left = (has: number | null, saves: number | null) =>
+      lighterFigure(est(800, 40, 90, 30, has), est(200, 10, 40, 5, saves))?.fibreG;
+    expect([left(9, 4), left(3, 4), left(null, 4), left(9, null)]).toEqual([5, 0, null, null]);
   });
 });
 

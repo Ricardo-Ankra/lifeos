@@ -435,6 +435,16 @@ describe('read wording', () => {
   });
 });
 
+describe('fibre wording', () => {
+  it('asks for fibre in the same requests', () => {
+    for (const prompt of [READ_SYSTEM_PROMPT, ESTIMATE_SYSTEM_PROMPT, CHECK_SYSTEM_PROMPT]) {
+      expect(prompt).toContain('"fibreG"');
+    }
+    expect(READ_SYSTEM_PROMPT).toContain('Never estimate it.');
+    expect(CHECK_SYSTEM_PROMPT).toContain('energy, macros and fibre that saves');
+  });
+});
+
 describe('estimate wording', () => {
   // A Steers burger is sold alone and as a meal; counting chips on every burger turned down
   // every figure on the menu and left nothing under 700 kcal.
@@ -491,12 +501,12 @@ describe('fake restaurant AI', () => {
       signal(),
     );
     expect(estimates).toEqual([
-      { key: 0, kcal: 560, proteinG: 45, carbsG: 22, fatG: 30, fibreG: null },
-      { key: 1, kcal: 900, proteinG: 35, carbsG: 95, fatG: 42, fibreG: null },
-      { key: 2, kcal: 380, proteinG: 34, carbsG: 14, fatG: 20, fibreG: null },
-      { key: 3, kcal: 1150, proteinG: 48, carbsG: 100, fatG: 60, fibreG: null },
-      { key: 4, kcal: 1200, proteinG: 70, carbsG: 60, fatG: 75, fibreG: null },
-      { key: 5, kcal: 400, proteinG: 5, carbsG: 50, fatG: 20, fibreG: null },
+      { key: 0, kcal: 560, proteinG: 45, carbsG: 22, fatG: 30, fibreG: 3 },
+      { key: 1, kcal: 900, proteinG: 35, carbsG: 95, fatG: 42, fibreG: 7 },
+      { key: 2, kcal: 380, proteinG: 34, carbsG: 14, fatG: 20, fibreG: 4 },
+      { key: 3, kcal: 1150, proteinG: 48, carbsG: 100, fatG: 60, fibreG: 6 },
+      { key: 4, kcal: 1200, proteinG: 70, carbsG: 60, fatG: 75, fibreG: 2 },
+      { key: 5, kcal: 400, proteinG: 5, carbsG: 50, fatG: 20, fibreG: 5 },
       { key: 6, kcal: 550, proteinG: 12, carbsG: 80, fatG: 20, fibreG: null },
     ]);
     expect(ai.calls).toEqual(['search', 'readMenu', 'estimate']);
@@ -531,7 +541,7 @@ describe('fake restaurant AI', () => {
       },
     ]);
     expect(await ai.estimate('Some place', [{ key: 4, name: 'Grilled hake', comesWith: null }], signal())).toEqual([
-      { key: 4, kcal: 600, proteinG: 45, carbsG: 40, fatG: 28, fibreG: null },
+      { key: 4, kcal: 600, proteinG: 45, carbsG: 40, fatG: 28, fibreG: 4 },
     ]);
   });
 
@@ -545,7 +555,7 @@ describe('fake restaurant AI', () => {
       ],
       signal(),
     );
-    expect(out).toEqual([{ key: 1, kcal: 400, proteinG: 5, carbsG: 50, fatG: 20, fibreG: null }]);
+    expect(out).toEqual([{ key: 1, kcal: 400, proteinG: 5, carbsG: 50, fatG: 20, fibreG: 5 }]);
   });
 
   it('nomenu finds nothing and reads no menu', async () => {
@@ -590,9 +600,9 @@ describe('fake restaurant AI', () => {
     expect(out.map((c) => c.key)).toEqual([0, 2, 3]);
     expect(out.map((c) => c.savedRef)).toEqual([10, 11, null]);
     for (const c of out) {
-      expect(c).toMatchObject({ type: 'main', kcal: 800, proteinG: 40, carbsG: 70, fatG: 40, fibreG: null });
+      expect(c).toMatchObject({ type: 'main', kcal: 800, proteinG: 40, carbsG: 70, fatG: 40, fibreG: 5 });
     }
-    expect(out[0].lighter).toEqual({ change: 'skip the chips', kcal: 380, proteinG: 4, carbsG: 48, fatG: 19, fibreG: null });
+    expect(out[0].lighter).toEqual({ change: 'skip the chips', kcal: 380, proteinG: 4, carbsG: 48, fatG: 19, fibreG: 4 });
     expect(out[1].lighter).toBeNull();
     expect(out[2].lighter).toBeNull();
     expect(out[2].name).toBe('lamb curry');

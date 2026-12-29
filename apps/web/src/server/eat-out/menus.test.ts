@@ -127,7 +127,8 @@ describe('lookupMenu', () => {
       hidden: false,
       addedByOwner: false,
     });
-    expect(chicken?.figure).toEqual({ kcal: 520, proteinG: 48, carbsG: 20, fatG: 27, fibreG: null });
+    // The menu gives no fibre, so it is the estimate's 3 g scaled from 560 kcal.
+    expect(chicken?.figure).toEqual({ kcal: 520, proteinG: 48, carbsG: 20, fatG: 27, fibreG: expect.closeTo((3 * 520) / 560) });
 
     const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id));
     expect(row).toMatchObject({ normName: 'steers', typedName: 'steers' });
@@ -610,7 +611,7 @@ describe('acceptMenu', () => {
     expect(view.menuDay).toBe('2026-12-16');
     expect(view.dishes).toHaveLength(1);
     expect(view.dishes[0]).toMatchObject({ name: 'Grilled hake', basis: 'estimate', rejectedKcal: null });
-    expect(view.dishes[0].figure).toEqual({ kcal: 600, proteinG: 45, carbsG: 40, fatG: 28, fibreG: null });
+    expect(view.dishes[0].figure).toEqual({ kcal: 600, proteinG: 45, carbsG: 40, fatG: 28, fibreG: 4 });
 
     const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id));
     expect(row).toMatchObject({ normName: 'moonlight grill', typedName: 'zanzibar grill pofadder' });
@@ -618,6 +619,25 @@ describe('acceptMenu', () => {
     const again = createFakeRestaurantAi();
     expect(readyId(await lookupMenu(db, userId, again, 'zanzibar grill pofadder', signal(), NOW))).toBe(id);
     expect(again.calls).toEqual([]);
+  });
+
+  it('saves the menu\u2019s fibre, and takes a draft from an old page without it', async () => {
+    const { db, userId } = await setup();
+    const draft = await moonlightDraft(db, userId);
+    const listed = { kcal: 600, proteinG: 45, carbsG: 40, fatG: 28 };
+    const saved = async (figures: object) => {
+      const sent = { ...draft, dishes: [{ ...draft.dishes[0], listed: figures }] };
+      // This estimate knows no fibre, so what is saved is the menu's own figure.
+      const fake = createFakeRestaurantAi();
+      const ai: RestaurantAi = {
+        ...fake,
+        estimate: async (_r, dishes) => dishes.map((d) => ({ key: d.key, ...listed, fibreG: null })),
+      };
+      const id = readyId(await acceptMenu(db, userId, ai, sent, null, signal(), NOW));
+      return (await loadRestaurant(db, userId, id)).dishes[0];
+    };
+    expect(await saved({ ...listed, fibreG: 6 })).toMatchObject({ basis: 'menu', figure: { fibreG: 6 } });
+    expect(await saved(listed)).toMatchObject({ basis: 'menu', figure: { fibreG: null } });
   });
 
   it('a tampered draft is refused', async () => {
@@ -709,6 +729,29 @@ describe('refreshMenu', () => {
     const names = view.dishes.map((d) => d.name);
     expect(names).not.toContain('Old special');
     expect(view.dishes).toHaveLength(8);
+  });
+
+  it('leaves a corrected dish\u2019s fibre alone', async () => {
+    const { db, userId } = await setup();
+    const fake = createFakeRestaurantAi();
+    const ai: RestaurantAi = {
+      ...fake,
+      async readMenu(r, results, s) {
+        const menu = await fake.readMenu(r, results, s);
+        return { ...menu, dishes: menu.dishes.map((d) => ({ ...d, fibreG: 6 })) };
+      },
+    };
+    const id = readyId(await lookupMenu(db, userId, ai, 'steers', signal(), NOW));
+    const fibreOf = async (name: string) =>
+      (await loadRestaurant(db, userId, id)).dishes.find((d) => d.name === name)?.figure.fibreG;
+    expect(await fibreOf('Flame-grilled chicken')).toBe(6);
+    await db
+      .update(restaurantDish)
+      .set({ basis: 'owner', fibreG: 4 })
+      .where(and(eq(restaurantDish.restaurantId, id), eq(restaurantDish.name, 'Flame-grilled chicken')));
+    readyId(await refreshMenu(db, userId, ai, id, signal(), LATER));
+    expect(await fibreOf('Flame-grilled chicken')).toBe(4);
+    expect(await fibreOf('Grilled chicken salad')).toBe(6);
   });
 
   it('searches for what was typed when it holds the name, otherwise the name', async () => {
@@ -822,6 +865,19 @@ describe('official menus', () => {
     };
     return { asked, reader };
   };
+
+  it("saves the fibre a chain's own menu gives, and none as not known", async () => {
+    const { db, userId } = await setup();
+    const [whopper, fries] = OFFICIAL.dishes;
+    const menu = { ...OFFICIAL, dishes: [{ ...whopper, figure: { ...whopper.figure, fibreG: 3.1 } }, fries] };
+    const id = readyId(
+      await lookupMenu(db, userId, createFakeRestaurantAi(), 'burger king', signal(), NOW, officialFor(menu).reader),
+    );
+    const view = await loadRestaurant(db, userId, id);
+    expect(new Map(view.dishes.map((d) => [d.name, d.figure.fibreG]))).toEqual(
+      new Map([['WHOPPER', 3.1], ['Medium Fries', null]]),
+    );
+  });
 
   it("a chain's own menu is saved whole, as published, without asking the AI", async () => {
     const { db, userId } = await setup();

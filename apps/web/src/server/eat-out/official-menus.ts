@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { DishType } from "@/db/schema";
 import { macrosAgree, restaurantKey } from "@/domain/dish-figures";
+import { cleanFibre } from "@/domain/fibre";
 import { normaliseName, type Figures } from "@/domain/nutrition";
 import { ROMANS_GUIDE } from "./romans-guide";
 
@@ -54,6 +55,8 @@ const MIN_KCAL = 1;
 const MAX_KCAL = 4000;
 const MAX_MACRO_G = 1000;
 const MAX_NAME = 120;
+/** Burger King publishes a 0 for some dishes it has no fibre figure for, such as a burger on a bun. */
+const MAX_CARBS_WITHOUT_FIBRE_G = 20;
 
 /** "Burger King", in any case or spacing, with or without an area after it. */
 export function isBurgerKing(typed: string): boolean {
@@ -67,6 +70,7 @@ const nutritionSchema = z
     proteins: z.number().nullish(),
     carbohydrates: z.number().nullish(),
     fat: z.number().nullish(),
+    fiber: z.unknown().optional(),
   })
   .nullish();
 
@@ -97,15 +101,23 @@ const inRange = (
 ): n is number =>
   typeof n === "number" && Number.isFinite(n) && n >= min && n <= max;
 
-/** Every figure, in range, or null. */
-function figureOf(item: Item): Figures | null {
+/**
+ * Every figure, in range, or null. A published fibre of 0 on a main or side with more than 20 g
+ * of carbs is a mistake, so it counts as not known; drinks and desserts keep theirs.
+ */
+function figureOf(item: Item, type: DishType): Figures | null {
   const n = item.nutrition;
   if (!n) return null;
+  const falseZero =
+    n.fiber === 0 &&
+    (type === "main" || type === "side") &&
+    (n.carbohydrates ?? 0) > MAX_CARBS_WITHOUT_FIBRE_G;
   return wholeFigure(
     n.calories ?? null,
     n.proteins ?? null,
     n.carbohydrates ?? null,
     n.fat ?? null,
+    falseZero ? null : n.fiber,
   );
 }
 
@@ -118,12 +130,13 @@ function cleanName(name: string): string {
     .trim();
 }
 
-/** The figure only when every value is in range. */
+/** The figure only when every value is in range. Fibre never refuses a dish: out of range is not known. */
 function wholeFigure(
   kcal: number | null,
   proteinG: number | null,
   carbsG: number | null,
   fatG: number | null,
+  fibreG: unknown = null,
 ): Figures | null {
   if (!inRange(kcal, MIN_KCAL, MAX_KCAL)) return null;
   if (
@@ -132,7 +145,13 @@ function wholeFigure(
     !inRange(fatG, 0, MAX_MACRO_G)
   )
     return null;
-  return { kcal, proteinG, carbsG, fatG, fibreG: null };
+  return {
+    kcal,
+    proteinG,
+    carbsG,
+    fatG,
+    fibreG: cleanFibre(fibreG, MAX_MACRO_G),
+  };
 }
 
 /** The dish type a section's items have, or null for the kids' menu, which is left out. */
@@ -163,7 +182,7 @@ export function burgerKingDishes(body: unknown): OfficialDish[] {
       if (!entry) continue;
       const item = entry.chosen ?? entry;
       const name = cleanName(item.name ?? "");
-      const figure = figureOf(item);
+      const figure = figureOf(item, type);
       const key = normaliseName(name);
       if (
         figure === null ||
@@ -383,6 +402,7 @@ const NANDOS_PARTS = {
   protein: "protein",
   carbs: "glycaemic carbohydrate",
   fat: "total fat",
+  fibre: "dietary fibre",
 } as const;
 
 function nandosNumber(value: z.infer<typeof nandosValue>): number | null {
@@ -391,13 +411,20 @@ function nandosNumber(value: z.infer<typeof nandosValue>): number | null {
   return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+/** Fibre per 100 g. "<0.2" is read as 0.2; no other figure is read that way. */
+function nandosFibre(value: z.infer<typeof nandosValue>): number | null {
+  const text = typeof value === "string" ? value.replace(/^\s*</, "") : value;
+  return cleanFibre(nandosNumber(text));
+}
+
 const oneDecimal = (n: number) => Math.round(n * 10) / 10;
 
 /**
  * One serving of the item. Nando's gives energy in kJ per 100 g, though its unit says calories,
  * and protein, carbs and fat in grams per 100 g, with the serving's weight or its energy. An item
  * is left out when a figure is missing, when its macros weigh more than the 100 g they are in,
- * when its two energies disagree, or when its macros are far from its energy.
+ * when its two energies disagree, or when its macros are far from its energy. Missing fibre leaves
+ * no dish out.
  */
 function nandosFigure(
   item: NandosItem,
@@ -435,11 +462,16 @@ function nandosFigure(
   const grams = size ?? (servingKJ === null ? null : (servingKJ / kJ) * 100);
   if (grams === null || !(grams > 0 && grams <= MAX_SERVING_G)) return null;
   const share = grams / 100;
+  const fibre =
+    partIds.fibre === undefined
+      ? null
+      : nandosFibre(parts.get(partIds.fibre)?.weight);
   const figure = wholeFigure(
     oneDecimal((kJ * share) / KJ_PER_KCAL),
     oneDecimal(protein * share),
     oneDecimal(carbs * share),
     oneDecimal(fat * share),
+    fibre === null ? null : oneDecimal(fibre * share),
   );
   return figure !== null && macrosAgree(figure) ? figure : null;
 }

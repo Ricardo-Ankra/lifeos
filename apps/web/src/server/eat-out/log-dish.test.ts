@@ -150,6 +150,20 @@ describe('logDish', () => {
     expect(dishes).toEqual(['Prawn curry']);
   });
 
+  it('logs a dish\u2019s fibre, one without as not known, and a lighter version\u2019s own', async () => {
+    const { db, userId, restaurantId, logs } = await world();
+    const curry = (name: string, fibreG: number | null) => ({
+      checked: { ...PRAWN_CURRY, name, figure: { ...PRAWN_CURRY.figure, fibreG } },
+    });
+    const skip = { ...SKIP_THE_CHIPS, saves: { ...SKIP_THE_CHIPS.saves, fibreG: 4 } };
+    const where = { id: restaurantId };
+    await logDish(db, userId, input({ where, dish: curry('Known', 6) }), NOW);
+    await logDish(db, userId, input({ where, dish: curry('Not known', null) }), NOW);
+    await logDish(db, userId, input({ where, dish: curry('Less', 6), lighter: skip }), NOW);
+    const fibre = new Map((await logs()).map((r) => [r.name, [r.fibreG, r.fibreUnknownKcal]]));
+    expect(fibre).toEqual(new Map([['Known', [6, 0]], ['Not known', [null, 0]], ['Less, skip the chips', [2, 0]]]));
+  });
+
   it('logs the lighter version and adds nothing', async () => {
     const { db, userId, restaurantId, logs, counts, lastUsed } = await world();
     const before = await counts();

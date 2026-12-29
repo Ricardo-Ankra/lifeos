@@ -132,7 +132,7 @@ function listedFigures(raw: RawDish): ListedFigures | null {
     proteinG: listedMacro(raw.proteinG),
     carbsG: listedMacro(raw.carbsG),
     fatG: listedMacro(raw.fatG),
-    fibreG: null,
+    fibreG: cleanFibre(raw.fibreG, MACRO_MAX_G),
   };
 }
 
@@ -228,7 +228,7 @@ export function usableEstimate(e: RawFigures): Figures | null {
   if (!isFiniteIn(proteinG, 0, MACRO_MAX_G) || !isFiniteIn(carbsG, 0, MACRO_MAX_G) || !isFiniteIn(fatG, 0, MACRO_MAX_G)) {
     return null;
   }
-  return { kcal, proteinG, carbsG, fatG, fibreG: null };
+  return { kcal, proteinG, carbsG, fatG, fibreG: cleanFibre(e.fibreG, MACRO_MAX_G) };
 }
 
 /**

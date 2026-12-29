@@ -247,8 +247,24 @@ describe('correctDish', () => {
     const typed = { kcal: 1000, proteinG: 80, carbsG: null, fatG: 0, fibreG: null };
     await correctDish(db, userId, { id }, { dishId: ribs.id }, typed, LATER);
     const after = await dishNamed(db, userId, id, 'Ribs 400 g');
-    expect(after.figure).toMatchObject({ kcal: 1000, proteinG: 80, fatG: 0, fibreG: null });
+    expect(after.figure).toMatchObject({ kcal: 1000, proteinG: 80, fatG: 0 });
+    expect(after.figure.fibreG).toBeCloseTo((2 * 1000) / 1200, 6);
     expect(after.figure.carbsG).toBeCloseTo(50, 6);
+  });
+
+  it('scales fibre left blank and keeps fibre typed', async () => {
+    const { db, userId } = await setup();
+    const checked = { ...PRAWN_CURRY, figure: { ...PRAWN_CURRY.figure, fibreG: 8 } };
+    const { restaurantId, dishId } = await correctDish(db, userId, JOES, { checked }, { ...BLANK, kcal: 400 }, NOW);
+    expect((await dishNamed(db, userId, restaurantId, 'Prawn curry')).figure.fibreG).toBe(4);
+    const { fibreG: _none, ...oldPage } = { ...BLANK, kcal: 200 };
+    await correctDish(db, userId, { id: restaurantId }, { dishId }, oldPage as typeof BLANK & { kcal: number }, NOW);
+    expect((await dishNamed(db, userId, restaurantId, 'Prawn curry')).figure.fibreG).toBe(2);
+    await correctDish(db, userId, { id: restaurantId }, { dishId }, { ...BLANK, kcal: 200, fibreG: 7.5 }, NOW);
+    expect((await dishNamed(db, userId, restaurantId, 'Prawn curry')).figure.fibreG).toBe(7.5);
+    await expect(
+      correctDish(db, userId, { id: restaurantId }, { dishId }, { ...BLANK, kcal: 200, fibreG: 1001 }, NOW),
+    ).rejects.toBeInstanceOf(ValidationError);
   });
 
   it('correcting a typed dish saves the restaurant without a menu', async () => {
@@ -324,8 +340,8 @@ describe('checkDishes', () => {
     const id = await steers(db, userId);
     const king = await dishNamed(db, userId, id, 'King burger');
     const ribs = await dishNamed(db, userId, id, 'Ribs 400 g');
-    expect(king.figure).toEqual({ kcal: 1150, proteinG: 48, carbsG: 100, fatG: 60, fibreG: null });
-    expect(ribs.figure).toEqual({ kcal: 1200, proteinG: 70, carbsG: 60, fatG: 75, fibreG: null });
+    expect(king.figure).toEqual({ kcal: 1150, proteinG: 48, carbsG: 100, fatG: 60, fibreG: 6 });
+    expect(ribs.figure).toEqual({ kcal: 1200, proteinG: 70, carbsG: 60, fatG: 75, fibreG: 2 });
     const before = await rowCounts(db);
 
     for (const where of [{ id }, { name: 'Steers' }]) {
@@ -337,7 +353,7 @@ describe('checkDishes', () => {
           {
             dishId: king.id,
             dish: { name: 'King burger', comesWith: 'chips', type: 'main', figure: king.figure },
-            lighter: { change: 'skip the chips', saves: { kcal: 380, proteinG: 4, carbsG: 48, fatG: 19, fibreG: null } },
+            lighter: { change: 'skip the chips', saves: { kcal: 380, proteinG: 4, carbsG: 48, fatG: 19, fibreG: 4 } },
           },
           {
             dishId: ribs.id,
@@ -413,7 +429,7 @@ describe('checkDishes', () => {
       rows: [
         {
           dishId: null,
-          dish: { name: 'prawn curry', comesWith: null, type: 'main', figure: PRAWN_CURRY.figure },
+          dish: { name: 'prawn curry', comesWith: null, type: 'main', figure: { ...PRAWN_CURRY.figure, fibreG: 5 } },
           lighter: null,
         },
       ],
@@ -453,6 +469,20 @@ describe('checkDishes', () => {
     });
     expect(result.rows[1].lighter).toBeNull();
     expect(result.rows[2].lighter).toBeNull();
+  });
+
+  it('gives a checked dish and its lighter way the AI\u2019s fibre, or none', async () => {
+    const { db, userId } = await setup();
+    const run = async (fibreG: number | null, saves: number | null) => {
+      const lighter = { change: 'no sauce', kcal: 120, proteinG: null, carbsG: 10, fatG: 8, fibreG: saves };
+      const entry = rawCheck(0, { fibreG, lighter });
+      const [row] = (await checkDishes(db, userId, answering([entry]), JOES, 'prawn curry', signal())).rows;
+      return [row.dish.figure.fibreG, row.lighter?.saves.fibreG, row.lighter?.saves.proteinG];
+    };
+    expect(await run(9, 4)).toEqual([9, 4, 0]);
+    expect(await run(null, null)).toEqual([null, null, 0]);
+    // A figure no dish can have is not known; the dish itself stays.
+    expect(await run(1001, -1)).toEqual([null, null, 0]);
   });
 
   it('a lighter way is kept only with usable figures, blank macros counting as none', async () => {

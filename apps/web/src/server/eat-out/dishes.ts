@@ -4,6 +4,7 @@ import type { Db } from '@/db/client';
 import { dishTypeEnum, restaurant, restaurantDish, type DishType } from '@/db/schema';
 import { correctedFigure, restaurantKey, type ListedFigures } from '@/domain/dish-figures';
 import type { CheckedDish, CheckRow, DishView } from '@/domain/eating-out';
+import { cleanFibre } from '@/domain/fibre';
 import { normaliseName, type Figures } from '@/domain/nutrition';
 import { NotFoundError, parseInput, ValidationError } from '../errors';
 import { checkId, macro, numberIn } from '../schemas';
@@ -45,7 +46,8 @@ const typedSchema = z.object({
   proteinG: macro('Protein').nullable(),
   carbsG: macro('Carbs').nullable(),
   fatG: macro('Fat').nullable(),
-  fibreG: macro('Fibre').nullable(),
+  // A page from before fibre leaves it out, which means the same as a blank box.
+  fibreG: macro('Fibre').nullish().transform((g) => g ?? null),
 });
 
 /** A dish the owner typed and the check worked out, as the page sends it back. */
@@ -150,7 +152,7 @@ export async function saveDish(
 
 /**
  * The owner's own figure for a dish, saving the dish first when it was only typed. `typed.kcal`
- * is already in kcal; a blank macro is the old one scaled to the new energy.
+ * is already in kcal; a blank macro or fibre is the old one scaled to the new energy.
  */
 export async function correctDish(
   db: Db,
@@ -209,7 +211,7 @@ function checkedType(type: string | null): DishType {
   return dishTypeEnum.enumValues.find((t) => t === lower) ?? 'main';
 }
 
-/** A lighter way to order, kept only with a short change and usable figures. A blank macro saves nothing. */
+/** A lighter way to order, kept only with a short change and usable figures. A blank macro saves nothing; blank fibre is not known. */
 function lighterWay(raw: RawCheck['lighter']): CheckRow['lighter'] {
   if (!raw) return null;
   const change = raw.change?.trim() ?? '';
@@ -217,7 +219,7 @@ function lighterWay(raw: RawCheck['lighter']): CheckRow['lighter'] {
   if (!isFiniteIn(raw.kcal, ESTIMATE_MIN_KCAL, ESTIMATE_MAX_KCAL)) return null;
   const [proteinG, carbsG, fatG] = [raw.proteinG, raw.carbsG, raw.fatG].map((n) => n ?? 0);
   if (![proteinG, carbsG, fatG].every((n) => isFiniteIn(n, 0, MACRO_MAX_G))) return null;
-  const saves: Figures = { kcal: raw.kcal, proteinG, carbsG, fatG, fibreG: null };
+  const saves: Figures = { kcal: raw.kcal, proteinG, carbsG, fatG, fibreG: cleanFibre(raw.fibreG, MACRO_MAX_G) };
   return { change, saves };
 }
 
