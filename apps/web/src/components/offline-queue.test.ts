@@ -3,6 +3,7 @@ import { SOMETHING_WRONG } from '@/server/errors';
 import {
   createOfflineQueue,
   createReplayer,
+  isPending,
   outcomeOf,
   sendOrQueueWith,
   type Outcome,
@@ -21,7 +22,23 @@ function memoryStorage(initial: Record<string, string> = {}) {
 
 const WEEK = '2026-12-14';
 
-const planId = (a: QueuedAction) => (a.kind === 'mark' ? a.ingredientId : a.planItemId);
+const planId = (a: QueuedAction) =>
+  a.kind === 'mark'
+    ? a.ingredientId
+    : a.kind === 'workoutDone'
+      ? a.workout.plannedId
+      : a.kind === 'workoutSkip'
+        ? a.plannedId
+        : a.planItemId;
+
+const WORKOUT = {
+  workoutId: '00000000-0000-4000-8000-000000000001',
+  plannedId: 'w1',
+  day: '2026-12-16',
+  name: 'HIIT',
+  activity: 'hiit',
+  minutes: 45,
+};
 
 describe('createOfflineQueue', () => {
   it('keeps order across reloads', () => {
@@ -262,6 +279,162 @@ describe('createOfflineQueue', () => {
     expect(ran).toEqual(['A']);
   });
 
+  it('keeps a waiting Mark done whole across reloads, and drops one that is not well formed', () => {
+    const storage = memoryStorage();
+    const queue = createOfflineQueue(storage);
+    const other = { ...WORKOUT, plannedId: 'w2', name: 'Sled work', activity: null, kcal: 312.5 };
+    queue.add({ kind: 'workoutDone', workout: WORKOUT });
+    queue.add({ kind: 'workoutDone', workout: other });
+    queue.add({ kind: 'workoutSkip', plannedId: 'w3' });
+    const reloaded = createOfflineQueue(storage).list();
+    expect(reloaded).toEqual(queue.list());
+    expect(reloaded).toMatchObject([
+      { kind: 'workoutDone', workout: WORKOUT },
+      { kind: 'workoutDone', workout: other },
+      { kind: 'workoutSkip', plannedId: 'w3' },
+    ]);
+
+    const bad = [
+      // Stored as JSON, so this one has no workoutId at all.
+      { ...WORKOUT, workoutId: undefined },
+      { ...WORKOUT, minutes: '45' },
+      { ...WORKOUT, plannedId: 7 },
+      { ...WORKOUT, day: undefined },
+      { ...WORKOUT, name: null },
+      { ...WORKOUT, activity: 7 },
+      { ...WORKOUT, kcal: null },
+      null,
+    ].map((workout, i) => ({ id: `bad${i}`, kind: 'workoutDone', workout }));
+    const good = { id: 'x', kind: 'workoutDone', workout: WORKOUT };
+    const stored = JSON.stringify([...bad, { id: 'y', kind: 'workoutSkip' }, good]);
+    expect(createOfflineQueue(memoryStorage({ 'lifeos-offline-queue': stored })).list()).toEqual([good]);
+  });
+
+  it.each([
+    ['the server stumbles', async () => outcomeOf({ error: SOMETHING_WRONG })],
+    [
+      'the call fails',
+      async (): Promise<Outcome> => {
+        throw new TypeError('Failed to fetch');
+      },
+    ],
+    ['the server gives no answer', async () => outcomeOf(undefined)],
+  ])('keeps a waiting Mark done when %s, and sends it again', async (_name, fail) => {
+    const storage = memoryStorage();
+    const queue = createOfflineQueue(storage);
+    queue.add({ kind: 'workoutDone', workout: WORKOUT });
+    await queue.replay(fail);
+    expect(createOfflineQueue(storage).list()).toMatchObject([{ kind: 'workoutDone', workout: WORKOUT }]);
+    const sent: QueuedAction[] = [];
+    await queue.replay(async (a) => {
+      sent.push(a);
+      return 'ok';
+    });
+    expect(sent).toMatchObject([{ kind: 'workoutDone', workout: WORKOUT }]);
+    expect(queue.list()).toEqual([]);
+  });
+
+  it('says a planned workout is waiting while either change to it waits', () => {
+    const queue = createOfflineQueue(memoryStorage());
+    expect(isPending(queue.list(), 'w1')).toBe(false);
+    queue.add({ kind: 'workoutDone', workout: WORKOUT });
+    queue.add({ kind: 'workoutSkip', plannedId: 'w3' });
+    queue.add({ kind: 'confirm', planItemId: 'p1' });
+    queue.add({ kind: 'mark', weekStart: WEEK, ingredientId: 'oats', mark: { ticked: true } });
+    expect(['w1', 'w3', 'p1', 'oats', 'w2', WORKOUT.workoutId].map((id) => isPending(queue.list(), id))).toEqual([
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it('withdraws what waits for one plan, here and in storage, and nothing else', async () => {
+    const storage = memoryStorage();
+    const queue = createOfflineQueue(storage);
+    queue.add({ kind: 'workoutDone', workout: WORKOUT });
+    queue.add({ kind: 'workoutDone', workout: { ...WORKOUT, plannedId: 'w2' } });
+    queue.add({ kind: 'confirm', planItemId: 'p1' });
+    const heard = vi.fn();
+    queue.subscribe(heard);
+    await queue.withdraw('w1');
+    expect(queue.list().map(planId)).toEqual(['w2', 'p1']);
+    expect(createOfflineQueue(storage).list()).toEqual(queue.list());
+    expect(heard).toHaveBeenCalledTimes(1);
+    await queue.withdraw('w1');
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<Outcome>(['ok', 'gone', 'retry'])(
+    'waits for a Mark done already being sent before it is withdrawn, and never sends it again after "%s"',
+    async (outcome) => {
+      const queue = createOfflineQueue(memoryStorage());
+      queue.add({ kind: 'workoutDone', workout: WORKOUT });
+      queue.add({ kind: 'confirm', planItemId: 'p1' });
+      const log: string[] = [];
+      let answer: (outcome: Outcome) => void = () => {};
+      const replayed = queue.replay((a) => {
+        log.push(`send ${planId(a)}`);
+        return planId(a) === 'w1' ? new Promise((resolve) => (answer = resolve)) : Promise.resolve('ok');
+      });
+      await vi.waitFor(() => expect(log).toEqual(['send w1']));
+
+      const withdrawn = queue.withdraw('w1').then(() => log.push('undo'));
+      // Gone from the list at once, but an Undo sent now could overtake it.
+      expect(queue.list().map(planId)).toEqual(['p1']);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(log).toEqual(['send w1']);
+
+      answer(outcome);
+      await Promise.all([withdrawn, replayed]);
+      await queue.replay(async (a) => {
+        log.push(`send ${planId(a)}`);
+        return 'ok';
+      });
+      expect([...log].sort()).toEqual(['send p1', 'send w1', 'undo']);
+      expect(queue.list()).toEqual([]);
+    },
+  );
+
+  it('withdraws a waiting Mark done by its workout, for when that is deleted', async () => {
+    const queue = createOfflineQueue(memoryStorage());
+    const other = { ...WORKOUT, workoutId: '00000000-0000-4000-8000-000000000002' };
+    queue.add({ kind: 'workoutDone', workout: WORKOUT });
+    queue.add({ kind: 'workoutSkip', plannedId: 'w1' });
+    queue.add({ kind: 'workoutDone', workout: other });
+    await queue.withdraw(WORKOUT.workoutId);
+    // The plan's other changes stay: only the workout is gone.
+    expect(queue.list()).toMatchObject([{ kind: 'workoutSkip' }, { kind: 'workoutDone', workout: other }]);
+  });
+
+  it('waits for a Mark done being sent before its workout is deleted', async () => {
+    const queue = createOfflineQueue(memoryStorage());
+    queue.add({ kind: 'workoutDone', workout: WORKOUT });
+    let answer: (outcome: Outcome) => void = () => {};
+    const replayed = queue.replay(() => new Promise((resolve) => (answer = resolve)));
+    let withdrawn = false;
+    const done = queue.withdraw(WORKOUT.workoutId).then(() => (withdrawn = true));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(withdrawn).toBe(false);
+    answer('retry');
+    await Promise.all([done, replayed]);
+    expect(queue.list()).toEqual([]);
+  });
+
+  it('does not hold a withdrawal up for another change being sent', async () => {
+    const queue = createOfflineQueue(memoryStorage(), undefined, { actionTimeoutMs: 50 });
+    queue.add({ kind: 'confirm', planItemId: 'p1' });
+    queue.add({ kind: 'workoutDone', workout: WORKOUT });
+    let settled = false;
+    const replayed = queue.replay(() => new Promise<Outcome>(() => {})).then(() => (settled = true));
+    await queue.withdraw('w1');
+    expect(settled).toBe(false);
+    expect(queue.list().map(planId)).toEqual(['p1']);
+    await replayed;
+  });
+
   it('uses the key it is given', () => {
     const storage = memoryStorage();
     createOfflineQueue(storage, 'other-key').add({ kind: 'confirm', planItemId: 'A' });
@@ -405,6 +578,46 @@ describe('sendOrQueueWith', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it.each([
+    ['undid it', 'w1'],
+    ['deleted its workout', WORKOUT.workoutId],
+  ])('does not queue a Mark done whose call fails only after the owner %s', async (_what, withdrawn) => {
+    const queue = createOfflineQueue(memoryStorage());
+    const via = { queue, replayer: { replaySoon: vi.fn() }, online: () => true };
+    const change = { kind: 'workoutDone', workout: WORKOUT } as const;
+    let fail: (reason: Error) => void = () => {};
+    const lost = () => new Promise<object>((_, reject) => (fail = reject));
+
+    // The server had saved it, so the row said Done and offered Undo while the call was still open.
+    const first = sendOrQueueWith(via, change, lost);
+    await queue.withdraw(withdrawn);
+    fail(new TypeError('Failed to fetch'));
+    expect(await first).toBeNull();
+    expect(queue.list()).toEqual([]);
+
+    // Marked done once more after that, it waits as usual.
+    const second = sendOrQueueWith(via, change, lost);
+    fail(new TypeError('Failed to fetch'));
+    await second;
+    expect(queue.list().map(planId)).toEqual(['w1']);
+  });
+
+  it('queues a second change to a planned workout behind the one that waits', async () => {
+    const queue = createOfflineQueue(memoryStorage());
+    const replayer = { replaySoon: vi.fn() };
+    const direct = vi.fn(async () => ({ error: undefined }));
+    queue.add({ kind: 'workoutSkip', plannedId: 'w1' });
+    const via = { queue, replayer, online: () => true };
+    expect(await sendOrQueueWith(via, { kind: 'workoutDone', workout: WORKOUT }, direct)).toBeNull();
+    expect(direct).not.toHaveBeenCalled();
+    expect(queue.list().map((a) => a.kind)).toEqual(['workoutSkip', 'workoutDone']);
+    // And a Skip behind a waiting Mark done, but nothing behind a change to another plan.
+    expect(await sendOrQueueWith(via, { kind: 'workoutSkip', plannedId: 'w1' }, direct)).toBeNull();
+    await sendOrQueueWith(via, { kind: 'workoutSkip', plannedId: 'w2' }, direct);
+    expect(direct).toHaveBeenCalledTimes(1);
+    expect(queue.list()).toHaveLength(3);
   });
 
   it('sends directly when online with nothing waiting, and queues offline', async () => {

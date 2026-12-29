@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useActionState, useState, type ReactNode } from 'react';
+import { useFormStatus } from 'react-dom';
 import { addFood, addWorkoutEntry, deleteFood, deleteWorkoutEntry, updateFood, updateWorkoutEntry } from '@/app/(app)/today/actions';
 import { carryIntoNextWeek, saveWeighIn, setCarry } from '@/app/(app)/progress/actions';
 import { ACTIVITIES } from '@/domain/activities';
@@ -11,6 +12,7 @@ import type { EntryLine as FoodLine } from '@/server/food-log';
 import { FoodLinesForm } from './food-lines-form';
 import { CloseIcon, RunIcon, TrashIcon } from './icons';
 import { MoreDetail } from './more-detail';
+import { useOfflineQueue } from './offline-queue';
 import { darkButton, dangerButton, errorText, fieldLabel, input, noteText, primaryButton, secondaryPair } from './ui';
 
 type EntryAction = (previous: EntryState, form: FormData) => Promise<EntryState>;
@@ -246,6 +248,22 @@ function EntryLine({
   );
 }
 
+/** Says when it is under way: it can wait for a change of the same workout that is being sent. */
+function DeleteButton({ name }: { name: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      aria-label={pending ? undefined : `Delete ${name}`}
+      disabled={pending}
+      className={dangerButton}
+    >
+      <TrashIcon size={18} />
+      {pending ? 'Deleting' : 'Delete'}
+    </button>
+  );
+}
+
 /** The editing state of a row: the same panel language as Add food, with Delete at its foot. */
 function EditPanel({ children, onCancel, deleteAction, id, name }: {
   children: ReactNode;
@@ -270,10 +288,7 @@ function EditPanel({ children, onCancel, deleteAction, id, name }: {
       {children}
       <form action={deleteAction} className="flex justify-center">
         <input type="hidden" name="id" value={id} />
-        <button type="submit" aria-label={`Delete ${name}`} className={dangerButton}>
-          <TrashIcon size={18} />
-          Delete
-        </button>
+        <DeleteButton name={name} />
       </form>
     </div>
   );
@@ -375,6 +390,44 @@ export function AddWorkoutForm({ defaultDay }: { defaultDay: string }) {
   );
 }
 
+/** The panel that edits or deletes a workout, in the place of its row. Not for a gym session. */
+export function WorkoutEditor({ entry, onClose }: { entry: WorkoutEntry; onClose: () => void }) {
+  const { withdraw } = useOfflineQueue();
+  const remove = async (form: FormData) => {
+    // A Mark done that made it may still wait to be sent again, and would bring it back.
+    await withdraw(entry.id);
+    await deleteWorkoutEntry(form);
+  };
+  return (
+    <EditPanel onCancel={onClose} deleteAction={remove} id={entry.id} name={entry.name}>
+      <EntryForm
+        label={`Edit ${entry.name}`}
+        action={updateWorkoutEntry}
+        submitLabel="Save"
+        onDone={onClose}
+        initial={{
+          activity: entry.activity ?? '',
+          name: entry.name,
+          // Blank keeps an estimate an estimate, so new minutes work it out again.
+          kcal: entry.isEstimate ? '' : String(entry.kcal),
+          minutes: String(entry.minutes),
+          day: entry.day,
+        }}
+        extra={<input type="hidden" name="id" value={entry.id} />}
+      >
+        {(field, shows, values) => (
+          <WorkoutFields
+            field={field}
+            shows={shows}
+            activity={values.activity ?? ''}
+            estimate={entry.isEstimate ? entry.kcal : undefined}
+          />
+        )}
+      </EntryForm>
+    </EditPanel>
+  );
+}
+
 export function WorkoutRow({ entry, unit }: { entry: WorkoutEntry; unit: EnergyUnit }) {
   const [editing, setEditing] = useState(false);
   const line = {
@@ -390,32 +443,7 @@ export function WorkoutRow({ entry, unit }: { entry: WorkoutEntry; unit: EnergyU
       {entry.gymSessionId !== null ? (
         <EntryLine {...line} href={`/gym/${entry.gymSessionId}`} />
       ) : editing ? (
-        <EditPanel onCancel={() => setEditing(false)} deleteAction={deleteWorkoutEntry} id={entry.id} name={entry.name}>
-          <EntryForm
-            label={`Edit ${entry.name}`}
-            action={updateWorkoutEntry}
-            submitLabel="Save"
-            onDone={() => setEditing(false)}
-            initial={{
-              activity: entry.activity ?? '',
-              name: entry.name,
-              // Blank keeps an estimate an estimate, so new minutes work it out again.
-              kcal: entry.isEstimate ? '' : String(entry.kcal),
-              minutes: String(entry.minutes),
-              day: entry.day,
-            }}
-            extra={<input type="hidden" name="id" value={entry.id} />}
-          >
-            {(field, shows, values) => (
-              <WorkoutFields
-                field={field}
-                shows={shows}
-                activity={values.activity ?? ''}
-                estimate={entry.isEstimate ? entry.kcal : undefined}
-              />
-            )}
-          </EntryForm>
-        </EditPanel>
+        <WorkoutEditor entry={entry} onClose={() => setEditing(false)} />
       ) : (
         <EntryLine {...line} onOpen={() => setEditing(true)} />
       )}

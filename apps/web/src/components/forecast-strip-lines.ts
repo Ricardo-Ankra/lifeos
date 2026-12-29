@@ -107,6 +107,46 @@ export function projectedLine(f: WeekForecast, unit: EnergyUnit): StripLine | nu
   return { label: 'Projected', text: againstTarget(f.projected, f.targetDeficit, unit) };
 }
 
+/** How much more the day may eat once its workouts to come are logged. Only for a week with a balance. */
+const moreToEat = (f: WeekForecast, withPlanned: WeekForecast, dayIndex: number) =>
+  withPlanned.days[dayIndex].goalIntake - f.days[dayIndex].goalIntake;
+
+/**
+ * Under Projected: what the week would come to with its workouts to come done. `withPlanned` is
+ * the forecast with them added. Fat loss says where the week would land; maintenance and gain
+ * say how much more there would be to eat. Null without Projected, or with nothing to add.
+ */
+export function plannedLine(f: WeekForecast, withPlanned: WeekForecast, unit: EnergyUnit): StripLine | null {
+  const projected = projectedLine(f, unit);
+  if (!projected) return null;
+  const label = 'With your planned workouts';
+  if (hasBalance(f)) {
+    const more = f.days.reduce((total, _, i) => total + moreToEat(f, withPlanned, i), 0);
+    if (figure(more, unit) === '0') return null;
+    return { label, text: `about ${withUnit(more, unit)} more to eat this week` };
+  }
+  const text = againstTarget(withPlanned.projected, withPlanned.targetDeficit, unit);
+  return text === projected.text ? null : { label, text };
+}
+
+/**
+ * Under a day's target on maintenance and gain: what its workouts to come would add to it.
+ * `workouts` is how many the day still has.
+ */
+export function plannedDayText(
+  f: WeekForecast,
+  withPlanned: WeekForecast,
+  dayIndex: number,
+  workouts: number,
+  unit: EnergyUnit,
+): string | null {
+  if (!hasBalance(f) || workouts === 0) return null;
+  const more = moreToEat(f, withPlanned, dayIndex);
+  if (figure(more, unit) === '0') return null;
+  const done = workouts === 1 ? 'your workout is done' : 'your workouts are done';
+  return `About ${withUnit(more, unit)} more to eat once ${done}`;
+}
+
 /** Whether a light day rated As logged counts at the minimum (always, but for fat loss) or at a target above it. */
 const countsAtMinimum = (f: WeekForecast) => hasBalance(f) || f.minimumKcal > f.goalIntake;
 

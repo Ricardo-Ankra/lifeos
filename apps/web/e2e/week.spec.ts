@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { addDays } from '../src/domain/dates';
 import { setProfile } from './profile';
 
 test.use({ storageState: 'e2e/.auth/owner.json' });
@@ -126,12 +127,12 @@ test('plans a meal on two days and copies the week', async ({ page }) => {
   await expect(planned(page, 'Breakfast')).toHaveCount(1);
 
   // A week ahead of that is empty, so it offers last week's plan.
-  await expect(page.getByRole('button', { name: 'Copy last week' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: "Copy last week's meals" })).toHaveCount(0);
   const first = page.url();
   await page.getByRole('link', { name: 'Next week' }).click();
   await expect(page).not.toHaveURL(first);
-  await page.getByRole('button', { name: 'Copy last week' }).click();
-  await expect(page.getByRole('button', { name: 'Copy last week' })).toHaveCount(0);
+  await page.getByRole('button', { name: "Copy last week's meals" }).click();
+  await expect(page.getByRole('button', { name: "Copy last week's meals" })).toHaveCount(0);
   await expect(planned(page, 'Breakfast')).toHaveCount(1);
   const copied = page.url();
 
@@ -242,6 +243,250 @@ test('confirms, skips and undoes a planned meal on a past day', async ({ page })
   await expect(row).toHaveCount(0);
 });
 
+const SESSION = 'Week test legs';
+
+/** A finished gym session of 40 minutes today, so the Week tab has one to plan from. */
+async function logSession(page: Page) {
+  await page.goto('/gym');
+  await page.getByRole('button', { name: 'Start empty' }).click();
+  await page.getByLabel('Session name').fill(SESSION);
+  await page.getByRole('button', { name: 'Add exercise' }).click();
+  await page.getByRole('button', { name: 'Back squat', exact: true }).click();
+  await page.getByLabel('Back squat set 1 weight (kg)').fill('80');
+  await page.getByLabel('Back squat set 1 reps').fill('5');
+  await page.getByRole('checkbox', { name: 'Back squat set 1 done' }).check();
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await page.getByLabel('Minutes').fill('40');
+  await page.getByRole('button', { name: 'Save session' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+}
+
+async function deleteLoggedSession(page: Page) {
+  await page.goto('/today');
+  await page.getByRole('listitem').filter({ hasText: SESSION }).getByRole('link').click();
+  await page.getByRole('button', { name: 'Delete session' }).click();
+  await page.getByRole('button', { name: 'Delete for good' }).click();
+  await expect(page).toHaveURL(/\/today(\?|$)/);
+}
+
+const workoutsPanel = (page: Page) => page.getByRole('region', { name: 'Workouts' });
+const workoutRows = (page: Page) => workoutsPanel(page).getByRole('listitem');
+const workoutRow = (page: Page, name: string) => workoutRows(page).filter({ hasText: name });
+const workoutForm = (page: Page) => page.getByRole('form', { name: 'Add a workout' });
+/** The strip's line for the week with its planned workouts done. */
+const plannedForecast = (page: Page) =>
+  page.getByRole('region', { name: 'Week forecast' }).locator('dt:text-is("With your planned workouts") + dd');
+/** A week's days carry the mark when their label ends in "workout". */
+const marked = /, workout$/;
+
+async function openWorkoutForm(page: Page) {
+  await workoutsPanel(page).getByRole('button', { name: 'Add a workout' }).click();
+  await expect(workoutForm(page)).toBeVisible();
+}
+
+/** A full tap target at 360 px. */
+async function expectTapTarget(target: Locator) {
+  const box = await target.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(44);
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+}
+
+/** The estimate the blank burn field offers, once it shows one. */
+async function estimateShown(form: Locator): Promise<number> {
+  const field = form.getByLabel('Burnt (kcal)');
+  await expect(field).toHaveAttribute('placeholder', /^about \d+$/);
+  return Number((await field.getAttribute('placeholder'))?.replace('about ', ''));
+}
+
+/** The burn a row shows, in kcal. */
+const burnOf = async (row: Locator) => Number(/about ([\d,]+) kcal/.exec(await row.innerText())?.[1].replace(/,/g, ''));
+
+/** Removes every planned workout of the shown week. */
+async function removeWorkouts(page: Page) {
+  for (let day = 0; day < 7; day++) {
+    await openDay(page, day);
+    const rows = workoutRows(page);
+    while ((await rows.count()) > 0) {
+      const before = await rows.count();
+      await rows.first().getByRole('button', { name: /^More for / }).click();
+      await rows.first().getByRole('button', { name: 'Remove' }).click();
+      await expect(rows).toHaveCount(before - 1);
+    }
+  }
+}
+
+test('plans workouts on two days, changes one, and copies the week', async ({ page }) => {
+  test.slow(); // many page loads and saves
+  await setProfile(page);
+  await logSession(page);
+  await openNextWeek(page);
+  const monday = new URL(page.url()).searchParams.get('start') as string;
+  await expect(workoutsPanel(page)).toContainText('Nothing planned.');
+  await expect(dayLinks(page).nth(0)).not.toHaveAccessibleName(marked);
+  await expect(plannedForecast(page)).toHaveCount(0);
+
+  await openWorkoutForm(page);
+  const form = workoutForm(page);
+  const choice = form.getByRole('combobox', { name: 'Workout', exact: true });
+  await choice.selectOption({ label: 'Something else' });
+  await expect(form.getByLabel('Minutes')).toHaveValue('');
+  await choice.selectOption({ label: SESSION });
+  await expect(form.getByLabel('Minutes')).toHaveValue('40');
+  await expect(form.getByRole('radio', { name: 'Normal' })).toBeChecked();
+  // Its burn was estimated, so the field stays blank and offers the estimate.
+  await expect(form.getByLabel('Burnt (kcal)')).toHaveValue('');
+  await estimateShown(form);
+  await expectTapTarget(choice);
+  const chips = form.getByRole('group', { name: 'Days' }).getByRole('checkbox');
+  await expect(chips).toHaveCount(7);
+  for (const chip of await chips.all()) await expectTapTarget(chip);
+  // The open day is ticked already.
+  await expect(form.getByRole('checkbox', { name: /^Monday/ })).toBeChecked();
+  await form.getByRole('checkbox', { name: /^Wednesday/ }).check();
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(form).toHaveCount(0);
+
+  await openWorkoutForm(page);
+  await choice.selectOption({ label: 'HIIT' });
+  await form.getByLabel('Minutes').fill('30');
+  const before = await estimateShown(form);
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(form).toHaveCount(0);
+
+  await expect(workoutRows(page)).toHaveCount(2);
+  await expect(workoutRow(page, SESSION)).toContainText(/40 min · about [\d,]+ kcal/);
+  await expect(workoutRow(page, 'HIIT')).toContainText('30 min · about');
+  expect(await burnOf(workoutRow(page, 'HIIT'))).toBe(before);
+  await expect(dayLinks(page).nth(0)).toHaveAccessibleName(marked);
+  await expect(dayLinks(page).nth(1)).not.toHaveAccessibleName(marked);
+  await expect(dayLinks(page).nth(2)).toHaveAccessibleName(marked);
+  await expect(plannedForecast(page)).toHaveText(/^[\d,]+( over, against| of) [\d,]+ deficit$/);
+
+  // New minutes give a new estimate, and a new day moves it.
+  const more = workoutRow(page, 'HIIT').getByRole('button', { name: 'More for HIIT' });
+  await expectTapTarget(more);
+  await more.click();
+  await workoutRow(page, 'HIIT').getByRole('button', { name: 'Change' }).click();
+  const change = page.getByRole('form', { name: 'Change HIIT' });
+  await expect(change.getByLabel('Minutes')).toHaveValue('30');
+  await expect(change.getByLabel('Burnt (kcal)')).toHaveValue('');
+  await change.getByLabel('Minutes').fill('45');
+  await change.getByLabel('Day', { exact: true }).fill(addDays(monday, 1));
+  await change.getByRole('button', { name: 'Save' }).click();
+  await expect(workoutRows(page)).toHaveCount(1);
+  await openDay(page, 1);
+  await expect(workoutRow(page, 'HIIT')).toContainText('45 min');
+  expect(await burnOf(workoutRow(page, 'HIIT'))).toBeGreaterThan(before);
+  await expect(dayLinks(page).nth(1)).toHaveAccessibleName(marked);
+
+  // One week on is empty, so it offers last week's workouts.
+  const copy = page.getByRole('button', { name: "Copy last week's workouts" });
+  await expect(copy).toHaveCount(0);
+  const first = page.url();
+  await page.getByRole('link', { name: 'Next week' }).click();
+  await expect(page).not.toHaveURL(first);
+  await expect(page.getByRole('button', { name: "Copy last week's meals" })).toHaveCount(0);
+  await copy.click();
+  await expect(copy).toHaveCount(0);
+  await expect(workoutRow(page, SESSION)).toHaveCount(1);
+  await openDay(page, 1);
+  await expect(workoutRow(page, 'HIIT')).toContainText('45 min');
+  await openDay(page, 2);
+  await expect(workoutRow(page, SESSION)).toHaveCount(1);
+
+  await removeWorkouts(page);
+  await expect(plannedForecast(page)).toHaveCount(0);
+  const second = page.url();
+  await page.getByRole('link', { name: 'Previous week' }).click();
+  await expect(page).not.toHaveURL(second);
+  await removeWorkouts(page);
+  await expect(plannedForecast(page)).toHaveCount(0);
+  await deleteLoggedSession(page);
+});
+
+test('skips a workout ahead of time and undoes it', async ({ page, context }) => {
+  await setProfile(page);
+  await openNextWeek(page);
+  await openWorkoutForm(page);
+  const form = workoutForm(page);
+  await form.getByRole('combobox', { name: 'Workout', exact: true }).selectOption({ label: 'HIIT' });
+  await form.getByLabel('Minutes').fill('30');
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  const row = workoutRow(page, 'HIIT');
+  await expect(row).toHaveCount(1);
+  await expect(plannedForecast(page)).toHaveText(/\d/);
+
+  await row.getByRole('button', { name: 'More for HIIT' }).click();
+  await row.getByRole('button', { name: 'Skip' }).click();
+  await expect(row.getByText('Skipped', { exact: true })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'More for HIIT' })).toHaveCount(0);
+  await expect(dayLinks(page).nth(0)).not.toHaveAccessibleName(marked);
+  await expect(plannedForecast(page)).toHaveCount(0);
+
+  const undo = row.getByRole('button', { name: 'Undo skipping HIIT' });
+  await expectTapTarget(undo);
+  await undo.click();
+  await expect(row.getByText('Skipped', { exact: true })).toHaveCount(0);
+  await expect(dayLinks(page).nth(0)).toHaveAccessibleName(marked);
+  await expect(plannedForecast(page)).toHaveText(/\d/);
+
+  // Without a connection the skip waits on the phone, and the row takes nothing else until it is sent.
+  await row.getByRole('button', { name: 'More for HIIT' }).click();
+  await context.setOffline(true);
+  await expect(row.getByRole('button', { name: 'Change' })).toBeDisabled();
+  await expect(row.getByRole('button', { name: 'Remove' })).toBeDisabled();
+  await row.getByRole('button', { name: 'Skip' }).click();
+  await expect(row.getByText('waiting to sync')).toBeVisible();
+  await expect(row.getByRole('button')).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(row.getByText('Skipped', { exact: true })).toBeVisible();
+  await expect(row.getByText('waiting to sync')).toHaveCount(0);
+  await row.getByRole('button', { name: 'Undo' }).click();
+  await expect(row.getByText('Skipped', { exact: true })).toHaveCount(0);
+
+  await removeWorkouts(page);
+});
+
+test('keeps what was typed when a planned workout is refused', async ({ page }) => {
+  await setProfile(page);
+  await openNextWeek(page);
+  await openWorkoutForm(page);
+  const form = workoutForm(page);
+  await form.getByRole('combobox', { name: 'Workout', exact: true }).selectOption({ label: 'Something else' });
+  // Everything that is wrong is said at once, each under its own field.
+  await form.getByRole('checkbox', { name: /^Monday/ }).uncheck();
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(form.getByRole('alert')).toHaveText([
+    'Enter a name, or choose an activity.',
+    'Duration must be from 1 to 1,440 minutes.',
+    'Enter the energy.',
+    'Choose from 1 to 7 days.',
+  ]);
+
+  await form.getByLabel('Name').fill('Padel');
+  await form.getByLabel('Minutes').fill('60');
+  await form.getByRole('checkbox', { name: /^Monday/ }).check();
+  await form.getByRole('checkbox', { name: /^Wednesday/ }).check();
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(form.getByRole('alert')).toHaveText('Enter the energy.');
+  await expect(form.getByLabel('Name')).toHaveValue('Padel');
+  await expect(form.getByRole('checkbox', { name: /^Monday/ })).toBeChecked();
+  await expect(form.getByRole('checkbox', { name: /^Wednesday/ })).toBeChecked();
+
+  // A refusal from the server keeps it all as well.
+  const long = 'P'.repeat(201);
+  await form.getByLabel('Name').fill(long);
+  await form.getByLabel('Burnt (kcal)').fill('400');
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(form.getByRole('alert')).toHaveText('Keep the name to 200 characters.');
+  await expect(form.getByLabel('Name')).toHaveValue(long);
+  await expect(form.getByLabel('Minutes')).toHaveValue('60');
+  await expect(form.getByLabel('Burnt (kcal)')).toHaveValue('400');
+  await expect(form.getByRole('checkbox', { name: /^Wednesday/ })).toBeChecked();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(workoutRows(page)).toHaveCount(0);
+});
+
 test('stops at the window edge', async ({ page }) => {
   await setProfile(page);
   await page.goto('/week');
@@ -266,11 +511,15 @@ test('disables planning while offline', async ({ page, context }) => {
   await ensureMeal(page);
   await openNextWeek(page);
   const add = slot(page, 'Breakfast').getByRole('button', { name: 'Add to Breakfast' });
+  const addWorkout = workoutsPanel(page).getByRole('button', { name: 'Add a workout' });
   await expect(add).toBeEnabled();
+  await expect(addWorkout).toBeEnabled();
   await context.setOffline(true);
   await expect(page.getByText("You're offline. This needs a connection.")).toHaveCount(1);
   await expect(add).toBeDisabled();
+  await expect(addWorkout).toBeDisabled();
   await context.setOffline(false);
   await expect(add).toBeEnabled();
+  await expect(addWorkout).toBeEnabled();
   await expect(page.getByText("You're offline. This needs a connection.")).toHaveCount(0);
 });

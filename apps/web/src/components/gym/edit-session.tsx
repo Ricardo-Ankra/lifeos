@@ -10,7 +10,7 @@ import { dayHref } from '../day-arrows';
 import { settleWithin } from '../offline-queue';
 import { dangerButton, darkButton, errorText, fieldLabel, input, noteText, pagePad, panel } from '../ui';
 import { useOnline } from '../use-online';
-import { OfflineNote } from '../week/plan-slot';
+import { OfflineNote } from '../week/plan-parts';
 import { Confirm } from './confirm';
 import { changeDraft, fromFinished } from './draft';
 import { GymHeader } from './gym-header';
@@ -150,7 +150,7 @@ function SessionEditor({
             autoFocus={kept}
             disabled={off || pending !== null}
             onClick={() => setAsking(true)}
-            className={`${dangerButton} self-center disabled:cursor-not-allowed disabled:opacity-55`}
+            className={`${dangerButton} self-center`}
           >
             Delete session
           </button>

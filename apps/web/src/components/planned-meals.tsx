@@ -10,7 +10,8 @@ import type { PlanItemView } from '@/server/plan';
 import { EnergyText } from './energy-text';
 import { useOfflineQueue } from './offline-queue';
 import { errorText, panel, primaryPair, secondaryPair, sectionTitle } from './ui';
-import { OfflineNote, PlanItemPanel, WaitingToSync } from './week/plan-slot';
+import { OfflineNote, WaitingToSync } from './week/plan-parts';
+import { PlanItemPanel } from './week/plan-slot';
 import { useOnline } from './use-online';
 
 function PlannedRow({

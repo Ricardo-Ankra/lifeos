@@ -5,7 +5,8 @@ import { bestsOf, mergeBests, type Bests, type ExerciseKind, type SetFigures } f
 export type GymExercise = { id: string; name: string; kind: ExerciseKind };
 export type SessionExercise = { exercise: GymExercise; sets: SetFigures[] };
 export type SessionRecord = { id: string; name: string; day: Day; startedAt: string; exercises: SessionExercise[] };
-export type FinishedSession = SessionRecord & { minutes: number; hard: boolean; kcal?: number }; // kcal left out: estimate
+/** `kcal` left out means estimate it. `plannedId` is the plan it was started from. */
+export type FinishedSession = SessionRecord & { minutes: number; hard: boolean; kcal?: number; plannedId?: string };
 export type EarlierBest = { exercise: GymExercise; set: SetFigures; day: Day };
 export type BookExercise = GymExercise & {
   last: { id: string; day: Day; startedAt: string; sets: SetFigures[] } | null; // id: the session's, to break ties

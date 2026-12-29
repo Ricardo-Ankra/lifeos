@@ -213,7 +213,7 @@ function NotForMe({ dishId, online }: { dishId: string; online: boolean }) {
         type="button"
         disabled={pending || !online}
         onClick={() => run(true)}
-        className={`${quietButton} self-start ring-[1.5px] ring-line ring-inset disabled:cursor-not-allowed disabled:opacity-55`}
+        className={`${quietButton} self-start ring-[1.5px] ring-line ring-inset`}
       >
         Not for me
       </button>

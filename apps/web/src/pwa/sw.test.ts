@@ -37,6 +37,8 @@ const signIn = () => answer('sign in', { redirected: true });
 /** The worker in a sandbox: `saved` is its cache by address, and `fetch` is the network. */
 function startWorker() {
   const saved = new Map<string, { body: string; kind: Kind }>();
+  // What an older version of the worker saved under another name. It goes once this one takes over.
+  const older = new Map<string, { body: string; kind: Kind }>();
   const storage = { full: false, lookupMs: 0 };
   const fetch = vi.fn<(request: Asked | string) => Promise<Answer>>();
   const listeners = new Map<string, (event: unknown) => void>();
@@ -60,19 +62,43 @@ function startWorker() {
     },
     keys: async (key: Asked | string, options?: { ignoreSearch?: boolean }) =>
       find(key, options?.ignoreSearch).map((url) => ({ url })),
+    add: async (path: string) => {
+      const response = await fetch(path);
+      if (!response.ok) throw new TypeError('Request failed');
+      await cache.put(path, response);
+    },
   };
+  const matchAnywhere = async (key: Asked | string, options?: { ignoreSearch?: boolean }) => {
+    const held = older.get(absolute(key));
+    return (await match(key, options)) ?? (held && answer(held.body, held.kind));
+  };
+  const skipWaiting = vi.fn();
 
   vm.runInNewContext(source, {
     self: {
       location: new URL(`${ORIGIN}/sw.js`),
       addEventListener: (type: string, listener: (event: unknown) => void) => listeners.set(type, listener),
+      skipWaiting,
     },
-    caches: { open: async () => cache, match },
+    caches: { open: async () => cache, match: matchAnywhere },
     fetch,
     URL,
     // Read on each call, so they are the fake ones.
     setTimeout: (...args: Parameters<typeof setTimeout>) => setTimeout(...args),
   });
+
+  /** Installs the worker, and says how that stands. It takes over from the old one only once `installed`. */
+  const install = () => {
+    const state = { installed: false, failed: false };
+    listeners.get('install')!({
+      waitUntil: (work: Promise<unknown>) =>
+        void work.then(
+          () => (state.installed = true),
+          () => (state.failed = true),
+        ),
+    });
+    return state;
+  };
 
   const ids = new Map<object, string>();
   /** Opens a page. `body` is what it has been answered with so far, and `kept` what the worker stays alive for. */
@@ -106,11 +132,22 @@ function startWorker() {
     return said;
   };
   const copyOf = (path: string) => saved.get(`${ORIGIN}${path}`)?.body;
-  const save = (path: string, body: string) =>
-    saved.set(`${ORIGIN}${path}`, { body, kind: { ok: true, redirected: false, type: 'basic' } });
+  const save = (path: string, body: string, cacheOf = saved) =>
+    cacheOf.set(`${ORIGIN}${path}`, { body, kind: { ok: true, redirected: false, type: 'basic' } });
 
   save('/offline', 'offline page');
-  return { fetch, open, ask, copyOf, save, storage, savedCount: () => saved.size };
+  return {
+    fetch,
+    install,
+    skipWaiting,
+    open,
+    ask,
+    copyOf,
+    save,
+    saveInOlder: (path: string, body: string) => save(path, body, older),
+    storage,
+    savedCount: () => saved.size,
+  };
 }
 
 const after = (ms: number, response: Answer) => () =>
@@ -120,6 +157,9 @@ const noConnection = async () => {
   throw new TypeError('Failed to fetch');
 };
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+/** The network by address: the worker asks with a path for what it fetches itself, and with a request for a page opened. */
+const pathOf = (request: Asked | string) =>
+  typeof request === 'string' ? request : request.url.slice(ORIGIN.length);
 
 let worker: ReturnType<typeof startWorker>;
 beforeEach(() => {
@@ -128,6 +168,91 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('installing', () => {
+  const html = '<script src="/_next/static/chunks/a.js" async=""></script>';
+  const file = '/_next/static/chunks/a.js';
+  type Network = () => Promise<Answer>;
+  const network = (over: Record<string, Network> = {}) =>
+    worker.fetch.mockImplementation(async (request) => {
+      const path = pathOf(request);
+      if (over[path]) return over[path]();
+      return answer(path === '/gym' ? html : `new ${path}`);
+    });
+  beforeEach(() => worker.save('/gym', 'saved'));
+
+  it('saves the offline page, and the session screen with its files', async () => {
+    network();
+    const worked = worker.install();
+    await wait(0);
+    expect(worked).toEqual({ installed: true, failed: false });
+    expect(worker.skipWaiting).toHaveBeenCalledTimes(1);
+    expect(worker.copyOf('/offline')).toBe('new /offline');
+    expect(worker.copyOf('/gym')).toBe(html);
+    expect(worker.copyOf(file)).toBe(`new ${file}`);
+  });
+
+  it.each<[string, Record<string, Network>]>([
+    ['cannot be reached', { '/gym': noConnection }],
+    ['redirects to sign in', { '/gym': async () => signIn() }],
+    ['is an error', { '/gym': async () => answer('error', { ok: false }) }],
+    ['misses a file', { [file]: async () => answer('not found', { ok: false }) }],
+    ['loses the connection on a file', { [file]: noConnection }],
+  ])('goes on, with the old session screen kept, when the new one %s', async (_, over) => {
+    network(over);
+    const worked = worker.install();
+    await wait(0);
+    expect(worked).toEqual({ installed: true, failed: false });
+    expect(worker.skipWaiting).toHaveBeenCalledTimes(1);
+    expect(worker.copyOf('/offline')).toBe('new /offline');
+    expect(worker.copyOf('/gym')).toBe('saved');
+  });
+
+  it.each([
+    ['the session screen', '/gym'],
+    ['one of its files', file],
+  ])('waits no more than 10 seconds for %s', async (_, path) => {
+    network({ [path]: never });
+    const worked = worker.install();
+    await wait(9999);
+    expect(worked.installed).toBe(false);
+    await wait(1);
+    expect(worked).toEqual({ installed: true, failed: false });
+    expect(worker.skipWaiting).toHaveBeenCalledTimes(1);
+    expect(worker.copyOf('/gym')).toBe('saved');
+  });
+
+  it('goes on when the phone has no room for the session screen', async () => {
+    network({
+      '/gym': async () => {
+        worker.storage.full = true;
+        return answer(html);
+      },
+    });
+    const worked = worker.install();
+    await wait(0);
+    expect(worked).toEqual({ installed: true, failed: false });
+    expect(worker.copyOf('/offline')).toBe('new /offline');
+    expect(worker.copyOf('/gym')).toBe('saved');
+  });
+
+  it('fails without the offline page', async () => {
+    network({ '/offline': noConnection });
+    const worked = worker.install();
+    await wait(10_000);
+    expect(worked).toEqual({ installed: false, failed: true });
+    expect(worker.skipWaiting).not.toHaveBeenCalled();
+  });
+
+  it('saves the files again when only an older cache has them, as that one is about to go', async () => {
+    worker.saveInOlder(file, 'old file');
+    network();
+    worker.install();
+    await wait(0);
+    expect(worker.copyOf('/gym')).toBe(html);
+    expect(worker.copyOf(file)).toBe(`new ${file}`);
+  });
 });
 
 describe('the session screen', () => {
@@ -288,24 +413,66 @@ describe('the session screen', () => {
     expect(page.body).toBe('offline page');
   });
 
-  it('opens a refused session from the plain copy, and saves none of its own', async () => {
-    worker.save('/gym', 'saved');
-    worker.fetch.mockImplementation(never);
-    const slow = worker.open('/gym?fix=abc');
-    await wait(4000);
-    expect(slow.body).toBe('saved');
+  describe.each([
+    ['a planned session', '/gym?plan=abc&name=Legs'],
+    ['a refused session', '/gym?fix=abc'],
+  ])('for %s', (_, path) => {
+    /** `own` answers the address opened, and `plain` the plain one the worker asks for itself. */
+    const site = (own: () => Promise<Answer>, plain: () => Promise<Answer>) =>
+      worker.fetch.mockImplementation((request) => (pathOf(request) === '/gym' ? plain() : own()));
+    beforeEach(() => worker.save('/gym', 'saved'));
 
-    worker.fetch.mockImplementation(noConnection);
-    const offline = worker.open('/gym?fix=abc');
-    await wait(0);
-    expect(offline.body).toBe('saved');
+    it('opens from the plain copy on a weak signal, and without one', async () => {
+      worker.fetch.mockImplementation(never);
+      const slow = worker.open(path);
+      await wait(4000);
+      expect(slow.body).toBe('saved');
 
-    worker.fetch.mockImplementation(after(0, answer('fix')));
-    const online = worker.open('/gym?fix=abc');
-    await wait(0);
-    expect(online.body).toBe('fix');
-    expect(worker.copyOf('/gym')).toBe('saved');
-    expect(worker.copyOf('/gym?fix=abc')).toBeUndefined();
+      worker.fetch.mockImplementation(noConnection);
+      const offline = worker.open(path);
+      await wait(0);
+      expect(offline).toEqual({ body: 'saved', kept: 0 });
+    });
+
+    it('renews the plain copy behind the answer, and saves nothing of its own', async () => {
+      site(after(0, answer('its own')), after(3000, answer('new')));
+      const page = worker.open(path);
+      await wait(2999);
+      expect(page).toEqual({ body: 'its own', kept: 1 });
+      expect(worker.copyOf('/gym')).toBe('saved');
+      await wait(1);
+      expect(page).toEqual({ body: 'its own', kept: 0 });
+      expect(worker.copyOf('/gym')).toBe('new');
+      expect(worker.copyOf(path)).toBeUndefined();
+    });
+
+    it('renews the plain copy also when the answer came too late to be shown', async () => {
+      site(after(9000, answer('its own')), async () => answer('new'));
+      const page = worker.open(path);
+      await wait(9000);
+      expect(page).toEqual({ body: 'saved', kept: 0 });
+      expect(worker.copyOf('/gym')).toBe('new');
+    });
+
+    it.each([
+      ['cannot be reached', noConnection],
+      ['redirects to sign in', async () => signIn()],
+      ['is an error', async () => answer('error', { ok: false })],
+    ])('keeps the old copy when the plain one %s', async (_why, plain) => {
+      site(after(0, answer('its own')), plain);
+      const page = worker.open(path);
+      await wait(0);
+      expect(page).toEqual({ body: 'its own', kept: 0 });
+      expect(worker.copyOf('/gym')).toBe('saved');
+    });
+
+    it('asks for nothing more once signed out', async () => {
+      site(after(0, redirect()), after(0, answer('new')));
+      const page = worker.open(path);
+      await wait(0);
+      expect(page).toEqual({ body: 'redirect', kept: 0 });
+      expect(worker.fetch).toHaveBeenCalledTimes(1);
+    });
   });
 
   it.each(['/gym?day=2026-12-20', '/gym/abc'])('needs a connection for %s', async (path) => {

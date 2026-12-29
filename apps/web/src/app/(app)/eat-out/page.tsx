@@ -10,7 +10,7 @@ import { FindRestaurant } from '@/components/eat-out/find-restaurant';
 import { LibraryHeader } from '@/components/library-header';
 import { ProfileGate } from '@/components/profile-gate';
 import { pagePad, sectionTitle } from '@/components/ui';
-import { OfflineNote } from '@/components/week/plan-slot';
+import { OfflineNote } from '@/components/week/plan-parts';
 import { logDayFor, weekStartOf } from '@/domain/dates';
 import { restaurantKey } from '@/domain/dish-figures';
 import type { RestaurantView } from '@/domain/eating-out';

@@ -11,6 +11,7 @@ import {
 import { normaliseName } from '@/domain/nutrition';
 import { newBestMarks, type BestKind, type ExerciseKind, type SetFigures } from '@/domain/strength';
 import { typedNumber } from '@/domain/typed-number';
+import type { PlanAsked } from './gym-address';
 
 export type DraftSet = { weight: string; reps: string; doneAt: string | null }; // text as typed
 export type DraftExercise = { exercise: GymExercise; sets: DraftSet[] };
@@ -23,6 +24,8 @@ export type Draft = {
   startedAt: string;
   exercises: DraftExercise[];
   book: GymBook;
+  /** The plan it was started from, which it ticks off whatever it is called by then. */
+  plannedId?: string;
 };
 export type DraftAction =
   | { type: 'rename'; name: string }
@@ -63,6 +66,7 @@ export function startDraft({
   live,
   book,
   copy,
+  plan,
 }: {
   id: string;
   now: Date;
@@ -70,15 +74,17 @@ export function startDraft({
   live: boolean;
   book: GymBook;
   copy: SessionRecord | null;
+  plan?: PlanAsked;
 }): Draft {
   return {
     id,
-    name: copy?.name ?? '',
+    name: plan?.name ?? copy?.name ?? '',
     day,
     live,
     startedAt: now.toISOString(),
     exercises: (copy?.exercises ?? []).map(({ exercise, sets }) => ({ exercise, sets: sets.map((set) => asText(set)) })),
     book,
+    ...(plan ? { plannedId: plan.id } : {}),
   };
 }
 
@@ -199,7 +205,7 @@ export function toFinished(
   draft: Draft,
   { minutes, hard, kcal }: { minutes: number; hard: boolean; kcal?: number },
 ): FinishedSession {
-  const { id, day, startedAt } = draft;
+  const { id, day, startedAt, plannedId } = draft;
   return {
     id,
     name: draft.name.trim() || DEFAULT_SESSION_NAME,
@@ -214,12 +220,13 @@ export function toFinished(
     minutes,
     hard,
     ...(kcal === undefined ? {} : { kcal }),
+    ...(plannedId === undefined ? {} : { plannedId }),
   };
 }
 
 /** A finished session opened for editing, with every set ticked. */
 export function fromFinished(session: FinishedSession, book: GymBook): Draft {
-  const { id, name, day, startedAt } = session;
+  const { id, name, day, startedAt, plannedId } = session;
   // Ticked at its end, so draftStatus gives back its minutes. They may be out of range: it can be what was refused.
   const doneAt = new Date(Date.parse(startedAt) + wholeMinutes(session.minutes) * MINUTE_MS).toISOString();
   return {
@@ -230,5 +237,6 @@ export function fromFinished(session: FinishedSession, book: GymBook): Draft {
     startedAt,
     exercises: session.exercises.map(({ exercise, sets }) => ({ exercise, sets: sets.map((set) => asText(set, doneAt)) })),
     book,
+    ...(plannedId === undefined ? {} : { plannedId }),
   };
 }

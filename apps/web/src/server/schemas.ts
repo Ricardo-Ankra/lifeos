@@ -9,9 +9,18 @@ export function numberIn(min: number, max: number, message: string, opts: { minE
   return lower.max(max, message);
 }
 
+export const UNREADABLE_MESSAGE = 'That could not be read. Try again.';
+
+/** A server action receives whatever a caller sends, so an input's shape is checked before it is read. */
+export function checkRecord(input: unknown): void {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    throw new ValidationError({ form: UNREADABLE_MESSAGE });
+  }
+}
+
 export const dayString = z
   .string({ error: 'Enter a valid date.' })
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.')
+  .regex(/^(?!0000)\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.')
   .refine((d) => {
     const parsed = new Date(`${d}T00:00:00Z`);
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === d;

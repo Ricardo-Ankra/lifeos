@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addSession, emptyBook, findExercise, type FinishedSession } from '@/domain/gym-book';
+import { fromFinished, toFinished } from './draft';
 import { bookFor, createGymStore, type GymState, type GymStore } from './gym-store';
 import { BOOK_KEY, DAY, DRAFT_KEY, draftOf, finished, phoneStorage, WAITING_KEY } from './gym-test-helpers';
 
@@ -30,6 +31,64 @@ describe('what the phone keeps', () => {
     ]);
     expect(again.book?.loadedAt).toBe(5);
     expect(again).toMatchObject({ storageWorks: true, unreadable: false });
+  });
+
+  it('keeps the plan of a session in progress and of a waiting one after the app is closed', () => {
+    const storage = phoneStorage();
+    const store = createGymStore(storage);
+    store.finish(finished('a', { plannedId: 'p1' }));
+    store.finish(finished('b', { plannedId: 'p2' }));
+    store.refuse('b', 'No.');
+    store.start({ ...draftOf('c'), plannedId: 'p3' });
+    store.change({ type: 'rename', name: 'Push' });
+
+    const again = createGymStore(storage);
+    expect(again.getState()).toEqual(store.getState());
+    expect(again.getState().draft).toMatchObject({ id: 'c', name: 'Push', plannedId: 'p3' });
+    expect(again.getState().waiting.map((w) => w.session.plannedId)).toEqual(['p1', 'p2']);
+    // The refused one, corrected as the screen does it.
+    const draft = fromFinished(again.getState().waiting[1].session, emptyBook(DAY));
+    expect(again.correct(toFinished(draft, { minutes: 30, hard: false }))).toBe(true);
+    expect(createGymStore(storage).getState().waiting[1]).toEqual({
+      session: finished('b', { plannedId: 'p2', minutes: 30 }),
+      refused: null,
+    });
+  });
+
+  it('opens a session in progress and a waiting one kept before plans existed', () => {
+    const exercise = '{"id":"bench","name":"Bench press","kind":"weighted"}';
+    const start = '"day":"2026-12-16","startedAt":"2026-12-16T11:00:00.000Z"';
+    const storage = phoneStorage({
+      [DRAFT_KEY]:
+        `{"v":1,"draft":{"id":"a","name":"Chest",${start},"live":true,` +
+        `"exercises":[{"exercise":${exercise},"sets":[{"weight":"80","reps":"5","doneAt":"2026-12-16T11:10:00.000Z"}]}],` +
+        '"book":{"upTo":"2026-12-16","starts":[],"exercises":[]}}}',
+      [WAITING_KEY]:
+        `{"v":1,"waiting":[{"session":{"id":"b","name":"Session b",${start},` +
+        `"exercises":[{"exercise":${exercise},"sets":[{"weightKg":80,"reps":5}]}],"minutes":60,"hard":false},"refused":null}]}`,
+    });
+    const store = createGymStore(storage);
+    expect(store.getState()).toMatchObject({ unreadable: false, storageWorks: true });
+    expect(store.getState().waiting).toEqual([{ session: finished('b'), refused: null }]);
+    const draft = store.getState().draft!;
+    expect(draft).toMatchObject({ id: 'a', name: 'Chest' });
+
+    const session = toFinished(draft, { minutes: 60, hard: false });
+    expect(session).toEqual(finished('a', { name: 'Chest' }));
+    store.finish(session);
+    expect(store.getState().draft).toBeNull();
+    expect(waitingIds(createGymStore(storage).getState())).toEqual(['b', 'a']);
+  });
+
+  it.each([5, null, { id: 'p1' }])('drops a plan id that is not text (%j), and keeps the session', (plannedId) => {
+    const storage = phoneStorage({
+      [DRAFT_KEY]: stored('draft', { ...draftOf('a'), plannedId }),
+      [WAITING_KEY]: stored('waiting', [{ session: { ...finished('b'), plannedId }, refused: null }]),
+    });
+    const { draft, waiting, unreadable } = createGymStore(storage).getState();
+    expect(unreadable).toBe(false);
+    expect(draft).toStrictEqual(draftOf('a'));
+    expect(waiting).toStrictEqual([{ session: finished('b'), refused: null }]);
   });
 
   it('keeps one session in progress at a time', () => {
@@ -128,6 +187,17 @@ describe('what the phone keeps', () => {
     store.sent(saved('a'), bookWith(finished('a')), 7);
     expect(store.getState()).toMatchObject({ waiting: [], results: { a: saved('a') }, book: { loadedAt: 7 } });
     expect(createGymStore(storage).getState()).toMatchObject({ waiting: [], results: {}, book: { loadedAt: 7 } });
+  });
+
+  it('keeps which plan a sent session came from, and when the server answered', () => {
+    const store = createGymStore(phoneStorage());
+    store.finish(finished('a', { plannedId: 'p1' }));
+    store.finish(finished('b'));
+    store.sent(saved('a'), bookWith(finished('a')), 7);
+    store.sent(saved('b'), bookWith(finished('b')), 8);
+    const { a, b } = store.getState().results;
+    expect(a).toEqual({ ...saved('a'), plannedId: 'p1', answeredAt: 7 });
+    expect(b).toEqual({ ...saved('b'), plannedId: undefined, answeredAt: 8 });
   });
 
   it('keeps the same state until something changes, and tells subscribers only then', () => {

@@ -5,11 +5,13 @@ import type { SavedSession } from '@/server/gym-sessions';
 import { changeDraft, type Draft, type DraftAction } from './draft';
 
 export type Waiting = { session: FinishedSession; refused: string | null };
+/** A session sent this visit. With `answeredAt`, by the server's clock, a page can tell whether it was drawn since. */
+export type SentSession = SavedSession & { plannedId?: string; answeredAt: number };
 export type GymState = {
   draft: Draft | null;
   waiting: Waiting[];
   book: { book: GymBook; loadedAt: number } | null;
-  results: Record<string, SavedSession>; // this visit only
+  results: Record<string, SentSession>; // this visit only
   storageWorks: boolean;
   unreadable: boolean;
 };
@@ -81,6 +83,14 @@ const isDraftSet = (v: unknown) =>
 const isDraft = (v: unknown) =>
   isFields(v) && isSession(v, isDraftSet) && typeof v.live === 'boolean';
 
+/** A plan id that is not text is dropped, and never the session. One kept from before plans existed has none. */
+function withPlanIdRead<T extends { plannedId?: unknown }>(session: T): T {
+  if (session.plannedId === undefined || isText(session.plannedId)) return session;
+  const kept = { ...session };
+  delete kept.plannedId;
+  return kept;
+}
+
 function readWaiting(v: unknown): Waiting | null {
   if (!isFields(v) || !isTextOrNull(v.refused) || !isFields(v.session) || !isSession(v.session)) return null;
   const { minutes, kcal, hard } = v.session;
@@ -88,7 +98,7 @@ function readWaiting(v: unknown): Waiting | null {
   const isFigure = (figure: unknown) => figure === null || isNumber(figure);
   if (typeof hard !== 'boolean' || !isFigure(minutes) || (kcal !== undefined && !isFigure(kcal))) return null;
   const session = { ...v.session, minutes: minutes ?? Number.NaN, ...(kcal === null ? { kcal: Number.NaN } : {}) };
-  return { session: session as FinishedSession, refused: v.refused as string | null };
+  return { session: withPlanIdRead(session as FinishedSession), refused: v.refused as string | null };
 }
 
 /** `whole` is false when some of the text could not be read. */
@@ -107,7 +117,7 @@ function readDraft(raw: string | null): Read<Draft | null> {
   if (!raw) return { value: null, whole: true };
   const value = valueIn(raw, 'draft');
   if (!isDraft(value)) return { value: null, whole: false };
-  const draft = value as Draft;
+  const draft = withPlanIdRead(value as Draft);
   // The book only serves the marks, so a bad one does not cost the session.
   return { value: isBook(draft.book) ? draft : { ...draft, book: emptyBook(draft.day) }, whole: true };
 }
@@ -313,7 +323,14 @@ export function createGymStore(storage: Pick<Storage, 'getItem' | 'setItem' | 'r
     sent: (saved, book, loadedAt) =>
       update((s) => ({
         waiting: holds(s.waiting, saved.id) ? s.waiting.filter((w) => w.session.id !== saved.id) : s.waiting,
-        results: { ...s.results, [saved.id]: saved },
+        results: {
+          ...s.results,
+          [saved.id]: {
+            ...saved,
+            plannedId: s.waiting.find((w) => w.session.id === saved.id)?.session.plannedId,
+            answeredAt: loadedAt,
+          },
+        },
         // Loaded after the save, so it wins a tie with a book from before it.
         book: later({ book, loadedAt }, s.book),
       })),

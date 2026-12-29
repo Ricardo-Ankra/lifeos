@@ -4,22 +4,29 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { setMarkAction } from '@/app/(app)/shop/actions';
 import { confirmPlanItemAction, skipPlanItemAction } from '@/app/(app)/week/actions';
+import { markWorkoutDoneAction, skipPlannedWorkoutAction } from '@/app/(app)/week/workout-actions';
 import type { Day } from '@/domain/dates';
+import type { DoneWorkout } from '@/domain/planned-workouts';
 import { SOMETHING_WRONG } from '@/server/errors';
 
 /**
- * The few changes that may be made offline: bought and already have on the Shop tab, and
- * Confirm and Skip of a planned meal. They wait in localStorage and are sent, in order, once
- * there is a connection again.
+ * The few changes that may be made offline: bought and already have on the Shop tab, Confirm
+ * and Skip of a planned meal, and Mark done and Skip of a planned workout. They wait in
+ * localStorage and are sent, in order, once there is a connection again. A waiting Mark done
+ * holds the whole workout, so it can be saved even when its plan has gone.
  */
 export type QueuedAction =
   | { id: string; kind: 'mark'; weekStart: Day; ingredientId: string; mark: { ticked?: boolean; alreadyHave?: boolean } }
-  | { id: string; kind: 'confirm' | 'skip'; planItemId: string };
+  | { id: string; kind: 'confirm' | 'skip'; planItemId: string }
+  | { id: string; kind: 'workoutDone'; workout: DoneWorkout }
+  | { id: string; kind: 'workoutSkip'; plannedId: string };
 
 /** An action as it is queued, before it has an id. */
 export type NewQueuedAction =
   | Omit<Extract<QueuedAction, { kind: 'mark' }>, 'id'>
-  | Omit<Extract<QueuedAction, { kind: 'confirm' | 'skip' }>, 'id'>;
+  | Omit<Extract<QueuedAction, { kind: 'confirm' | 'skip' }>, 'id'>
+  | Omit<Extract<QueuedAction, { kind: 'workoutDone' }>, 'id'>
+  | Omit<Extract<QueuedAction, { kind: 'workoutSkip' }>, 'id'>;
 
 /** What sending one queued action came to: done, no longer possible, or worth trying later. */
 export type Outcome = 'ok' | 'gone' | 'retry';
@@ -27,6 +34,15 @@ export type Outcome = 'ok' | 'gone' | 'retry';
 export type OfflineQueue = {
   add(action: NewQueuedAction): QueuedAction;
   list(): QueuedAction[];
+  /**
+   * Drops every change that waits for this target, or the Mark done that would add this workout, before an
+   * Undo or a delete of what the server already has: sent again after that, a Mark done whose answer was
+   * lost would do it over. One being sent right now cannot be called back, so this settles only once it has
+   * been answered or given up on. Send the Undo or the delete after that.
+   */
+  withdraw(id: string): Promise<void>;
+  /** How often this change was withdrawn, so a call open since before then is not queued when it fails. */
+  withdrawals(change: NewQueuedAction): number;
   replay(run: (a: QueuedAction) => Promise<Outcome>): Promise<void>;
   subscribe(fn: () => void): () => void;
   /** Reads storage again, for a change another tab made; subscribers hear of any difference. */
@@ -40,10 +56,25 @@ const ACTION_TIMEOUT_MS = 30_000;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isFlag = (v: unknown) => v === undefined || typeof v === 'boolean';
 
+function isDoneWorkout(v: unknown): v is DoneWorkout {
+  return (
+    isRecord(v) &&
+    typeof v.workoutId === 'string' &&
+    typeof v.plannedId === 'string' &&
+    typeof v.day === 'string' &&
+    typeof v.name === 'string' &&
+    (v.activity === null || typeof v.activity === 'string') &&
+    typeof v.minutes === 'number' &&
+    (v.kcal === undefined || typeof v.kcal === 'number')
+  );
+}
+
 /** Only well-formed actions are kept from storage; anything else is dropped. */
 function isQueuedAction(v: unknown): v is QueuedAction {
   if (!isRecord(v) || typeof v.id !== 'string') return false;
   if (v.kind === 'confirm' || v.kind === 'skip') return typeof v.planItemId === 'string';
+  if (v.kind === 'workoutDone') return isDoneWorkout(v.workout);
+  if (v.kind === 'workoutSkip') return typeof v.plannedId === 'string';
   if (v.kind !== 'mark') return false;
   return (
     typeof v.weekStart === 'string' &&
@@ -69,6 +100,30 @@ function newId(): string {
 
 const sameLine = (a: QueuedAction, weekStart: Day, ingredientId: string) =>
   a.kind === 'mark' && a.weekStart === weekStart && a.ingredientId === ingredientId;
+
+/** What an action changes: a shopping line's ingredient, a planned meal or a planned workout. */
+function targetOf(a: NewQueuedAction): string {
+  switch (a.kind) {
+    case 'mark':
+      return a.ingredientId;
+    case 'confirm':
+    case 'skip':
+      return a.planItemId;
+    case 'workoutDone':
+      return a.workout.plannedId;
+    case 'workoutSkip':
+      return a.plannedId;
+  }
+}
+
+/** What a change can be withdrawn by: what it changes, or the workout it would add. */
+const idsOf = (a: NewQueuedAction): string[] =>
+  a.kind === 'workoutDone' ? [targetOf(a), a.workout.workoutId] : [targetOf(a)];
+
+/** Whether a change to this ingredient, planned meal or planned workout is among those waiting. */
+export function isPending(actions: QueuedAction[], id: string): boolean {
+  return actions.some((a) => targetOf(a) === id);
+}
 
 /** What `run` comes to, or `otherwise` when it throws or has not settled within `ms`. */
 export function settleWithin<T>(ms: number, run: () => Promise<T>, otherwise: T): Promise<T> {
@@ -101,6 +156,8 @@ export function createOfflineQueue(
   let lastRaw: string | null = null;
   let storageWorks = true;
   let running: Promise<void> | null = null;
+  let sending: { action: QueuedAction; settled: Promise<unknown> } | null = null;
+  const withdrawn = new Map<string, number>();
   const listeners = new Set<() => void>();
 
   const notify = () => {
@@ -165,6 +222,17 @@ export function createOfflineQueue(
     if (now.some((a) => a.id === id)) write(now.filter((a) => a.id !== id));
   };
 
+  const withdrawals = (change: NewQueuedAction) =>
+    idsOf(change).reduce((count, id) => count + (withdrawn.get(id) ?? 0), 0);
+
+  const withdraw = async (id: string): Promise<void> => {
+    withdrawn.set(id, (withdrawn.get(id) ?? 0) + 1);
+    const now = current();
+    const kept = now.filter((a) => !idsOf(a).includes(id));
+    if (kept.length < now.length) write(kept);
+    if (sending && idsOf(sending.action).includes(id)) await sending.settled;
+  };
+
   const reload = () => {
     if (load()) notify();
   };
@@ -178,7 +246,10 @@ export function createOfflineQueue(
         reload();
         const next = actions?.[0];
         if (!next) return;
-        const outcome = await settleWithin<Outcome>(actionTimeoutMs, () => run(next), 'retry');
+        const settled = settleWithin<Outcome>(actionTimeoutMs, () => run(next), 'retry');
+        sending = { action: next, settled };
+        const outcome = await settled;
+        sending = null;
         if (outcome === 'retry') return;
         remove(next.id);
       }
@@ -198,6 +269,8 @@ export function createOfflineQueue(
       if (!actions) load();
       return actions ?? [];
     },
+    withdraw,
+    withdrawals,
     replay,
     reload,
     subscribe(fn) {
@@ -280,14 +353,16 @@ export const RETRY_AFTER_FAILURE_MS = 3_000;
 
 /** Whether `a` already waits to change this target, so a new change must queue behind it. */
 function targets(a: QueuedAction, change: NewQueuedAction): boolean {
+  // A shopping line belongs to its week; every other target is one row.
   if (change.kind === 'mark') return sameLine(a, change.weekStart, change.ingredientId);
-  return a.kind !== 'mark' && a.planItemId === change.planItemId;
+  return targetOf(a) === targetOf(change);
 }
 
 /**
  * Sends a change now, or queues it when there is no connection, when the call fails on the way,
- * or when an earlier change to the same target is still waiting. Null means queued. A change
- * queued after a failed call is replayed a few seconds later, not only on the next page load.
+ * or when an earlier change to the same target is still waiting. Null means queued, or taken
+ * back while the call was still open. A change queued after a failed call is replayed a few seconds
+ * later, not only on the next page load.
  */
 export async function sendOrQueueWith<R>(
   { queue, replayer, online }: { queue: OfflineQueue; replayer: { replaySoon(): void }; online: () => boolean },
@@ -299,9 +374,12 @@ export async function sendOrQueueWith<R>(
     replayer.replaySoon();
     return null;
   }
+  const before = queue.withdrawals(change);
   try {
     return await direct();
   } catch {
+    // The owner has undone or deleted it since, so the server had it and only the answer was lost.
+    if (queue.withdrawals(change) !== before) return null;
     queue.add(change);
     setTimeout(() => replayer.replaySoon(), RETRY_AFTER_FAILURE_MS);
     return null;
@@ -316,6 +394,10 @@ async function send(action: QueuedAction): Promise<Outcome> {
       return outcomeOf(await confirmPlanItemAction(action.planItemId));
     case 'skip':
       return outcomeOf(await skipPlanItemAction(action.planItemId));
+    case 'workoutDone':
+      return outcomeOf(await markWorkoutDoneAction(action.workout));
+    case 'workoutSkip':
+      return outcomeOf(await skipPlannedWorkoutAction(action.plannedId));
   }
 }
 
@@ -384,11 +466,8 @@ export function useOfflineQueue() {
     void theReplayer().replayNow();
   }, [router]);
 
-  /** Whether a change to this ingredient or planned meal is waiting to sync. */
-  const pending = useCallback(
-    (id: string) => actions.some((a) => (a.kind === 'mark' ? a.ingredientId === id : a.planItemId === id)),
-    [actions],
-  );
+  /** Whether a change to this ingredient, planned meal or planned workout is waiting to sync. */
+  const pending = useCallback((id: string) => isPending(actions, id), [actions]);
 
   /** The bought and already have flags waiting for one line of one week, or null. */
   const queuedMark = useCallback(
@@ -409,5 +488,8 @@ export function useOfflineQueue() {
     [],
   );
 
-  return { pending, queuedMark, sendOrQueue };
+  /** Before an Undo or a delete: drops what still waits, by the id of the planned workout or of the workout itself. */
+  const withdraw = useCallback((id: string) => theQueue().withdraw(id), []);
+
+  return { pending, queuedMark, sendOrQueue, withdraw };
 }

@@ -1,12 +1,13 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/client';
-import { exercise, gymSession, gymSet, manualWorkout, profile } from '@/db/schema';
+import { exercise, gymSession, gymSet, manualWorkout, plannedWorkout, profile } from '@/db/schema';
 import { closeTestDbs } from '@/db/test-db';
 import type { FinishedSession, SessionExercise } from '@/domain/gym-book';
 import type { ExerciseKind, SetFigures } from '@/domain/strength';
 import { NotFoundError, ValidationError } from './errors';
 import { deleteGymSession, getGymSession, saveGymSession, updateGymSession } from './gym-sessions';
+import { addPlannedWorkouts, loadWeekWorkouts, removePlannedWorkout, skipPlannedWorkout } from './planned-workouts';
 import { addOtherUser, setup } from './test-helpers';
 import { deleteWorkout, listWorkouts } from './workouts';
 
@@ -239,5 +240,133 @@ describe('gym sessions', () => {
     expect((await stored()).workouts).toEqual(workouts);
     await expect(deleteGymSession(db, userId, id(100))).rejects.toBeInstanceOf(NotFoundError);
     expect((await stored()).workouts).toEqual(workouts);
+  });
+
+  describe('and the plan', () => {
+    const plan = async (name: string) =>
+      (await addPlannedWorkouts(db, userId, { kind: 'gym', name, minutes: 60, days: [DAY] }, now))[0];
+    const planned = async () =>
+      (await loadWeekWorkouts(db, userId, '2026-12-14'))
+        .flatMap((d) => d.planned)
+        .map((p) => [p.id, p.status, p.done?.link ?? null, p.done?.gymSessionId ?? null]);
+
+    it('ticks off the plan it was started from, whatever it is called by now', async () => {
+      const chest = await plan('Chest');
+      const legs = await plan('Legs');
+      expect(await save({ plannedId: legs })).toEqual({ id: id(100), day: DAY, kcal: 280, isEstimate: true });
+      const after = [
+        [chest, 'planned', null, null],
+        [legs, 'done', 'started', id(100)],
+      ];
+      expect(await planned()).toEqual(after);
+      // Sent again, it is answered as saved and ticks off nothing more.
+      await save({ plannedId: chest });
+      expect(await planned()).toEqual(after);
+      expect(await get()).toEqual({ ...finished(), savedKcal: 280 });
+    });
+
+    it('saves one session and one link when it is sent twice at once', async () => {
+      const legs = await plan('Legs');
+      const chest = await plan('Chest');
+      await Promise.all([save({ plannedId: legs }), save({ plannedId: legs })]);
+      expect(await counts()).toEqual({ workouts: 1, sessions: 1, sets: 3, exercises: 2 });
+      expect(await planned()).toEqual([
+        [legs, 'done', 'started', id(100)],
+        [chest, 'planned', null, null],
+      ]);
+    });
+
+    it.each(['removed', 'not an id'])('saves a session whose plan is %s, then matches it by name', async (state) => {
+      const gone = await plan('Legs');
+      const chest = await plan('Chest');
+      await removePlannedWorkout(db, userId, gone);
+      await save({ plannedId: state === 'removed' ? gone : state });
+      expect(await counts()).toEqual({ workouts: 1, sessions: 1, sets: 3, exercises: 2 });
+      expect(await planned()).toEqual([[chest, 'done', 'matched', id(100)]]);
+    });
+
+    it('saves a session whose plan is done, and the first link stays', async () => {
+      const legs = await plan('Legs');
+      await save({ id: id(101), plannedId: legs });
+      await save({ plannedId: legs });
+      expect(await counts()).toMatchObject({ workouts: 2, sessions: 2, sets: 6 });
+      expect(await planned()).toEqual([[legs, 'done', 'started', id(101)]]);
+      // With another plan of its name open, it is matched to that one.
+      const chest = await plan('Chest');
+      await save({ id: id(102), plannedId: legs });
+      expect(await planned()).toEqual([
+        [legs, 'done', 'started', id(101)],
+        [chest, 'done', 'matched', id(102)],
+      ]);
+    });
+
+    it('ticks off its plan when that was skipped', async () => {
+      const legs = await plan('Legs');
+      await skipPlannedWorkout(db, userId, legs);
+      await save({ plannedId: legs });
+      expect(await planned()).toEqual([[legs, 'done', 'started', id(100)]]);
+      await deleteGymSession(db, userId, id(100));
+      expect(await planned()).toEqual([[legs, 'planned', null, null]]);
+    });
+
+    it('ticks off a same-day plan of the same name when not started from one', async () => {
+      const legs = await plan('Legs');
+      const chest = await plan(' chest ');
+      await save();
+      expect(await planned()).toEqual([
+        [legs, 'planned', null, null],
+        [chest, 'done', 'matched', id(100)],
+      ]);
+    });
+
+    it('leaves another user\'s plan alone', async () => {
+      const chest = await plan('Chest');
+      const other = await addOtherUser(db);
+      await saveGymSession(db, other, finished({ kcal: 1, plannedId: chest }), now);
+      expect(await counts()).toMatchObject({ workouts: 1, sessions: 1 });
+      expect(await planned()).toEqual([[chest, 'planned', null, null]]);
+    });
+
+    // No write makes this link. It stands in for any the database refuses.
+    it.each([
+      ['was started from', true],
+      ['matches', false],
+    ])('is saved even if linking it to the plan it %s is refused', async (_, started) => {
+      const chest = await plan('Chest');
+      const other = await addOtherUser(db);
+      await db
+        .insert(manualWorkout)
+        .values({ userId: other, day: DAY, name: 'X', kcal: 1, minutes: 1, plannedWorkoutId: chest, planLink: 'marked' });
+      expect(await save({ plannedId: started ? chest : undefined })).toMatchObject({ id: id(100) });
+      expect(await get()).toEqual({ ...finished(), savedKcal: 280 });
+      const [mine] = await db.select().from(manualWorkout).where(eq(manualWorkout.userId, userId));
+      expect(mine).toMatchObject({ plannedWorkoutId: null, planLink: null });
+    });
+
+    it('changes no link when it is edited', async () => {
+      const legs = await plan('Legs');
+      const chest = await plan('Chest');
+      await save({ name: 'Back' });
+      await updateGymSession(db, userId, finished({ plannedId: legs }), now);
+      expect(await planned()).toEqual([
+        [legs, 'planned', null, null],
+        [chest, 'planned', null, null],
+      ]);
+      await save({ id: id(101), plannedId: legs });
+      await updateGymSession(db, userId, finished({ id: id(101), day: '2026-12-15', plannedId: chest }), now);
+      expect(await planned()).toEqual([
+        [legs, 'done', 'started', id(101)],
+        [chest, 'planned', null, null],
+      ]);
+    });
+
+    it('ticks nothing off when the session is refused', async () => {
+      const legs = await plan('Legs');
+      await skipPlannedWorkout(db, userId, legs);
+      const exercises = [lift(3, 'Hack squat', 'weighted', x(null, 5))];
+      expect(await messageOf(save({ plannedId: legs, exercises }))).toBe('Enter a weight for Hack squat.');
+      expect(await db.select().from(plannedWorkout)).toMatchObject([{ id: legs, skipped: true }]);
+      expect(await planned()).toEqual([[legs, 'skipped', null, null]]);
+    });
   });
 });

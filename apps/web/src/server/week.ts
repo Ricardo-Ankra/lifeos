@@ -7,6 +7,7 @@ import { computeDayMacros, type DayMacros, type Macros } from '@/domain/macros';
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
 import type { BalanceDay } from '@/domain/check-in';
 import { goalInForce, lossKgPerWeek, type GoalVersion } from '@/domain/goal';
+import type { WorkoutToCome } from '@/domain/planned-workouts';
 import { carryLimit, defaultFibre, defaultMacros, weeklyTargetDeficit } from '@/domain/targets';
 import { loadBody, type Missing } from './body';
 import { listDayRatings } from './day-ratings';
@@ -47,13 +48,17 @@ export type WeekResult =
 
 type Built = Extract<WeekResult, { status: 'ok' }>;
 
-/** `burnAdjustKcal` takes the place of the one on the week's goal. */
+/**
+ * `burnAdjustKcal` takes the place of the one on the week's goal. `extra` are workouts the
+ * forecast counts as if logged; nothing else does.
+ */
 async function build(
   db: Db,
   userId: string,
   weekStart: Day,
   now: Date,
   burnAdjustKcal?: number,
+  extra: WorkoutToCome[] = [],
 ): Promise<Built | { status: 'incomplete'; missing: Missing[] }> {
   const weekEnd = addDays(weekStart, 6);
   const body = await loadBody(db, userId, weekStart);
@@ -112,7 +117,7 @@ async function build(
       day,
       food: food.filter((f) => f.day === day).map((f) => ({ kcal: f.kcal })),
       planned: planned.filter((p) => p.day === day).map((p) => ({ kcal: p.kcal, slot: p.slot, skipped: p.skipped })),
-      exercise: workouts
+      exercise: [...workouts, ...extra]
         .filter((w) => w.day === day)
         .map((w) => ({ kcal: w.kcal, hours: w.minutes / 60 })),
       rating: ratings.get(day) ?? null,
@@ -182,6 +187,18 @@ export async function loadWeekForecast(
     undoneCarryKcal: built.undoneCarryKcal,
     carryLimitKcal: built.carryLimitKcal,
   };
+}
+
+/** The week's forecast as if these workouts were already logged. Only the Week tab asks for it. */
+export async function loadForecastWith(
+  db: Db,
+  userId: string,
+  weekStart: Day,
+  now: Date,
+  extra: WorkoutToCome[],
+): Promise<WeekForecast | null> {
+  const built = await build(db, userId, checkWeekStart(weekStart), now, undefined, extra);
+  return built.status === 'ok' ? built.forecast : null;
 }
 
 /**

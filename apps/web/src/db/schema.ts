@@ -19,6 +19,7 @@ import { sql } from 'drizzle-orm';
 import { DAY_RATINGS } from '../domain/day-rating';
 import { EXERCISE_KINDS } from '../domain/strength';
 import { GOAL_KINDS, PACE_KINDS } from '../domain/goal';
+import { PLAN_LINKS, PLANNED_KINDS } from '../domain/planned-workouts';
 import * as authSchema from './auth-schema';
 import { user } from './auth-schema';
 
@@ -44,6 +45,8 @@ export const dayRatingEnum = pgEnum('day_rating_kind', DAY_RATINGS);
 export const exerciseKindEnum = pgEnum('exercise_kind', EXERCISE_KINDS);
 export const goalKindEnum = pgEnum('goal_kind', GOAL_KINDS);
 export const goalPaceKindEnum = pgEnum('goal_pace_kind', PACE_KINDS);
+export const plannedWorkoutKindEnum = pgEnum('planned_workout_kind', PLANNED_KINDS);
+export const workoutPlanLinkEnum = pgEnum('workout_plan_link', PLAN_LINKS);
 
 export const mealSlotEnum = pgEnum('meal_slot', ['breakfast', 'lunch', 'dinner', 'snack']);
 
@@ -425,6 +428,38 @@ export const foodLogLine = pgTable(
   (t) => [index('food_log_line_entry_idx').on(t.foodLogId)],
 );
 
+export const plannedWorkout = pgTable(
+  'planned_workout',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: userId(),
+    day: date('day', { mode: 'string' }).notNull(),
+    kind: plannedWorkoutKindEnum('kind').notNull(),
+    name: text('name').notNull(),
+    minutes: integer('minutes').notNull(),
+    /** A key from domain/activities, or null for something else. */
+    activity: text('activity'),
+    /** The typed burn. Null means estimate it from the activity. */
+    kcal: doublePrecision('kcal'),
+    position: integer('position').notNull(),
+    skipped: boolean('skipped').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('planned_workout_user_day_idx').on(t.userId, t.day)],
+);
+
+/** How many workouts a week the owner aims for, from that week on. Null means the number was removed. */
+export const weeklyNumber = pgTable(
+  'weekly_number',
+  {
+    userId: userId(),
+    weekStart: date('week_start', { mode: 'string' }).notNull(),
+    perWeek: integer('per_week'),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.weekStart] })],
+);
+
 export const manualWorkout = pgTable(
   'manual_workout',
   {
@@ -438,6 +473,12 @@ export const manualWorkout = pgTable(
     isEstimate: boolean('is_estimate').notNull().default(false),
     /** A key from domain/activities, or null when none was chosen. */
     activity: text('activity'),
+    /** The planned workout this one ticked off. One workout a plan. */
+    plannedWorkoutId: uuid('planned_workout_id')
+      .unique()
+      .references(() => plannedWorkout.id, { onDelete: 'set null' }),
+    /** How it ticked that plan off. It means nothing without a planned workout. */
+    planLink: workoutPlanLinkEnum('plan_link'),
     createdAt: createdAt(),
   },
   (t) => [index('manual_workout_user_day_idx').on(t.userId, t.day)],
@@ -570,6 +611,8 @@ export const schema = {
   planItemEater,
   foodLog,
   foodLogLine,
+  plannedWorkout,
+  weeklyNumber,
   manualWorkout,
   exercise,
   gymSession,

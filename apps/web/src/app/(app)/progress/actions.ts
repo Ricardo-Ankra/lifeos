@@ -4,7 +4,8 @@ import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import type { CarryState, EntryState } from '@/components/entry-state';
 import { formatEnergy } from '@/domain/energy';
-import { NotFoundError, ValidationError } from '@/server/errors';
+import { setWeeklyNumber } from '@/server/consistency';
+import { logUnexpected, NotFoundError, SOMETHING_WRONG, ValidationError } from '@/server/errors';
 import { getProfile } from '@/server/profile';
 import { deleteWeighIn, upsertWeighIn } from '@/server/weigh-ins';
 import { carryShortfall, setCarryOn } from '@/server/week';
@@ -73,4 +74,31 @@ export async function setCarry(_previous: CarryState, form: FormData): Promise<C
     if (err instanceof ValidationError) return { message: null, error: Object.values(err.fields)[0] };
     throw err;
   }
+}
+
+export async function saveWeeklyNumber(previous: EntryState, form: FormData): Promise<EntryState> {
+  const { userId } = await requireOwner();
+  const values = readValues(form, ['perWeek']);
+  try {
+    await setWeeklyNumber(getDb(), userId, required(values.perWeek), new Date());
+  } catch (err) {
+    if (err instanceof ValidationError) return failed(previous, err, values);
+    logUnexpected('Saving a weekly number', err);
+    return { errors: { form: SOMETHING_WRONG }, values, saved: previous.saved };
+  }
+  revalidateScreens();
+  return succeeded(previous);
+}
+
+/** Removes the weekly number from this week on. */
+export async function removeWeeklyNumber(): Promise<{ error?: string }> {
+  const { userId } = await requireOwner();
+  try {
+    await setWeeklyNumber(getDb(), userId, null, new Date());
+  } catch (err) {
+    logUnexpected('Removing a weekly number', err);
+    return { error: SOMETHING_WRONG };
+  }
+  revalidateScreens();
+  return {};
 }

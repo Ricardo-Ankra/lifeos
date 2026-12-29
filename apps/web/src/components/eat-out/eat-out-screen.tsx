@@ -89,7 +89,7 @@ function MenuState({
         <span className="text-sm font-semibold text-muted">
           {restaurant.menuDay === null ? 'No menu found yet' : `menu saved ${formatShortDay(restaurant.menuDay)}`}
         </span>
-        <button type="button" disabled={off} onClick={refresh} className={`${quietButton} -my-1 disabled:cursor-not-allowed disabled:opacity-55`}>
+        <button type="button" disabled={off} onClick={refresh} className={`${quietButton} -my-1`}>
           {restaurant.menuDay === null ? 'Look again' : 'Refresh'}
         </button>
       </div>

@@ -19,7 +19,7 @@ import { ChevronIcon } from '../icons';
 import { useOfflineQueue } from '../offline-queue';
 import { errorText, fieldLabel, input, noteText, primaryButton, quietButton, secondaryPair } from '../ui';
 import { useOnline } from '../use-online';
-import { WaitingToSync } from '../week/plan-slot';
+import { WaitingToSync } from '../week/plan-parts';
 import { FieldError, panelBox, panelLink, useEntryForm } from './panel-parts';
 import { ProductPicker, usePickerSearch } from './product-picker';
 import { checkedText, lineName, pickText, wasPriceCents } from './shop-text';
@@ -360,7 +360,7 @@ function OtherPanels({ onPick, onClose }: { onPick: () => void; onClose: () => v
   const online = useOnline();
   return (
     <div className="-ml-4 flex flex-wrap gap-1">
-      <button type="button" disabled={!online} onClick={onPick} className={`${quietButton} disabled:opacity-55`}>
+      <button type="button" disabled={!online} onClick={onPick} className={quietButton}>
         Pick another product
       </button>
       <button type="button" onClick={onClose} className={quietButton}>
