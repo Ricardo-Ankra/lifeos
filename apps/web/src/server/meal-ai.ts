@@ -162,7 +162,23 @@ const resolveSchema = z.object({
  * For items with no candidates at all. Given a place for an fdcId, the AI makes one up and leaves the
  * estimate out, so this answer has none.
  */
-const estimateSchema = z.object({ resolutions: z.array(z.object({ key: z.number(), estimate: per100gSchema })) });
+const estimateSchema = z.object({
+  resolutions: z.array(z.object({ key: z.number(), estimate: per100gSchema.nullable() })),
+});
+
+/** Gives every set of figures in an answer a fibre field: one left out is not known. */
+function withFibreField(answer: unknown): unknown {
+  if (Array.isArray(answer)) return answer.map(withFibreField);
+  if (typeof answer !== 'object' || answer === null) return answer;
+  const entries = Object.entries(answer).map(([key, value]) => [key, withFibreField(value)]);
+  return { ...('fatG' in answer ? { fibreG: null } : {}), ...Object.fromEntries(entries) };
+}
+
+/**
+ * The format of an answer. The AI is told that fibre is required, but a missing one never fails the
+ * answer. On the whole answer, because inside it zod would tell the AI that the estimate is optional.
+ */
+const answerIn = <T extends z.ZodType>(schema: T) => Output.object({ schema: z.preprocess(withFibreField, schema) });
 
 /** The rules both prompts share, after the ones on splitting and amounts. */
 export const PHOTO_TIMEOUT_MS = 30_000;
@@ -348,7 +364,7 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
           model,
           system: purpose === 'eaten' ? EATEN_SYSTEM_PROMPT : PARSE_SYSTEM_PROMPT,
           prompt: parsePrompt(text, saved),
-          output: Output.object({ schema: parseSchema }),
+          output: answerIn(parseSchema),
           abortSignal: AbortSignal.timeout(timeoutMs),
         });
         return output.lines;
@@ -363,14 +379,14 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
         if (items.every((i) => i.candidates.length === 0)) {
           const { output } = await generateText({
             ...call,
-            output: Output.object({ schema: estimateSchema }),
+            output: answerIn(estimateSchema),
             abortSignal: AbortSignal.timeout(timeoutMs),
           });
           return output.resolutions.map((r) => ({ ...r, fdcId: null }));
         }
         const { output } = await generateText({
           ...call,
-          output: Output.object({ schema: resolveSchema }),
+          output: answerIn(resolveSchema),
           abortSignal: AbortSignal.timeout(timeoutMs),
         });
         return output.resolutions;
@@ -384,7 +400,7 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
           model,
           system: SUGGEST_SYSTEM_PROMPT,
           prompt: suggestPrompt(aim, saved),
-          output: Output.object({ schema: suggestSchema }),
+          output: answerIn(suggestSchema),
           abortSignal: AbortSignal.timeout(timeoutMs),
         });
         return output.ideas;
@@ -406,7 +422,7 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
               ],
             },
           ],
-          output: Output.object({ schema: photoSchema }),
+          output: answerIn(photoSchema),
           maxRetries: 0,
           abortSignal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
         });
