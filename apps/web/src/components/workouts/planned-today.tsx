@@ -10,11 +10,14 @@ export function PlannedWorkouts({
   items,
   unit,
   today,
+  drawnAt,
   offlineNote,
 }: {
   items: PlannedWorkoutView[];
   unit: EnergyUnit;
   today: Day;
+  /** When the page was drawn, by the server's clock. */
+  drawnAt: number;
   offlineNote: boolean;
 }) {
   if (items.length === 0) return null;
@@ -23,11 +26,11 @@ export function PlannedWorkouts({
       <h2 id="planned-workouts-title" className={`${sectionTitle} pb-1`}>
         Planned workouts
       </h2>
-      {offlineNote && <OfflineNote />}
+      {offlineNote && <OfflineNote text="You're offline. Start, Mark done and Skip still work." />}
       <ul>
         {items.map((item) => (
           // Keyed by status too, so a change of it closes what was open on the row.
-          <PlannedRow key={`${item.id}:${item.status}`} item={item} unit={unit} today={today} />
+          <PlannedRow key={`${item.id}:${item.status}`} item={item} unit={unit} today={today} drawnAt={drawnAt} />
         ))}
       </ul>
     </section>

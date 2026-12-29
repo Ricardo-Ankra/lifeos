@@ -6,13 +6,13 @@ import { useOnline } from '../use-online';
 
 const OFFLINE_NOTE = "You're offline. This needs a connection.";
 
-/** Shown once at the top of a screen whose buttons need a connection. */
-export function OfflineNote() {
+/** Shown once at the top of a screen whose buttons need a connection. `text` is for a panel where some do not. */
+export function OfflineNote({ text = OFFLINE_NOTE }: { text?: string }) {
   const online = useOnline();
   if (online) return null;
   return (
     <p role="status" className="rounded-2xl bg-coral-soft px-4 py-3 text-sm font-semibold text-coral-ink">
-      {OFFLINE_NOTE}
+      {text}
     </p>
   );
 }

@@ -89,6 +89,7 @@ function DayPanel({
   workouts,
   pastSessions,
   weightKg,
+  drawnAt,
 }: {
   plan: DayPlan;
   eaters: EaterView[];
@@ -107,6 +108,7 @@ function DayPanel({
   workouts: DayWorkouts;
   pastSessions: PastSession[];
   weightKg: number;
+  drawnAt: number;
 }) {
   const total = plan.total ?? ZERO;
   const titleId = `day-title-${plan.day}`;
@@ -174,6 +176,7 @@ function DayPanel({
         weightKg={weightKg}
         unit={unit}
         today={today}
+        drawnAt={drawnAt}
       />
     </>
   );
@@ -280,6 +283,7 @@ export default async function WeekPage({
               workouts={workouts[i]}
               pastSessions={pastSessions}
               weightKg={week.weightKg}
+              drawnAt={now.getTime()}
             />
           ))}
         />

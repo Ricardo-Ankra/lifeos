@@ -15,6 +15,7 @@ import { attempt, TRY_AGAIN } from '../attempt';
 import { WorkoutEditor } from '../entry-forms';
 import { GymLink } from '../gym/gym-link';
 import { useGym } from '../gym/gym-sync';
+import { useToday } from '../gym/use-clock';
 import { CloseIcon } from '../icons';
 import { useOfflineQueue } from '../offline-queue';
 import { dangerButton, errorText, primaryPair, quietButton, secondaryPair } from '../ui';
@@ -59,11 +60,23 @@ const entryOf = ({ workoutId, ...workout }: DoneView) => ({ ...workout, id: work
  * One planned workout: what it is and what it should burn, or did once it is done, and what can be done with it
  * now. Under ⋯ are Change, Skip and Remove, and Mark done without sets for a gym session.
  */
-export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; unit: EnergyUnit; today: Day }) {
+export function PlannedRow({
+  item,
+  unit,
+  today: drawnOn,
+  drawnAt,
+}: {
+  item: PlannedWorkoutView;
+  unit: EnergyUnit;
+  today: Day;
+  drawnAt: number;
+}) {
+  // A copy drawn yesterday would offer to start yesterday's session, and it would be dated today.
+  const today = useToday(drawnOn);
   const online = useOnline();
   const queue = useOfflineQueue();
   const { state: gym } = useGym();
-  const state = rowState(item, today, gym, queue.pending(item.id));
+  const state = rowState(item, { today, drawnAt }, gym, queue.pending(item.id));
   const [open, setOpen] = useState<'menu' | 'change' | 'markDone' | 'workout' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
@@ -73,7 +86,8 @@ export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; un
     setOpen(next);
     setError(null);
   };
-  const close = () => show(null);
+  /** For a panel to close itself. A late answer does not close what was opened since. */
+  const closes = (panel: typeof open) => () => setOpen((now) => (now === panel ? null : now));
 
   const run = (change: () => Promise<{ error?: string } | null>) =>
     start(async () => {
@@ -97,7 +111,7 @@ export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; un
   if (item.done && open === 'workout') {
     return (
       <li className="border-t border-line first:border-t-0">
-        <WorkoutEditor entry={entryOf(item.done)} onClose={close} />
+        <WorkoutEditor entry={entryOf(item.done)} onClose={closes('workout')} />
       </li>
     );
   }
@@ -170,8 +184,9 @@ export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; un
             type="button"
             aria-label={`More for ${item.name}`}
             aria-expanded={open !== null}
+            disabled={busy}
             onClick={() => show(open === null ? 'menu' : null)}
-            className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-lg font-bold text-ink hover:bg-sunken"
+            className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-lg font-bold text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-55"
           >
             {open === null ? <span aria-hidden="true">⋯</span> : <CloseIcon size={20} />}
           </button>
@@ -179,12 +194,12 @@ export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; un
         {undo && (
           <button
             type="button"
-            aria-label={undo.label}
+            aria-label={busy ? undefined : undo.label}
             disabled={off}
             onClick={undo.run}
             className={`${secondaryPair} shrink-0`}
           >
-            Undo
+            {busy ? 'Undoing' : 'Undo'}
           </button>
         )}
       </div>
@@ -211,8 +226,10 @@ export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; un
           </button>
         </div>
       )}
-      {state.kind === 'open' && open === 'change' && <ChangePlannedForm item={item} today={today} onClose={close} />}
-      {state.kind === 'open' && open === 'markDone' && <MarkDoneForm item={item} onClose={close} />}
+      {state.kind === 'open' && open === 'change' && <ChangePlannedForm item={item} today={today} onClose={closes('change')} />}
+      {state.kind === 'open' && open === 'markDone' && (
+        <MarkDoneForm item={item} saving={busy} start={start} onClose={closes('markDone')} />
+      )}
     </li>
   );
 }

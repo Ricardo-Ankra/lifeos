@@ -189,6 +189,17 @@ describe('what the phone keeps', () => {
     expect(createGymStore(storage).getState()).toMatchObject({ waiting: [], results: {}, book: { loadedAt: 7 } });
   });
 
+  it('keeps which plan a sent session came from, and when the server answered', () => {
+    const store = createGymStore(phoneStorage());
+    store.finish(finished('a', { plannedId: 'p1' }));
+    store.finish(finished('b'));
+    store.sent(saved('a'), bookWith(finished('a')), 7);
+    store.sent(saved('b'), bookWith(finished('b')), 8);
+    const { a, b } = store.getState().results;
+    expect(a).toEqual({ ...saved('a'), plannedId: 'p1', answeredAt: 7 });
+    expect(b).toEqual({ ...saved('b'), plannedId: undefined, answeredAt: 8 });
+  });
+
   it('keeps the same state until something changes, and tells subscribers only then', () => {
     const store = createGymStore(phoneStorage());
     store.start(draftOf('a'));

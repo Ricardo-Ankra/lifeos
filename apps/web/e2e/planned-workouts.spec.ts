@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { addDays, logDayFor } from '../src/domain/dates';
 import { setProfile } from './profile';
 
 test.use({ storageState: 'e2e/.auth/owner.json' });
@@ -287,12 +288,13 @@ test('a workout is marked done with its own figures, and undone', async ({ page 
   await removePlan(page, 'HIIT');
 });
 
-test('Undo holds when the answer to Mark done was lost', async ({ page }) => {
-  await setProfile(page);
-  await planToday(page, 'HIIT', { minutes: '30' });
-  // The server saves it and the phone never hears so. Each time it is sent again, that is lost too.
+const isToday = (url: URL) => url.pathname === '/today';
+const waitingChanges = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('lifeos-offline-queue') ?? '[]').length);
+
+/** Marks HIIT done so that the server has it and the phone never hears so, however often it is sent again. */
+async function loseTheAnswer(page: Page) {
   let sent = 0;
-  const isToday = (url: URL) => url.pathname === '/today';
   await page.route(isToday, async (route) => {
     const request = route.request();
     if (request.method() !== 'POST' || !request.postData()?.includes('"workoutId"')) return route.continue();
@@ -303,23 +305,93 @@ test('Undo holds when the answer to Mark done was lost', async ({ page }) => {
   await markForm(page, 'HIIT').getByRole('button', { name: 'Mark done' }).click();
   await expect(planned(page, 'HIIT').getByText('waiting to sync')).toBeVisible();
   await expect(planned(page, 'HIIT').getByRole('button')).toHaveCount(0);
-
   await page.reload();
   await expect(saysDone(page, 'HIIT')).toBeVisible();
-  const waiting = () => page.evaluate(() => JSON.parse(localStorage.getItem('lifeos-offline-queue') ?? '[]').length);
-  expect(await waiting()).toBe(1);
-  await undo(page, 'HIIT').click();
-  await expect(markDone(page, 'HIIT')).toBeVisible();
-  expect(await waiting()).toBe(0);
+  expect(await waitingChanges(page)).toBe(1);
+}
 
-  // With everything getting through again, nothing marks it done once more.
+/** The plan is open again and nothing waits, nor marks it done once more when everything gets through again. */
+async function expectNotDoneAgain(page: Page) {
+  await expect(markDone(page, 'HIIT')).toBeVisible();
+  expect(await waitingChanges(page)).toBe(0);
   await page.unroute(isToday);
   await page.reload();
   await page.waitForLoadState('networkidle');
   await page.reload();
   await expect(markDone(page, 'HIIT')).toBeVisible();
   await expect(entries(page, 'HIIT')).toHaveCount(0);
+}
+
+test('Undo and Delete hold when the answer to Mark done was lost', async ({ page }) => {
+  test.slow(); // three rounds of the same
+  await setProfile(page);
+  await planToday(page, 'HIIT', { minutes: '30' });
+  await loseTheAnswer(page);
+  await undo(page, 'HIIT').click();
+  await expectNotDoneAgain(page);
+
+  await loseTheAnswer(page);
+  await deleteEntry(page, 'HIIT');
+  await expectNotDoneAgain(page);
+
+  await loseTheAnswer(page);
+  await planned(page, 'HIIT').getByRole('button', { name: 'Open HIIT' }).click();
+  await planned(page, 'HIIT').getByRole('button', { name: 'Delete HIIT' }).click();
+  await expectNotDoneAgain(page);
   await removePlan(page, 'HIIT');
+});
+
+test('a row takes nothing else while a change of it is on its way, and says what works offline', async ({
+  page,
+  context,
+}) => {
+  await setProfile(page);
+  await planToday(page, 'HIIT', { minutes: '30' });
+  await context.setOffline(true);
+  await expect(plannedPanel(page).getByRole('status')).toHaveText("You're offline. Start, Mark done and Skip still work.");
+  await context.setOffline(false);
+  await expect(plannedPanel(page).getByRole('status')).toHaveCount(0);
+
+  let letThrough = () => {};
+  await page.route(isToday, async (route) => {
+    if (route.request().method() === 'POST') await new Promise<void>((resolve) => (letThrough = resolve));
+    await route.continue();
+  });
+  await markDone(page, 'HIIT').click();
+  await markForm(page, 'HIIT').getByRole('button', { name: 'Mark done' }).click();
+  await expect(markForm(page, 'HIIT').getByRole('button', { name: 'Saving' })).toBeDisabled();
+  await expect(markForm(page, 'HIIT').getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await expect(planned(page, 'HIIT').getByRole('button', { name: 'More for HIIT' })).toBeDisabled();
+  letThrough();
+  await undo(page, 'HIIT').click();
+  await expect(planned(page, 'HIIT').getByRole('button', { name: 'Undoing' })).toBeDisabled();
+  letThrough();
+  await expect(markDone(page, 'HIIT')).toBeVisible();
+  await page.unroute(isToday);
+  await removePlan(page, 'HIIT');
+});
+
+test('a page drawn on an earlier day offers Log and not Start', async ({ page }) => {
+  await setProfile(page);
+  await planToday(page, 'New gym session', { name: LEGS, minutes: '60' });
+  const drawnOn = logDayFor(new Date());
+  // The server still draws today's page, and by the phone's clock that is yesterday's.
+  await page.clock.setFixedTime(new Date(Date.now() + 24 * 3_600_000));
+  await page.goto('/today');
+  await expect(planned(page, LEGS).getByText('Not done', { exact: true })).toBeVisible();
+  await expect(startLink(page, LEGS)).toHaveCount(0);
+  await expect(planned(page, LEGS).getByRole('link', { name: `Log ${LEGS}` })).toHaveAttribute(
+    'href',
+    new RegExp(`^/gym\\?day=${drawnOn}&plan=`),
+  );
+  await planned(page, LEGS).getByRole('button', { name: `More for ${LEGS}` }).click();
+  await planned(page, LEGS).getByRole('button', { name: 'Change' }).click();
+  await expect(planned(page, LEGS).getByLabel('Day', { exact: true })).toHaveAttribute('min', addDays(drawnOn, 1));
+
+  await page.clock.setFixedTime(new Date());
+  await page.goto('/today');
+  await expect(startLink(page, LEGS)).toBeVisible();
+  await removePlan(page, LEGS);
 });
 
 test('a workout logged from Add workout ticks off its plan, and Undo keeps it', async ({ page }) => {

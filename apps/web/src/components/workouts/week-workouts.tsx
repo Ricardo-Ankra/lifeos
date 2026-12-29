@@ -21,6 +21,7 @@ export function WorkoutsPanel({
   weightKg,
   unit,
   today,
+  drawnAt,
 }: {
   workouts: DayWorkouts;
   pastSessions: PastSession[];
@@ -28,6 +29,8 @@ export function WorkoutsPanel({
   weightKg: number;
   unit: EnergyUnit;
   today: Day;
+  /** When the page was drawn, by the server's clock. */
+  drawnAt: number;
 }) {
   const online = useOnline();
   const [adding, setAdding] = useState(false);
@@ -67,7 +70,7 @@ export function WorkoutsPanel({
         <ul>
           {workouts.planned.map((item) => (
             // Keyed by status too, so a skip or an undo closes what was open on the row.
-            <PlannedRow key={`${item.id}:${item.status}`} item={item} unit={unit} today={today} />
+            <PlannedRow key={`${item.id}:${item.status}`} item={item} unit={unit} today={today} drawnAt={drawnAt} />
           ))}
         </ul>
       )}

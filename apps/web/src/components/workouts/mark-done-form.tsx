@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, type TransitionStartFunction } from 'react';
 import { markWorkoutDoneAction } from '@/app/(app)/week/workout-actions';
 import type { DoneWorkout } from '@/domain/planned-workouts';
 import type { PlannedWorkoutView } from '@/server/planned-workouts';
@@ -12,15 +12,25 @@ import { estimateFor, readFigures, typedFigures } from './figures';
 
 /**
  * Logs a planned workout on its own day, with its figures as they turned out. Without a connection it waits, so
- * wrong figures are refused here first.
+ * wrong figures are refused here first. The save is the row's own transition, so nothing on the row closes the form
+ * or opens another before there is an answer.
  */
-export function MarkDoneForm({ item, onClose }: { item: PlannedWorkoutView; onClose: () => void }) {
+export function MarkDoneForm({
+  item,
+  saving,
+  start,
+  onClose,
+}: {
+  item: PlannedWorkoutView;
+  saving: boolean;
+  start: TransitionStartFunction;
+  onClose: () => void;
+}) {
   const queue = useOfflineQueue();
   // Made once, so a second tap sends the same workout and not another one.
   const [workoutId] = useState(() => crypto.randomUUID());
   const [figures, setFigures] = useState(typedFigures(item));
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [saving, start] = useTransition();
   const formError = formAlert(errors, ['minutes', 'kcal']);
 
   // The button that opened it is gone. Not a field, which would bring the keyboard up over figures that are often right.
@@ -69,7 +79,7 @@ export function MarkDoneForm({ item, onClose }: { item: PlannedWorkoutView; onCl
         <button type="submit" disabled={saving} className={primaryButton}>
           {saving ? 'Saving' : 'Mark done'}
         </button>
-        <button type="button" onClick={onClose} className={quietButton}>
+        <button type="button" disabled={saving} onClick={onClose} className={quietButton}>
           Cancel
         </button>
       </div>

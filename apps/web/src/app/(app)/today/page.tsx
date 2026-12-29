@@ -364,6 +364,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           items={weekWorkouts.find((d) => d.day === day)?.planned ?? []}
           unit={unit}
           today={today}
+          drawnAt={now.getTime()}
           offlineNote={plannedToday.length === 0}
         />
 

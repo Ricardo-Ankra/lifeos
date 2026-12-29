@@ -35,14 +35,21 @@ const doneWith: DoneView = {
   gymSessionId: 's1',
 };
 
-type Gym = Pick<GymState, 'draft' | 'waiting'>;
-const idle: Gym = { draft: null, waiting: [] };
-const inProgress = (plannedId: string): Gym => ({ draft: { ...draftOf('d1'), plannedId }, waiting: [] });
+type Gym = Pick<GymState, 'draft' | 'waiting' | 'results'>;
+const idle: Gym = { draft: null, waiting: [], results: {} };
+const inProgress = (plannedId: string): Gym => ({ ...idle, draft: { ...draftOf('d1'), plannedId } });
+const DRAWN_AT = 1000;
+/** Sent this visit, with the server's answer `after` the page was drawn. */
+const sent = (after: number, plannedId = 'p1'): Gym => ({
+  ...idle,
+  results: { s1: { id: 's1', day: TODAY, kcal: 350, isEstimate: true, plannedId, answeredAt: DRAWN_AT + after } },
+});
 const waits = (refused: string | null, plannedId = 'p1'): Gym => ({
-  draft: null,
+  ...idle,
   waiting: [{ session: finished('s1', { plannedId }), refused }],
 });
-const stateOf = (item: PlannedWorkoutView, gym: Gym | null = idle, queued = false) => rowState(item, TODAY, gym, queued);
+const stateOf = (item: PlannedWorkoutView, gym: Gym | null = idle, queued = false) => 
+  rowState(item, { today: TODAY, drawnAt: DRAWN_AT }, gym, queued);
 
 describe('rowState', () => {
   it('starts a gym session today, logs a missed one, and leaves one to come alone', () => {
@@ -63,9 +70,19 @@ describe('rowState', () => {
     expect(stateOf(plan(), waits('Choose an earlier day.'))).toEqual({ kind: 'refused', sessionId: 's1' });
   });
 
+  it('is still sending after its session was sent, until the page has been drawn again', () => {
+    expect(stateOf(plan(), sent(5))).toEqual({ kind: 'sending' });
+    expect(stateOf(plan({ status: 'skipped' }), sent(5))).toEqual({ kind: 'sending' });
+    expect(stateOf(plan({ status: 'done', done: doneWith }), sent(5))).toEqual({ kind: 'done' });
+    // Drawn since and still not done: the session was deleted, so it can be started again.
+    for (const after of [0, -5]) {
+      expect(stateOf(plan(), sent(after))).toEqual({ kind: 'open', missed: false, action: 'start' });
+    }
+  });
+
   it('is not changed by the session of another plan, or by one without a plan', () => {
     const open = { kind: 'open', missed: false, action: 'start' };
-    for (const gym of [inProgress('p2'), waits(null, 'p2'), waits('No.', 'p2'), { draft: draftOf('d1'), waiting: [] }]) {
+    for (const gym of [inProgress('p2'), waits(null, 'p2'), waits('No.', 'p2'), { ...idle, draft: draftOf('d1') }, sent(5, 'p2')]) {
       expect(stateOf(plan(), gym)).toEqual(open);
     }
   });
