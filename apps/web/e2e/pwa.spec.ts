@@ -207,7 +207,13 @@ const entryRow = (page: Page, name: string) => page.getByRole('listitem').filter
 
 /** Also waits for the copy, which the worker saves after the page has opened, once it has every script. */
 async function loadGymForOffline(page: Page) {
-  await loadForOffline(page, '/gym');
+  await page.goto('/gym');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  // The worker saved a copy when it was installed. Without that one, the wait below is for the copy of this load.
+  await page.evaluate(async () => {
+    for (const name of await caches.keys()) await (await caches.open(name)).delete('/gym');
+  });
+  await page.reload();
   await expect.poll(() => page.evaluate(async () => (await caches.match('/gym')) !== undefined)).toBe(true);
 }
 
@@ -527,6 +533,59 @@ test('a planned session is started and finished offline, and ticks off its plan 
   await removePlan(reopened, LEGS);
   await reopened.goto(`/today?day=${yesterday()}`);
   await deleteSession(reopened, entryRow(reopened, LEGS));
+});
+
+test('a planned session starts offline though the session screen was never opened', async ({ page, context }) => {
+  const NAME = 'Offline plan push';
+  await setProfile(page);
+  await planToday(page, 'New gym session', { name: NAME, minutes: '60' });
+  await loadTodayForOffline(page, NAME);
+
+  await context.setOffline(true);
+  await page.goto('/today');
+  await startLink(page, NAME).click();
+  await expect(page.getByLabel('Session name')).toHaveValue(NAME);
+  // The plan was taken in, so loading the page again does not start another.
+  await expect(page).toHaveURL(/\/gym$/);
+  await page.goto('/today');
+  await expect(plannedChip(page, NAME, 'In progress')).toBeVisible();
+  await expect(startLink(page, NAME)).toHaveCount(0);
+
+  // The session in progress is only on this phone, and goes with it.
+  await page.evaluate(() => localStorage.removeItem('lifeos-gym-draft'));
+  await context.setOffline(false);
+  await page.goto('/today');
+  await removePlan(page, NAME);
+});
+
+test('Start with a connection renews the one saved session screen', async ({ page }) => {
+  const NAME = 'Online plan push';
+  await setProfile(page);
+  await planToday(page, 'New gym session', { name: NAME, minutes: '60' });
+  await loadTodayForOffline(page, NAME);
+  const savedGym = () =>
+    page.evaluate(async () => {
+      const cache = await caches.open((await caches.keys())[0]);
+      const kept = (await cache.keys()).filter(({ url }) => new URL(url).pathname === '/gym');
+      const texts = await Promise.all(kept.map(async (key) => (await cache.match(key))!.text()));
+      return { addresses: kept.map(({ url }) => url.slice(location.origin.length)), text: texts.join() };
+    });
+  const installed = await savedGym();
+  expect(installed.addresses).toEqual(['/gym']);
+
+  await startLink(page, NAME).click();
+  await expect(page.getByLabel('Session name')).toHaveValue(NAME);
+  await expect.poll(async () => (await savedGym()).text !== installed.text).toBe(true);
+  const renewed = await savedGym();
+  expect(renewed.addresses).toEqual(['/gym']);
+  // Two copies of one address could be kept apart, and the older one would then be the one shown.
+  await page.reload();
+  await expect.poll(async () => (await savedGym()).text !== renewed.text).toBe(true);
+  expect((await savedGym()).addresses).toEqual(['/gym']);
+
+  await page.evaluate(() => localStorage.removeItem('lifeos-gym-draft'));
+  await page.goto('/today');
+  await removePlan(page, NAME);
 });
 
 test('a planned workout is marked done offline, and counted once', async ({ page, context }) => {

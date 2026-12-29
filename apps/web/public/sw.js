@@ -1,5 +1,6 @@
 // LifeOS service worker. Bump CACHE when what is saved may no longer be used, or the offline page changes.
-// A new CACHE clears the saved Today and session screen too, so both need a connection until next opened with one.
+// A new CACHE clears the saved pages too. The session screen is saved again on install, if that works; Today
+// needs a connection until next opened with one.
 const CACHE = 'lifeos-v5';
 const OFFLINE_URL = '/offline';
 const TODAY = '/today';
@@ -7,12 +8,19 @@ const GYM = '/gym';
 const READABLE_PAGES = [TODAY, '/week', '/progress', '/shop', GYM];
 // How long Today and the session screen wait on a weak signal before they open from their saved copy.
 const WAIT_MS = 4000;
+// How long installing waits for the session screen. After that it goes on without, and the old copy stays.
+const INSTALL_WAIT_MS = 10_000;
 
+const waited = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Brings the session screen along, as a copy from before may not know the addresses that Today now opens it with.
+// Only the offline page is needed to install. A phone installs again only when this file has changed.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
       .then((cache) => cache.add(OFFLINE_URL))
+      .then(() => Promise.race([saveSessionScreen().catch(() => {}), waited(INSTALL_WAIT_MS)]))
       .then(() => self.skipWaiting()),
   );
 });
@@ -32,14 +40,13 @@ function isCacheable(response) {
   return response.ok && !response.redirected && response.type === 'basic';
 }
 
+// Looks in this version's cache only: while it installs, an older one is still there, and goes once it is done.
 async function cacheFirst(request) {
-  const cached = await caches.match(request);
+  const cache = await caches.open(CACHE);
+  const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (isCacheable(response)) {
-    const cache = await caches.open(CACHE);
-    await cache.put(request, response.clone());
-  }
+  if (isCacheable(response)) await cache.put(request, response.clone());
   return response;
 }
 
@@ -100,13 +107,20 @@ async function saveWithFiles(request, { copy, html }) {
   await cache.put(request, copy);
 }
 
+// Saves the plain session screen, or leaves the old copy when signed out, on an error or without an answer.
+async function saveSessionScreen() {
+  const whole = await fetchWholePage(GYM);
+  if (whole.copy) await saveWithFiles(GYM, whole);
+}
+
 // The pages opened from a saved copy, by the id of the page, each with whether a newer one came after all.
 const openedFromCopy = new Map();
 
 // In a gym the signal is often too weak to answer but not gone, so the session screen, and Today, where
 // the app opens, do not wait for the network to fail. Of the session screen only the plain address is
-// saved: its copy also answers `?fix=`, which the screen reads for itself. An earlier day on Today has a
-// copy of its own, which must not answer for today.
+// saved: its copy also answers `?plan=` and `?fix=`, which the screen reads for itself. The page for such an
+// address names it in its data, so the plain one is fetched and saved behind it. An earlier day on Today has
+// a copy of its own, which must not answer for today.
 async function pageWithinWait(event) {
   const { request } = event;
   const url = new URL(request.url);
@@ -117,7 +131,11 @@ async function pageWithinWait(event) {
   // Newer only once saved: until then, loading the page again could bring the old copy back.
   const newer = page
     .then(async (whole) => {
-      if (!whole.copy || url.search !== '') return false;
+      if (!whole.copy) return false;
+      if (url.search !== '') {
+        await saveSessionScreen();
+        return false;
+      }
       await saveWithFiles(request, whole);
       return true;
     })
@@ -128,7 +146,7 @@ async function pageWithinWait(event) {
     openedFromCopy.set(event.resultingClientId, newer);
     return copy;
   };
-  const savedAfterWait = new Promise((resolve) => setTimeout(resolve, WAIT_MS)).then(async () => {
+  const savedAfterWait = waited(WAIT_MS).then(async () => {
     const copy = !settled && (await saved());
     // The network may have answered during the look.
     return copy && !settled ? openFrom(copy) : network;

@@ -252,7 +252,7 @@ For consistency, planned against done and a daily streak were considered. The fi
 - Everything is the owner's own data, scoped by user, with no outside service.
 - The database change only adds. It is migration 0014: fibre took 0013 while this was being built. *(settled in the build)*
 - The forecast rules do not change. Section 7's figures come from running the existing rules a second time with the workouts to come added.
-- If the service worker's rules change, its `CACHE` name must change too. That clears the saved Today and session screen, so both need a connection once. The build needed no change: the saved session screen also answers the address that starts a plan, and nothing saved on the phone is cleared. *(settled in the build)*
+- The service worker saves the session screen when it is installed, which a phone does the first time and whenever the worker itself has changed, and saves it again each time Start or Fix opens the screen with a connection. So Start works on weak or no signal though the session screen was never opened before. When that saving fails, takes over 10 seconds or finds LifeOS signed out, the worker still installs and the old copy stays. Its `CACHE` name does not change, because everything saved can still be used: a new name would clear the saved Today, which would then need a connection once. The saved session screen also answers the address that starts a plan. *(settled in the build)*
 
 ## 11. Left to the builder
 
