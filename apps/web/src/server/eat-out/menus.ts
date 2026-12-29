@@ -14,7 +14,8 @@ import {
 import type { DishView, RestaurantView } from '@/domain/eating-out';
 import { rankSources, untrustedFigures } from '@/domain/menu-sources';
 import { kjToKcal } from '@/domain/energy';
-import { normaliseName, type Nutrition } from '@/domain/nutrition';
+import { cleanFibre } from '@/domain/fibre';
+import { normaliseName, type Figures } from '@/domain/nutrition';
 import { describeError, NotFoundError, parseInput, ValidationError } from '../errors';
 import { checkId } from '../schemas';
 import { noOfficialMenu, type OfficialMenu, type OfficialMenuReader } from './official-menus';
@@ -131,6 +132,7 @@ function listedFigures(raw: RawDish): ListedFigures | null {
     proteinG: listedMacro(raw.proteinG),
     carbsG: listedMacro(raw.carbsG),
     fatG: listedMacro(raw.fatG),
+    fibreG: cleanFibre(raw.fibreG, MACRO_MAX_G),
   };
 }
 
@@ -220,13 +222,13 @@ function nameAgrees(menu: { foundName: string; resultsText: string }, typed: str
   return sameRestaurant(menu.foundName, typedWords) && extraWordsFound(menu.foundName, typed, menu.resultsText);
 }
 
-export function usableEstimate(e: RawFigures): Nutrition | null {
+export function usableEstimate(e: RawFigures): Figures | null {
   const { kcal, proteinG, carbsG, fatG } = e;
   if (!isFiniteIn(kcal, ESTIMATE_MIN_KCAL, ESTIMATE_MAX_KCAL)) return null;
   if (!isFiniteIn(proteinG, 0, MACRO_MAX_G) || !isFiniteIn(carbsG, 0, MACRO_MAX_G) || !isFiniteIn(fatG, 0, MACRO_MAX_G)) {
     return null;
   }
-  return { kcal, proteinG, carbsG, fatG };
+  return { kcal, proteinG, carbsG, fatG, fibreG: cleanFibre(e.fibreG, MACRO_MAX_G) };
 }
 
 /**
@@ -238,11 +240,11 @@ async function estimateDishes(
   restaurantName: string,
   dishes: ReadDish[],
   signal: AbortSignal,
-): Promise<(ReadDish & { estimate: Nutrition })[]> {
+): Promise<(ReadDish & { estimate: Figures })[]> {
   const asked = dishes.map((d, key) => ({ key, name: d.name, comesWith: d.comesWith }));
   return askTwice(async () => {
     const entries = await ai.estimate(restaurantName, asked, signal);
-    const byKey = new Map<number, Nutrition>();
+    const byKey = new Map<number, Figures>();
     for (const entry of entries) {
       const estimate = usableEstimate(entry);
       if (estimate && !byKey.has(entry.key)) byKey.set(entry.key, estimate);
@@ -263,7 +265,7 @@ type DishRow = {
   name: string;
   comesWith: string | null;
   type: DishType;
-  figure: Nutrition;
+  figure: Figures;
   basis: 'menu' | 'estimate';
   rejectedKcal: number | null;
   sourceUrl: string | null;
@@ -438,6 +440,9 @@ const restaurantText = z
 
 const draftMacro = z.number().finite().min(0).max(MACRO_MAX_G).nullable();
 
+/** Fibre as it comes back from the page. One left out, by an older page, or out of range is not known: it never refuses a dish. */
+export const pageFibre = z.unknown().optional().transform((g) => cleanFibre(g, MACRO_MAX_G));
+
 /** A dish's name, what comes with it and its type, as they come back from the page. */
 export const dishFields = {
   name: z
@@ -457,7 +462,13 @@ const draftSchema = z.object({
       z.object({
         ...dishFields,
         listed: z
-          .object({ kcal: z.number().finite().positive(), proteinG: draftMacro, carbsG: draftMacro, fatG: draftMacro })
+          .object({
+            kcal: z.number().finite().positive(),
+            proteinG: draftMacro,
+            carbsG: draftMacro,
+            fatG: draftMacro,
+            fibreG: pageFibre,
+          })
           .nullable(),
         sourceUrl: z
           .string()
@@ -526,7 +537,7 @@ export function dishView(d: typeof restaurantDish.$inferSelect): DishView {
     name: d.name,
     comesWith: d.comesWith,
     type: d.type,
-    figure: { kcal: d.kcal, proteinG: d.proteinG, carbsG: d.carbsG, fatG: d.fatG },
+    figure: { kcal: d.kcal, proteinG: d.proteinG, carbsG: d.carbsG, fatG: d.fatG, fibreG: d.fibreG },
     basis: d.basis,
     rejectedKcal: d.rejectedKcal,
     sourceUrl: d.sourceUrl,

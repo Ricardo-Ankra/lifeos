@@ -349,7 +349,7 @@ async function checkDishes(page: Page, text: string) {
 async function correct(card: Locator, kcal: string) {
   if (!(await card.getByLabel('Energy (kcal)').isVisible())) await openMore(card);
   await card.getByLabel('Energy (kcal)').fill(kcal);
-  await expect(card.getByText('Leave protein, carbs and fat blank to scale them.')).toBeVisible();
+  await expect(card.getByText('Leave protein, carbs, fat and fibre blank to scale them.')).toBeVisible();
   await card.getByRole('button', { name: 'Save figure' }).click();
 }
 

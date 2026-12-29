@@ -16,7 +16,7 @@ import {
   undoConfirm,
   unskipPlanItem,
 } from './plan-log';
-import { addOtherUser, addTestRecipe, setup } from './test-helpers';
+import { addFibreRecipe, addOtherUser, addTestRecipe, BEANS_AND_WRAP, setup } from './test-helpers';
 
 afterEach(closeTestDbs);
 
@@ -52,6 +52,16 @@ describe('confirm', () => {
     const rows = await logs();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: logId, source: 'planned', kcal: 600, planItemId: id, day: '2026-12-15' });
+  });
+
+  it('confirming a planned meal stores both fibre figures', async () => {
+    const { db, userId, owner, logs } = await world();
+    const recipeId = await addFibreRecipe(db, userId, 'Bean wrap', 2, BEANS_AND_WRAP);
+    const [id] = await addPlanItems(db, userId, { recipeId, slot: 'dinner', days: ['2026-12-15'], eaterIds: [owner.id] }, NOW);
+    await confirmPlanItem(db, userId, id, NOW);
+    const [row] = await logs();
+    expect(row.fibreG).toBeCloseTo(7.4, 9);
+    expect(row.fibreUnknownKcal).toBeCloseTo(55, 9);
   });
 
   it('confirms an owner factor of 0.3', async () => {

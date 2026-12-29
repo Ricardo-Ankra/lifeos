@@ -3,7 +3,7 @@ import type { Db } from '@/db/client';
 import { foodLog } from '@/db/schema';
 import { logDayFor } from '@/domain/dates';
 import { dishNote, lighterFigure } from '@/domain/dish-figures';
-import type { Nutrition } from '@/domain/nutrition';
+import type { Figures } from '@/domain/nutrition';
 import { NotFoundError, parseInput } from '../errors';
 import { oneDecimal } from '../food-log';
 import { replacePlanItems } from '../plan-log';
@@ -24,10 +24,11 @@ import {
   ESTIMATE_MIN_KCAL,
   MACRO_MAX_G,
   ownedRestaurant,
+  pageFibre,
   touchRestaurant,
 } from './menus';
 
-type Lighter = { change: string; saves: Nutrition };
+type Lighter = { change: string; saves: Figures };
 export type LogDishInput = { where: RestaurantRef; dish: DishRef; lighter: Lighter | null; replacing: string[] };
 
 const LOG_NAME_MAX = 200;
@@ -41,10 +42,10 @@ const lighterSchema = z
       proteinG: grams,
       carbsG: grams,
       fatG: grams,
+      fibreG: pageFibre,
     }),
   })
   .nullable();
-
 
 /** The restaurant's name for a dish that is logged without being saved: the saved name, else as typed. */
 async function placeName(tx: Db, userId: string, where: RestaurantRef): Promise<string> {
@@ -53,10 +54,10 @@ async function placeName(tx: Db, userId: string, where: RestaurantRef): Promise<
   return checkRestaurantName(where.name);
 }
 
-type Entry = { name: string; figure: Nutrition; note: string; restaurantId: string | null };
+type Entry = { name: string; figure: Figures; note: string; restaurantId: string | null };
 
 /** The lighter version: its own figure, always noted as estimated. */
-function lighterEntry(name: string, figure: Nutrition, restaurantName: string, lighter: Lighter) {
+function lighterEntry(name: string, figure: Figures, restaurantName: string, lighter: Lighter) {
   const less = lighterFigure(figure, lighter.saves);
   if (less === null) throw dishGone();
   return {
@@ -100,7 +101,7 @@ export async function logDish(db: Db, userId: string, input: LogDishInput, now: 
   return db.transaction(async (tx) => {
     const entry = await entryFor(tx, userId, input, lighter, now);
     await replacePlanItems(tx, userId, input.replacing, day);
-    const { kcal, proteinG, carbsG, fatG } = entry.figure;
+    const { kcal, proteinG, carbsG, fatG, fibreG } = entry.figure;
     const [row] = await tx
       .insert(foodLog)
       .values({
@@ -113,6 +114,7 @@ export async function logDish(db: Db, userId: string, input: LogDishInput, now: 
         proteinG,
         carbsG,
         fatG,
+        fibreG,
         enteredUnit: 'kcal',
         enteredValue: oneDecimal(kcal),
         isEstimate: true,

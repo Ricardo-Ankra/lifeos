@@ -4,7 +4,7 @@ import { useId, type ReactNode } from 'react';
 import { dishEffect, effectText } from '@/domain/eating-out';
 import { formatEnergy, type EnergyUnit } from '@/domain/energy';
 import type { GoalKind } from '@/domain/goal';
-import type { Nutrition } from '@/domain/nutrition';
+import type { Figures } from '@/domain/nutrition';
 import { errorText, noteText, primaryButton } from '../ui';
 
 /**
@@ -26,7 +26,7 @@ export function DishCard({
 }: {
   name: string;
   comesWith: string | null;
-  figure: Nutrition;
+  figure: Figures;
   /** The room against the goal intake. */
   leftKcal: number;
   /** How far the minimum sits above the goal intake, or 0. */

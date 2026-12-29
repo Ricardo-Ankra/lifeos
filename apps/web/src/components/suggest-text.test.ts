@@ -15,19 +15,19 @@ describe('suggest text', () => {
   });
 
   it('says what a suggestion adds up to', () => {
-    expect(totalsText({ kcal: 385.4, proteinG: 31.2, fatG: 12.6, carbsG: 36 }, 'kcal')).toBe(
+    expect(totalsText({ kcal: 385.4, proteinG: 31.2, fatG: 12.6, carbsG: 36, fibreG: 0, fibreUnknownKcal: 0 }, 'kcal')).toBe(
       '385 kcal · P 31 g · F 13 g · C 36 g',
     );
   });
 
   it('names the planned meal a suggestion stands in for', () => {
-    const dinner = { planItemId: 'p1', slot: 'dinner' as const, name: 'Beef stir-fry', nutrition: { kcal: 500, proteinG: 30, fatG: 15, carbsG: 40 } };
+    const dinner = { planItemId: 'p1', slot: 'dinner' as const, name: 'Beef stir-fry', nutrition: { kcal: 500, proteinG: 30, fatG: 15, carbsG: 40, fibreG: 0, fibreUnknownKcal: 0 } };
     expect(insteadLabel(dinner)).toBe('Instead of your dinner: Beef stir-fry');
     expect(insteadNote(dinner)).toBe('Instead of your dinner.');
   });
 
   it('reads the same for every planned meal', () => {
-    const dinner = { planItemId: 'p1', slot: 'dinner' as const, name: 'Beef stir-fry', nutrition: { kcal: 500, proteinG: 30, fatG: 15, carbsG: 40 } };
+    const dinner = { planItemId: 'p1', slot: 'dinner' as const, name: 'Beef stir-fry', nutrition: { kcal: 500, proteinG: 30, fatG: 15, carbsG: 40, fibreG: 0, fibreUnknownKcal: 0 } };
     for (const slot of ['breakfast', 'lunch', 'dinner', 'snack'] as const) {
       expect(insteadLabel({ ...dinner, slot, name: 'Oats' })).toBe(`Instead of your ${slot}: Oats`);
       expect(insteadNote({ ...dinner, slot })).toBe(`Instead of your ${slot}.`);

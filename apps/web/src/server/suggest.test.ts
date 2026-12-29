@@ -52,6 +52,7 @@ async function world(complete = true) {
         proteinG: 176,
         fatG: 70,
         carbsG: 190,
+        fibreG: null,
         energyUnit: 'kcal',
       },
       NOW,
@@ -65,7 +66,7 @@ const food = (name: string, kcal: number, proteinG: number, carbsG: number, fatG
   name,
   state: 'cooked' as const,
   kind: 'generic' as const,
-  per100g: { kcal, proteinG, carbsG, fatG },
+  per100g: { kcal, proteinG, carbsG, fatG, fibreG: null },
   source: 'estimate' as const,
 });
 
@@ -160,12 +161,12 @@ describe('suggestFromSaved', () => {
 });
 
 describe('cardFor', () => {
-  const wrap = { id: 'w', name: 'Wholewheat wrap', state: 'raw' as const, per100g: { kcal: 300, proteinG: 9, carbsG: 50, fatG: 7 }, servingG: 62, servingName: '1 wrap' };
-  const chicken = { id: 'c', name: 'Chicken breast', state: 'cooked' as const, per100g: { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6 }, servingG: null, servingName: null };
+  const wrap = { id: 'w', name: 'Wholewheat wrap', state: 'raw' as const, per100g: { kcal: 300, proteinG: 9, carbsG: 50, fatG: 7, fibreG: null }, servingG: 62, servingName: '1 wrap' };
+  const chicken = { id: 'c', name: 'Chicken breast', state: 'cooked' as const, per100g: { kcal: 165, proteinG: 31, carbsG: 0, fatG: 3.6, fibreG: null }, servingG: null, servingName: null };
   const aim = { kcalCeiling: 500, proteinG: 40, fatG: 15, carbsG: 50 };
 
   it('words a meal card', () => {
-    const meal = { id: 'm', name: 'Stew', perPortion: { kcal: 400, proteinG: 30, carbsG: 20, fatG: 10 } };
+    const meal = { id: 'm', name: 'Stew', perPortion: { kcal: 400, proteinG: 30, carbsG: 20, fatG: 10, fibreG: 0, fibreUnknownKcal: 0 } };
     const card = cardFor({ kind: 'meal', meal, portions: 1.25, total: meal.perPortion, score: 0 }, false);
     expect(card).toMatchObject({ title: 'Stew', lines: ['1.25 portions'], key: 'meal:m:1.25', pick: { kind: 'meal', recipeId: 'm', portions: 1.25 } });
     expect(cardFor({ kind: 'meal', meal, portions: 1, total: meal.perPortion, score: 0 }, false).lines).toEqual(['1 portion']);
@@ -184,8 +185,8 @@ describe('cardFor', () => {
   });
 
   it('shows one bracket for a cooked food with a serving', () => {
-    const rice = { id: 'r', name: 'Rice', state: 'cooked' as const, per100g: { kcal: 130, proteinG: 2.7, carbsG: 28, fatG: 0.3 }, servingG: 62, servingName: '1 cup' };
-    const total = { kcal: 121, proteinG: 2.5, carbsG: 26, fatG: 0.3 };
+    const rice = { id: 'r', name: 'Rice', state: 'cooked' as const, per100g: { kcal: 130, proteinG: 2.7, carbsG: 28, fatG: 0.3, fibreG: null }, servingG: 62, servingName: '1 cup' };
+    const total = { kcal: 121, proteinG: 2.5, carbsG: 26, fatG: 0.3, fibreG: 0, fibreUnknownKcal: 0 };
     const part = (servings: number) => ({ kind: 'mix' as const, parts: [{ food: rice, grams: Math.round(62 * servings), servings }], total, score: 0 });
     expect(cardFor(part(1.5), false).lines).toEqual(['93 g Rice (cooked, 1.5 servings)']);
     expect(cardFor(part(1), false).lines).toEqual(['62 g Rice (cooked, 1 serving)']);
@@ -275,7 +276,7 @@ describe('suggestFromAi', () => {
     const { db, userId } = await world();
     const base = await createFakeMealAi().suggest({ kcalCeiling: 1, proteinG: 1, fatG: 1, carbsG: 1 }, []);
     const bad = { name: 'Mystery', lines: [{ ...base[1].lines[0], name: 'salt', estimate: null, search: null }] };
-    const huge = { name: 'Huge', lines: [{ ...base[1].lines[0], name: 'sugar', grams: 1000, estimate: { kcal: 400, proteinG: 0, carbsG: 100, fatG: 0 } }] };
+    const huge = { name: 'Huge', lines: [{ ...base[1].lines[0], name: 'sugar', grams: 1000, estimate: { kcal: 400, proteinG: 0, carbsG: 100, fatG: 0, fibreG: null } }] };
     const services: MealServices = {
       usda: null,
       ai: { ...fake.ai, suggest: async () => [bad, base[0], huge], resolve: async (items) => items.map((i) => ({ key: i.key, fdcId: null, estimate: null })) },
@@ -315,7 +316,7 @@ describe('suggestFromAi', () => {
   it('never offers a mostly-fat food on its own', async () => {
     const { db, userId } = await world();
     const base = await fake.ai.suggest({ kcalCeiling: 1, proteinG: 1, fatG: 1, carbsG: 1 }, []);
-    const oil = { name: 'Just oil', lines: [{ ...base[0].lines[0], name: 'olive oil', grams: 10, state: 'na' as const, estimate: { kcal: 900, proteinG: 0, carbsG: 0, fatG: 100 } }] };
+    const oil = { name: 'Just oil', lines: [{ ...base[0].lines[0], name: 'olive oil', grams: 10, state: 'na' as const, estimate: { kcal: 900, proteinG: 0, carbsG: 0, fatG: 100, fibreG: null } }] };
     const services: MealServices = { usda: null, ai: { ...fake.ai, suggest: async () => [oil, base[0]] } };
     const out = await suggestFromAi(db, userId, NOW, null, services);
     if (out.status !== 'ok') throw new Error('expected ok');
@@ -330,7 +331,7 @@ describe('suggestFromAi', () => {
       name,
       grams,
       state: 'na' as const,
-      estimate: { kcal: 800, proteinG: 0, carbsG: 0, fatG: 90 },
+      estimate: { kcal: 800, proteinG: 0, carbsG: 0, fatG: 90, fibreG: null },
     });
     const fats = { name: 'Fats', lines: [fat('olive oil', 10), fat('butter', 10)] };
     const services: MealServices = { usda: null, ai: { ...fake.ai, suggest: async () => [fats, base[0]] } };

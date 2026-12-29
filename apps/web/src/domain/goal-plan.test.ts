@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Day } from './dates';
 import { planFatLoss, planMaintenance, planMuscleGain, type GoalContext } from './goal-plan';
+import { defaultFibre } from './targets';
 
 // The worked example in the design: male, 35, 180 cm, 80 kg, no body fat reading.
 const ctx: GoalContext = {
   today: '2026-12-27', weightKg: 80, heightCm: 180, baselineKcal: 2106, minimumKcal: 1755,
-  typed: { proteinG: null, fatG: null, carbsG: null },
+  typed: { proteinG: null, fatG: null, carbsG: null, fibreG: null },
 };
 const plan = (targetWeightKg: number | null, targetDay: Day | null, o: Partial<GoalContext> = {}) =>
   planFatLoss({ ...ctx, ...o }, { targetWeightKg, targetDay });
@@ -22,8 +23,15 @@ it('gives both plans for 80 to 72 kg in 8 weeks', () => {
   expect(own!.fromExerciseKcal).toBeCloseTo(749, 6);
   for (const o of [recommended!, own!]) {
     expect(o.eatKcal).toBe(1755);
-    expect(o.macros).toEqual({ proteinG: 160, fatG: 64, carbsG: 135 });
+    expect(o.macros).toEqual({ proteinG: 160, fatG: 64, carbsG: 135, fibreG: 25 });
   }
+});
+
+it('puts the fibre target beside the macros, or the owner’s own', () => {
+  const m = plan(72, null).recommended!;
+  expect(m.macros.fibreG).toBe(defaultFibre(m.eatKcal));
+  const typed = { proteinG: null, fatG: null, carbsG: null, fibreG: 40 };
+  expect(plan(72, null, { typed }).recommended!.macros.fibreG).toBe(40);
 });
 
 it('needs no exercise when food alone covers the deficit', () => {
@@ -40,7 +48,7 @@ it('counts a minimum above the burn as exercise to make up', () => {
 });
 
 it('keeps typed macros', () => {
-  expect(plan(72, null, { typed: { proteinG: 180, fatG: null, carbsG: null } }).recommended!.macros.proteinG).toBe(180);
+  expect(plan(72, null, { typed: { proteinG: 180, fatG: null, carbsG: null, fibreG: null } }).recommended!.macros.proteinG).toBe(180);
 });
 
 it('limits the target weight', () => {
@@ -106,12 +114,12 @@ describe('planMaintenance', () => {
   it('eats at the burn', () => {
     expect(planMaintenance(ctx, 80)).toEqual({
       targetError: null,
-      hold: { burnKcal: 2106, eatKcal: 2106, macros: { proteinG: 128, fatG: 64, carbsG: 255 } },
+      hold: { burnKcal: 2106, eatKcal: 2106, macros: { proteinG: 128, fatG: 64, carbsG: 255, fibreG: 29 } },
     });
   });
 
   it('eats at the minimum when that is higher, and keeps typed macros', () => {
-    const { hold } = planMaintenance({ ...ctx, minimumKcal: 2300, typed: { proteinG: 150, fatG: null, carbsG: null } }, 80);
+    const { hold } = planMaintenance({ ...ctx, minimumKcal: 2300, typed: { proteinG: 150, fatG: null, carbsG: null, fibreG: null } }, 80);
     expect(hold).toMatchObject({ burnKcal: 2106, eatKcal: 2300, macros: { proteinG: 150 } });
   });
 

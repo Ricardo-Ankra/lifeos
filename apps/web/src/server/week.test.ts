@@ -51,6 +51,7 @@ describe('week forecast', () => {
         proteinG: null,
         fatG: null,
         carbsG: null,
+        fibreG: null,
         energyUnit: 'kcal',
       },
       now,
@@ -330,6 +331,7 @@ describe('week forecast', () => {
         proteinG: null,
         fatG: null,
         carbsG: null,
+        fibreG: null,
         energyUnit: 'kcal',
       },
       now,
@@ -430,6 +432,7 @@ describe('week forecast with a plan', () => {
         proteinG: null,
         fatG: null,
         carbsG: null,
+        fibreG: null,
         energyUnit: 'kcal',
       },
       now,
@@ -542,13 +545,13 @@ describe('week forecast with a plan', () => {
     const LAST = '2026-12-21';
 
     /** The worked example in the design: burn 2,106, minimum 1,755. */
-    async function example(typed: { carbsG: number | null } = { carbsG: null }) {
+    async function example(typed: { carbsG?: number; fibreG?: number } = {}) {
       await saveProfile(
         db,
         userId,
         {
           sex: 'male', birthDate: '1991-06-15', heightCm: 180, startWeightKg: 80, ownerFloorKcal: null,
-          proteinG: null, fatG: null, carbsG: typed.carbsG, energyUnit: 'kcal',
+          proteinG: null, fatG: null, carbsG: typed.carbsG ?? null, fibreG: typed.fibreG ?? null, energyUnit: 'kcal',
         },
         sunday,
       );
@@ -569,6 +572,26 @@ describe('week forecast with a plan', () => {
       expect(w.macros).toEqual({ proteinG: 128, fatG: 64, carbsG: 255 });
       expect(w.macroTargets[6]).toEqual({ proteinG: 128, fatG: 64, carbsG: 308 });
       expect(w.macroTargets[0]).toEqual(w.macros);
+    });
+
+    it('sets one fibre target for the week, which a workout does not raise', async () => {
+      await example();
+      await setGoal(db, userId, { kind: 'maintenance', paceValue: 0, targetWeightKg: 80 });
+      await addWorkout(db, userId, { name: 'Run', kcal: 300, minutes: 60, day: '2026-12-27' }, sunday);
+      expect((await load()).fibreTarget).toBe(29); // 14 g for each 1,000 of 2,106 kcal
+    });
+
+    it('uses the owner’s own fibre target', async () => {
+      await example({ fibreG: 40 });
+      await setGoal(db, userId);
+      expect((await load()).fibreTarget).toBe(40);
+    });
+
+    it('counts the fibre of logged food', async () => {
+      await example();
+      await setGoal(db, userId);
+      await addFoodEntry(db, userId, { name: 'Beans', value: 350, unit: 'kcal', fibreG: 6, day: '2026-12-22' }, sunday);
+      expect((await load()).macroDays[1].fibre).toMatchObject({ kcal: 350, fibreG: 6, fibreUnknownKcal: 0 });
     });
 
     it('adds the workout to typed carbs too', async () => {

@@ -1,6 +1,7 @@
 import type { EnergyUnit } from '@/domain/energy';
 import type { Nutrition } from '@/domain/nutrition';
 import { EnergyText } from '../energy-text';
+import { fibreText } from '../macro-text';
 import { noteText, panel, sectionTitle } from '../ui';
 
 const grams = (g: number) => `${Math.round(g)} g`;
@@ -8,7 +9,7 @@ const grams = (g: number) => `${Math.round(g)} g`;
 function Macros({ n }: { n: Nutrition }) {
   return (
     <p className="text-sm font-semibold text-muted">
-      P {grams(n.proteinG)} · C {grams(n.carbsG)} · F {grams(n.fatG)}
+      P {grams(n.proteinG)} · C {grams(n.carbsG)} · F {grams(n.fatG)} · {fibreText(n)}
     </p>
   );
 }

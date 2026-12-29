@@ -1,5 +1,5 @@
 {
-  "id": "cfce437f-9204-4b7c-b2f0-469a8a0b1644",
+  "id": "35257d00-f785-4c7b-a0df-e8b7eb446e25",
   "prevId": "83739896-6694-45a2-90dd-a72d28e2318b",
   "version": "7",
   "dialect": "postgresql",
@@ -416,6 +416,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "fibre_g": {
+          "name": "fibre_g",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fibre_unknown_kcal": {
+          "name": "fibre_unknown_kcal",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "entered_unit": {
           "name": "entered_unit",
           "type": "energy_unit",
@@ -605,6 +618,12 @@
           "type": "double precision",
           "primaryKey": false,
           "notNull": true
+        },
+        "fibre_per_100g": {
+          "name": "fibre_per_100g",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
         },
         "source": {
           "name": "source",
@@ -1030,6 +1049,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "fibre_g": {
+          "name": "fibre_g",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fibre_checked_at": {
+          "name": "fibre_checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "source": {
           "name": "source",
           "type": "nutrition_source",
@@ -1306,19 +1337,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "planned_workout_id": {
-          "name": "planned_workout_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "plan_link": {
-          "name": "plan_link",
-          "type": "workout_plan_link",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1363,31 +1381,10 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "manual_workout_planned_workout_id_planned_workout_id_fk": {
-          "name": "manual_workout_planned_workout_id_planned_workout_id_fk",
-          "tableFrom": "manual_workout",
-          "tableTo": "planned_workout",
-          "columnsFrom": [
-            "planned_workout_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "manual_workout_planned_workout_id_unique": {
-          "name": "manual_workout_planned_workout_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "planned_workout_id"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1644,132 +1641,6 @@
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.planned_workout": {
-      "name": "planned_workout",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "planned_workout_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "minutes": {
-          "name": "minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "activity": {
-          "name": "activity",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kcal": {
-          "name": "kcal",
-          "type": "double precision",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "skipped": {
-          "name": "skipped",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "planned_workout_user_day_idx": {
-          "name": "planned_workout_user_day_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "day",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "planned_workout_user_id_user_id_fk": {
-          "name": "planned_workout_user_id_user_id_fk",
-          "tableFrom": "planned_workout",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -2085,6 +1956,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "fibre_g": {
+          "name": "fibre_g",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
         "nutrition_checked_at": {
           "name": "nutrition_checked_at",
           "type": "timestamp with time zone",
@@ -2185,6 +2062,12 @@
         },
         "carbs_g": {
           "name": "carbs_g",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fibre_g": {
+          "name": "fibre_g",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -2592,6 +2475,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "fibre_g": {
+          "name": "fibre_g",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
         "basis": {
           "name": "basis",
           "type": "dish_basis",
@@ -2797,59 +2686,6 @@
             "user_id",
             "week_start",
             "ingredient_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.weekly_number": {
-      "name": "weekly_number",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "week_start": {
-          "name": "week_start",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "per_week": {
-          "name": "per_week",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "weekly_number_user_id_user_id_fk": {
-          "name": "weekly_number_user_id_user_id_fk",
-          "tableFrom": "weekly_number",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "weekly_number_user_id_week_start_pk": {
-          "name": "weekly_number_user_id_week_start_pk",
-          "columns": [
-            "user_id",
-            "week_start"
           ]
         }
       },
@@ -3415,15 +3251,6 @@
         "each"
       ]
     },
-    "public.planned_workout_kind": {
-      "name": "planned_workout_kind",
-      "schema": "public",
-      "values": [
-        "gym",
-        "activity",
-        "other"
-      ]
-    },
     "public.price_run_kind": {
       "name": "price_run_kind",
       "schema": "public",
@@ -3463,15 +3290,6 @@
       "schema": "public",
       "values": [
         "woolworths"
-      ]
-    },
-    "public.workout_plan_link": {
-      "name": "workout_plan_link",
-      "schema": "public",
-      "values": [
-        "marked",
-        "matched",
-        "started"
       ]
     }
   },

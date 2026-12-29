@@ -250,7 +250,7 @@ For consistency, planned against done and a daily streak were considered. The fi
 - The stack, components and tokens already in `apps/web`, following `DESIGN.md`. South African English, no em or en dashes in any copy.
 - Phone first and one-handed: touch targets at least 44 px, and no state shown by colour alone.
 - Everything is the owner's own data, scoped by user, with no outside service.
-- The database change only adds. The next free migration number on main is 0013.
+- The database change only adds. It is migration 0014: fibre took 0013 while this was being built. *(settled in the build)*
 - The forecast rules do not change. Section 7's figures come from running the existing rules a second time with the workouts to come added.
 - If the service worker's rules change, its `CACHE` name must change too. That clears the saved Today and session screen, so both need a connection once. The build needed no change: the saved session screen also answers the address that starts a plan, and nothing saved on the phone is cleared. *(settled in the build)*
 

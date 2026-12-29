@@ -16,6 +16,7 @@ type FoodFormValues = {
   proteinG: string;
   carbsG: string;
   fatG: string;
+  fibreG: string;
   servingG: string;
   servingName: string;
 };
@@ -121,6 +122,7 @@ export function FoodForm({
         {number('proteinG', 'Protein (g)')}
         {number('carbsG', 'Carbs (g)')}
         {number('fatG', 'Fat (g)')}
+        {number('fibreG', 'Fibre (g)')}
         {number('servingG', 'Serving size (g)')}
         <label className={fieldLabel}>
           Serving name

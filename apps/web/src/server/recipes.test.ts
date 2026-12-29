@@ -136,7 +136,7 @@ describe('recipes', () => {
       name: 'My rice',
       state: 'cooked',
       kind: 'generic',
-      per100g: { kcal: 120, proteinG: 3, carbsG: 26, fatG: 0.3 },
+      per100g: { kcal: 120, proteinG: 3, carbsG: 26, fatG: 0.3, fibreG: null },
       source: 'label',
     });
     await matchLine(db, userId, rice.id, { kind: 'saved', id: mine.id }, fake);
@@ -180,7 +180,7 @@ describe('recipes', () => {
       name: 'milk',
       state: 'raw',
       kind: 'generic',
-      per100g: { kcal: 64, proteinG: 3.3, carbsG: 4.8, fatG: 3.6 },
+      per100g: { kcal: 64, proteinG: 3.3, carbsG: 4.8, fatG: 3.6, fibreG: null },
       source: 'estimate',
     });
     const latte = await saveRecipe(db, userId, null, { name: 'Latte', portions: 1, text: '200 g milk' }, fake);
@@ -209,14 +209,14 @@ describe('recipes', () => {
       name: 'milk',
       state: 'raw',
       kind: 'generic',
-      per100g: { kcal: 64, proteinG: 3.3, carbsG: 4.8, fatG: 3.6 },
+      per100g: { kcal: 64, proteinG: 3.3, carbsG: 4.8, fatG: 3.6, fibreG: null },
       source: 'estimate',
     });
     const oatMilk = await createIngredient(db, userId, {
       name: 'Oatly',
       state: 'raw',
       kind: 'packaged',
-      per100g: { kcal: 46, proteinG: 1, carbsG: 6.7, fatG: 1.5 },
+      per100g: { kcal: 46, proteinG: 1, carbsG: 6.7, fatG: 1.5, fibreG: null },
       source: 'label',
     });
     const id = await saveWronglyMatched(db, userId, 'Oat latte', '200 g oat milk', milk.id);
@@ -298,7 +298,7 @@ describe('recipes', () => {
       name: 'My rice',
       state: 'cooked',
       kind: 'generic',
-      per100g: { kcal: 120, proteinG: 3, carbsG: 26, fatG: 0.3 },
+      per100g: { kcal: 120, proteinG: 3, carbsG: 26, fatG: 0.3, fibreG: null },
       source: 'label',
     });
     await matchLine(db, userId, rice.id, { kind: 'saved', id: mine.id }, fake);
@@ -316,7 +316,7 @@ describe('recipes', () => {
       name: 'My rice',
       state: 'cooked',
       kind: 'generic',
-      per100g: { kcal: 120, proteinG: 3, carbsG: 26, fatG: 0.3 },
+      per100g: { kcal: 120, proteinG: 3, carbsG: 26, fatG: 0.3, fibreG: null },
       source: 'label',
     });
     await matchLine(db, userId, rice.id, { kind: 'saved', id: mine.id }, fake);

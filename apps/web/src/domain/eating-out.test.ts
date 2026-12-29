@@ -19,7 +19,7 @@ import {
 } from './eating-out';
 
 const dish = (name: string, kcal: number, proteinG: number, over: Partial<DishView> = {}): DishView => ({
-  id: name, name, comesWith: null, type: 'main', figure: { kcal, proteinG, carbsG: 0, fatG: 0 }, basis: 'estimate',
+  id: name, name, comesWith: null, type: 'main', figure: { kcal, proteinG, carbsG: 0, fatG: 0, fibreG: null }, basis: 'estimate',
   rejectedKcal: null, sourceUrl: null, hidden: false, addedByOwner: false, ...over,
 });
 const MENU = [

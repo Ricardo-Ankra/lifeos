@@ -24,11 +24,13 @@ const figures = (
   proteins = 10,
   carbohydrates = 20,
   fat = 5,
+  fiber?: number,
 ) => ({
   calories,
   proteins,
   carbohydrates,
   fat,
+  fiber,
   salt: 1,
 });
 
@@ -284,6 +286,7 @@ const PROTEIN = "e7d1087f";
 const CARBS = "d79a253c";
 const SUGAR = "69181f3d";
 const FAT = "40032d16";
+const FIBRE = "5c1f0a77";
 
 /** Nando's figures are per 100 g, energy in kJ though its unit says calories. */
 const per100g = (
@@ -292,6 +295,7 @@ const per100g = (
   carbs: number,
   fat: number,
   servingEnergy?: number,
+  fibre?: string,
 ) => [
   {
     destinationType: "PRODUCT_NUTRITIONAL_COMPONENT_DEFINITION",
@@ -323,6 +327,16 @@ const per100g = (
     displayOrder: 4,
     weight: String(fat),
   },
+  ...(fibre === undefined
+    ? []
+    : [
+        {
+          destinationType: "PRODUCT_NUTRITIONAL_COMPONENT_DEFINITION",
+          destinationId: FIBRE,
+          displayOrder: 5,
+          weight: fibre,
+        },
+      ]),
 ];
 
 type NandosItem = {
@@ -368,7 +382,7 @@ function nandosBody(sections = true) {
       "quarter",
       "1/4 Chicken (on its own)",
       160,
-      per100g(861, 27.7, 0, 10.5),
+      per100g(861, 27.7, 0, 10.5, undefined, "<0.2"),
     ),
     nandosItem(
       "quarter-side",
@@ -411,7 +425,7 @@ function nandosBody(sections = true) {
       "rice",
       "Spicy Rice (Single)",
       150,
-      per100g(628, 3, 26, 3.1, 942),
+      per100g(628, 3, 26, 3.1, 942, "1.9"),
     ),
     nandosItem(
       "corn",
@@ -546,6 +560,7 @@ function nandosBody(sections = true) {
             subComponent: true,
           },
           { id: FAT, name: "Total Fat", unit: "GRAMS" },
+          { id: FIBRE, name: "Dietary Fibre", unit: "GRAMS" },
         ],
         rootCategories: sections ? roots.map((id) => category(id)) : [],
         categories,
@@ -587,8 +602,54 @@ describe("burgerKingDishes", () => {
     expect(byName.get("WHOPPER")).toEqual({
       name: "WHOPPER",
       type: "main",
-      figure: { kcal: 566.92, proteinG: 33.4, carbsG: 50.9, fatG: 25.2 },
+      figure: { kcal: 566.92, proteinG: 33.4, carbsG: 50.9, fatG: 25.2, fibreG: null },
     });
+  });
+
+  it("reads the published fibre, but not a 0 on a main or side full of carbs", () => {
+    const item = (name: string, nutrition: unknown) => ({
+      name,
+      nutrition,
+      chosen: null,
+    });
+    const read = burgerKingDishes({
+      result: {
+        sections: [
+          {
+            name: "Burgers",
+            entries: [
+              item("Whopper", figures(567, 33, 51, 25, 3.1)),
+              item("Boerewors Burger", figures(600, 25, 54, 30, 0)),
+              item("Nuggets", figures(250, 14, 15, 15, 0)),
+              item("No row", figures(500, 20, 40, 25)),
+              item("Not a figure", figures(500, 20, 40, 25, 1001)),
+            ],
+          },
+          {
+            name: "Sides",
+            entries: [item("Fries", figures(300, 4, 40, 14, 0))],
+          },
+          {
+            name: "Beverages",
+            entries: [item("Cola", figures(128, 0, 33, 0, 0))],
+          },
+          {
+            name: "Desserts",
+            entries: [item("Sundae", figures(300, 5, 45, 10, 0))],
+          },
+        ],
+      },
+    });
+    expect(read.map((d) => [d.name, d.figure.fibreG])).toEqual([
+      ["Whopper", 3.1],
+      ["Boerewors Burger", null],
+      ["Nuggets", 0],
+      ["No row", null],
+      ["Not a figure", null],
+      ["Fries", null],
+      ["Cola", 0],
+      ["Sundae", 0],
+    ]);
   });
 
   it("types each dish by its section", () => {
@@ -649,11 +710,15 @@ describe("steersDishes", () => {
   const dishes = steersDishes(STEERS_PAGE);
   const byName = new Map(dishes.map((d) => [d.name, d]));
 
+  it("gives no dish a fibre figure", () => {
+    expect(dishes.every((d) => d.figure.fibreG === null)).toBe(true);
+  });
+
   it("turns the published kJ into kcal and keeps the macros as published", () => {
     expect(byName.get("Classic Steers Burger")).toEqual({
       name: "Classic Steers Burger",
       type: "main",
-      figure: { kcal: 653.7, proteinG: 30.99, carbsG: 76.68, fatG: 25.65 },
+      figure: { kcal: 653.7, proteinG: 30.99, carbsG: 76.68, fatG: 25.65, fibreG: null },
     });
     expect(byName.get("Half Flame-Grilled Chicken")?.figure.kcal).toBe(1239);
   });
@@ -725,9 +790,28 @@ describe("nandosDishes", () => {
     expect(byName.get("1/4 Chicken (on its own)")).toEqual({
       name: "1/4 Chicken (on its own)",
       type: "main",
-      figure: { kcal: 329.3, proteinG: 44.3, carbsG: 0, fatG: 16.8 },
+      figure: { kcal: 329.3, proteinG: 44.3, carbsG: 0, fatG: 16.8, fibreG: 0.3 },
     });
     expect(byName.get("PERinaise Dip")?.figure.kcal).toBe(139.4);
+  });
+
+  it('scales the fibre to the serving and reads "<0.2" as 0.2', () => {
+    expect(byName.get("1/4 Chicken (on its own)")?.figure.fibreG).toBe(0.3);
+    expect(byName.get("Spicy Rice (Single)")?.figure.fibreG).toBe(2.8);
+    expect(byName.get("PERinaise Dip")?.figure.fibreG).toBeNull();
+  });
+
+  it('reads "<" for fibre only, so no dish joins the menu because of it', () => {
+    const body = nandosBody();
+    const chicken = body.data.menu.productDefinitions.find(
+      (d) => d.id === "quarter",
+    )!;
+    chicken.nutritionalComponents = (
+      chicken.nutritionalComponents as { destinationId: string }[]
+    ).map((c) => (c.destinationId === CARBS ? { ...c, weight: "<0.2" } : c));
+    expect(nandosDishes(body).map((d) => d.name)).not.toContain(
+      "1/4 Chicken (on its own)",
+    );
   });
 
   it("takes the serving from the energy per serving when no serving size is given", () => {
@@ -739,6 +823,7 @@ describe("nandosDishes", () => {
       proteinG: 20.1,
       carbsG: 51,
       fatG: 31.5,
+      fibreG: null,
     });
   });
 
@@ -825,13 +910,19 @@ describe("romansDishes", () => {
       proteinG: 28,
       carbsG: 50.4,
       fatG: 19.4,
+      fibreG: null,
     });
     expect(figureOf("Sweet Chilli Chicken (Large, Pan base)")).toEqual({
       kcal: 2226.8,
       proteinG: 128,
       carbsG: 241,
       fatG: 83.6,
+      fibreG: null,
     });
+  });
+
+  it("gives no pizza a fibre figure", () => {
+    expect(dishes.every((d) => d.figure.fibreG === null)).toBe(true);
   });
 
   it("holds only figures whose macros agree with their energy", () => {

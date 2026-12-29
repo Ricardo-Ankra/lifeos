@@ -7,6 +7,7 @@ import {
   type IngredientState,
   type NutritionSource,
 } from '@/db/schema';
+import { sameAsShown } from '@/domain/fibre';
 import { normaliseName, type Per100g } from '@/domain/nutrition';
 import { NotFoundError, ValidationError } from './errors';
 import {
@@ -80,6 +81,16 @@ function figuresChanged(stored: Per100g, next: Per100g): boolean {
   );
 }
 
+/**
+ * What a save writes for fibre: nothing for an untouched box, or for a form that had none. Clearing
+ * a figure also marks the food as looked up, so the morning job does not put the figure back.
+ */
+function fibreEdit(stored: number | null, typed: number | null | undefined): { fibreG?: number | null; fibreCheckedAt?: Date } {
+  if (typed === undefined) return {};
+  if (typed === null) return stored === null ? {} : { fibreG: null, fibreCheckedAt: new Date() };
+  return sameAsShown(stored, typed) ? {} : { fibreG: typed };
+}
+
 function problemsOf(fn: () => unknown): Record<string, string> {
   try {
     fn();
@@ -117,14 +128,23 @@ export async function updateFood(db: Db, userId: string, id: string, edit: FoodE
   const checked: Per100g = per100g;
   const checkedServing: ServingInput = serving;
 
+  // Fibre alone never changes where the food's figures come from.
+  const { fibreG: _, ...macros } = checked;
   const figures = figuresChanged(per100gOf(current), checked)
-    ? { ...checked, source: 'label' as const, kind: 'packaged' as const, usdaFdcId: null }
+    ? {
+        ...macros,
+        source: 'label' as const,
+        kind: 'packaged' as const,
+        usdaFdcId: null,
+        ...(current.source === 'label' ? {} : { fibreCheckedAt: null }),
+      }
     : {};
   try {
     await db
       .update(ingredient)
       .set({
         ...figures,
+        ...fibreEdit(current.fibreG, edit.label.fibreG),
         name,
         normName: normaliseName(name),
         servingG: checkedServing.servingG,

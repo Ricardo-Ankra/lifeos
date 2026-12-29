@@ -13,9 +13,9 @@ import {
   type GoalKind,
   type PaceKind,
 } from './goal';
-import { defaultMacros, weeklyTargetDeficit } from './targets';
+import { defaultFibre, defaultMacros, weeklyTargetDeficit } from './targets';
 
-export type TypedMacros = { proteinG: number | null; fatG: number | null; carbsG: number | null };
+export type TypedMacros = { proteinG: number | null; fatG: number | null; carbsG: number | null; fibreG: number | null };
 
 /** What the owner is starting from. Everything here is a figure for one day where that applies. */
 export type GoalContext = {
@@ -44,7 +44,7 @@ export type PlanOption = {
   eatKcal: number;
   /** Food stops at the minimum, so the rest of the deficit has to be exercise. */
   atMinimum: boolean;
-  macros: { proteinG: number; fatG: number; carbsG: number };
+  macros: { proteinG: number; fatG: number; carbsG: number; fibreG: number };
   warning: 'over-1-percent' | 'over-500' | null;
 };
 
@@ -197,6 +197,7 @@ function macrosFor(ctx: GoalContext, eatKcal: number, kind: GoalKind): PlanOptio
     proteinG: ctx.typed.proteinG ?? defaults.proteinG,
     fatG: ctx.typed.fatG ?? defaults.fatG,
     carbsG: ctx.typed.carbsG ?? defaults.carbsG,
+    fibreG: ctx.typed.fibreG ?? defaultFibre(eatKcal),
   };
 }
 

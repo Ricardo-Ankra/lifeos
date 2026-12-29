@@ -1,3 +1,4 @@
+import { cleanFibre } from '@/domain/fibre';
 import type { Per100g } from '@/domain/nutrition';
 
 export type UsdaCandidate = { fdcId: number; description: string; per100g: Per100g };
@@ -29,8 +30,9 @@ const ENERGY_ATWATER_GENERAL = 2047;
 const PROTEIN = 1003;
 const FAT = 1004;
 const CARBS = 1005;
+const FIBRE = 1079;
 
-/** Per 100 g macros and energy, or null when energy cannot be determined. */
+/** Per 100 g macros, fibre and energy, or null when energy cannot be determined. A missing macro is 0; missing fibre is not known. */
 export function per100gFromUsda(nutrients: UsdaNutrient[]): Per100g | null {
   const byId = new Map<number, number>();
   for (const n of nutrients) {
@@ -48,7 +50,7 @@ export function per100gFromUsda(nutrients: UsdaNutrient[]): Per100g | null {
     if (!byId.has(PROTEIN) || !byId.has(CARBS) || !byId.has(FAT)) return null;
     kcal = 4 * proteinG + 4 * carbsG + 9 * fatG;
   }
-  return { kcal, proteinG, carbsG, fatG };
+  return { kcal, proteinG, carbsG, fatG, fibreG: cleanFibre(byId.get(FIBRE)) };
 }
 
 const BASE = 'https://api.nal.usda.gov/fdc/v1';

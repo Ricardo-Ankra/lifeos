@@ -51,6 +51,11 @@ export function defaultMacros(
   return { proteinG, fatG, carbsG };
 }
 
+/** 14 g for each 1,000 kcal, and never below 25 g, the European Food Safety Authority's figure for adults. */
+export function defaultFibre(intakeKcal: number): number {
+  return Math.max(25, Math.round((intakeKcal * 14) / 1000));
+}
+
 /** `bodyFatPct` and `muscleKg` come from an InBody scan, when there was one. */
 export type WeighIn = { day: Day; weightKg: number; bodyFatPct?: number | null; muscleKg?: number | null };
 

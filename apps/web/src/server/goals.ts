@@ -61,7 +61,7 @@ export async function loadGoalScreen(
       heightCm: body.heightCm,
       baselineKcal: body.baselineKcal + (current?.burnAdjustKcal ?? 0),
       minimumKcal: body.floorKcal,
-      typed: { proteinG: profile.proteinG, fatG: profile.fatG, carbsG: profile.carbsG },
+      typed: { proteinG: profile.proteinG, fatG: profile.fatG, carbsG: profile.carbsG, fibreG: profile.fibreG },
     },
     current,
     weighedOn: body.weighedOn,

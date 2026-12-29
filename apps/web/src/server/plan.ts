@@ -3,6 +3,7 @@ import type { Db } from '@/db/client';
 import { eater, foodLog, planItem, planItemEater, recipe } from '@/db/schema';
 import { addDays, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
 import type { Slot } from '@/domain/forecast';
+import { totalFibre } from '@/domain/fibre';
 import { addUp, times, ZERO, type Nutrition } from '@/domain/nutrition';
 import { SLOTS, type PlanStatus } from '@/domain/plan';
 import { ensureOwnerEater, type EaterView } from './eaters';
@@ -63,6 +64,7 @@ const logNutrition = (l: LogRow): Nutrition => ({
   proteinG: l.proteinG ?? 0,
   carbsG: l.carbsG ?? 0,
   fatG: l.fatG ?? 0,
+  ...totalFibre(l),
 });
 
 const slotRank = (s: Slot): number => SLOTS.indexOf(s);

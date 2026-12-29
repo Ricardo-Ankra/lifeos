@@ -4,14 +4,14 @@ import { useId, useState, useTransition, type FormEvent } from 'react';
 import { correctDishAction, setDishHiddenAction, type CorrectAnswer } from '@/app/(app)/eat-out/actions';
 import { safeSourceUrl } from '@/domain/dish-figures';
 import { formatEnergy, kcalToKj, type EnergyUnit } from '@/domain/energy';
-import type { Nutrition } from '@/domain/nutrition';
+import type { Figures } from '@/domain/nutrition';
 import { typedNumber } from '@/domain/typed-number';
 import type { DishRef, RestaurantRef } from '@/server/eat-out/dishes';
 import { SOMETHING_WRONG } from '@/server/errors';
 import { MoreDetail } from '../more-detail';
 import { errorText, fieldLabel, input, noteText, quietButton, secondaryButton } from '../ui';
 
-const SCALE_NOTE = 'Leave protein, carbs and fat blank to scale them.';
+const SCALE_NOTE = 'Leave protein, carbs, fat and fibre blank to scale them.';
 const numberProps = { type: 'text', inputMode: 'decimal', autoComplete: 'off' } as const;
 
 export type SavedFigure = { restaurantId: string; dishId: string };
@@ -27,9 +27,9 @@ function givenNumber(raw: string): number | undefined {
   return raw.trim() === '' ? undefined : typedNumber(raw);
 }
 
-type Macros = { proteinG: string; carbsG: string; fatG: string };
+type Macros = { proteinG: string; carbsG: string; fatG: string; fibreG: string };
 type FormField = 'energy' | keyof Macros;
-const NO_MACROS: Macros = { proteinG: '', carbsG: '', fatG: '' };
+const NO_MACROS: Macros = { proteinG: '', carbsG: '', fatG: '', fibreG: '' };
 
 /** The field a refusal is about, from its message; null when it is about the whole form. */
 function failedField(message: string): FormField | null {
@@ -37,6 +37,7 @@ function failedField(message: string): FormField | null {
   if (message.startsWith('Protein')) return 'proteinG';
   if (message.startsWith('Carbs')) return 'carbsG';
   if (message.startsWith('Fat')) return 'fatG';
+  if (message.startsWith('Fibre')) return 'fibreG';
   return null;
 }
 
@@ -60,7 +61,7 @@ function FigureForm({
   name: string;
   where: RestaurantRef;
   dish: DishRef;
-  figure: Nutrition;
+  figure: Figures;
   unit: EnergyUnit;
   online: boolean;
   onSaved?: (saved: SavedFigure) => void;
@@ -88,6 +89,7 @@ function FigureForm({
           proteinG: givenNumber(macros.proteinG),
           carbsG: givenNumber(macros.carbsG),
           fatG: givenNumber(macros.fatG),
+          fibreG: givenNumber(macros.fibreG),
         });
       } catch {
         result = { error: SOMETHING_WRONG };
@@ -145,10 +147,11 @@ function FigureForm({
           className={input}
         />
       </label>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {macroField('proteinG', 'Protein (g)')}
         {macroField('carbsG', 'Carbs (g)')}
         {macroField('fatG', 'Fat (g)')}
+        {macroField('fibreG', 'Fibre (g)')}
       </div>
       <p className={noteText}>{SCALE_NOTE}</p>
       {error && (
@@ -244,7 +247,7 @@ export function DishMore({
   name: string;
   where: RestaurantRef;
   dish: DishRef;
-  figure: Nutrition;
+  figure: Figures;
   rejectedKcal: number | null;
   note: string;
   sourceUrl: string | null;

@@ -26,7 +26,7 @@ test('Today shows macros eaten against target and follows a log', async ({ page 
     await addFood.getByLabel('Name').fill('Oats');
     await addFood.getByLabel('Energy (kcal)').fill('350');
     await addFood.getByRole('button', { name: 'Log food' }).click();
-    await expect(panel).toContainText('350 kcal logged without macros');
+    await expect(panel).toContainText('350 kcal logged without macros or fibre');
     await expect(page.getByRole('button', { name: /^Edit Oats/ })).toBeVisible();
   } finally {
     for (const name of ['Oats', '150 g chicken breast cooked']) {

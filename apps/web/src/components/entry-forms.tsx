@@ -105,6 +105,7 @@ export type FoodEntry = {
   proteinG: number | null;
   carbsG: number | null;
   fatG: number | null;
+  fibreG: number | null;
   day: string;
   loggedAt: string;
   isEstimate: boolean;
@@ -134,11 +135,12 @@ function FoodFields({ field, shows, unit }: { field: FieldFn; shows: ShowsFn; un
     <>
       {field('name', 'Name', { type: 'text', autoComplete: 'off', enterKeyHint: 'next' })}
       {field('value', energyLabel(unit), { ...numberProps, enterKeyHint: 'done' })}
-      <MoreDetail summary="Macros and day" open={shows(['proteinG', 'carbsG', 'fatG', 'day'])}>
-        <div className="grid grid-cols-3 gap-2">
+      <MoreDetail summary="Macros and day" open={shows(['proteinG', 'carbsG', 'fatG', 'fibreG', 'day'])}>
+        <div className="grid grid-cols-2 gap-2">
           {field('proteinG', 'Protein (g)', numberProps)}
           {field('carbsG', 'Carbs (g)', numberProps)}
           {field('fatG', 'Fat (g)', numberProps)}
+          {field('fibreG', 'Fibre (g)', numberProps)}
         </div>
         {field('day', 'Day', dayProps)}
       </MoreDetail>
@@ -313,6 +315,7 @@ export function FoodRow({ entry, unit }: { entry: FoodEntry; unit: EnergyUnit })
                 proteinG: optionalText(entry.proteinG),
                 carbsG: optionalText(entry.carbsG),
                 fatG: optionalText(entry.fatG),
+                fibreG: optionalText(entry.fibreG),
                 day: entry.day,
               }}
               extra={<input type="hidden" name="id" value={entry.id} />}

@@ -48,7 +48,7 @@ describe('goalSummary', () => {
 describe('optionText', () => {
   const ctx: GoalContext = {
     today: '2026-12-27', weightKg: 80, heightCm: 180, baselineKcal: 2106, minimumKcal: 1755,
-    typed: { proteinG: null, fatG: null, carbsG: null },
+    typed: { proteinG: null, fatG: null, carbsG: null, fibreG: null },
   };
   const plan = (targetWeightKg = 72, targetDay = '2027-02-21', over: Partial<GoalContext> = {}) =>
     planFatLoss({ ...ctx, ...over }, { targetWeightKg, targetDay });
@@ -63,7 +63,7 @@ describe('optionText', () => {
       weekly: '5,240 kcal a week',
       surplus: null,
       eat: '1,760 kcal a day',
-      macros: 'Protein 160 g, fat 64 g, carbs 135 g',
+      macros: 'Protein 160 g, fat 64 g, carbs 135 g, fibre 25 g',
       warning: 'Faster than 1% of your weight a week. More of the loss may be muscle.',
     });
   });
@@ -102,14 +102,14 @@ describe('optionText', () => {
     const gain = planMuscleGain(ctx, { targetWeightKg: 82, targetDay: '2027-02-21' });
     expect(optionText(gain.recommended!, 'kcal')).toMatchObject({
       pace: '0.25% a week, 0.2 kg at first', by: 'There by 7 Mar 2027', surplus: '220 kcal a day',
-      eat: '2,330 kcal a day', macros: 'Protein 144 g, fat 64 g, carbs 294 g', warning: null,
+      eat: '2,330 kcal a day', macros: 'Protein 144 g, fat 64 g, carbs 294 g, fibre 33 g', warning: null,
     });
     expect(optionText(gain.own!, 'kcal')).toMatchObject({ pace: '0.25 kg a week', surplus: '280 kcal a day', warning: null });
   });
 
   it('puts holding a weight in words', () => {
     expect(holdText(planMaintenance(ctx, 80).hold!, 'kcal')).toEqual({
-      burn: '2,110 kcal a day', eat: '2,110 kcal a day', macros: 'Protein 128 g, fat 64 g, carbs 255 g',
+      burn: '2,110 kcal a day', eat: '2,110 kcal a day', macros: 'Protein 128 g, fat 64 g, carbs 255 g, fibre 29 g',
     });
   });
 });
