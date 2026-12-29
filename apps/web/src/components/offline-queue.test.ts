@@ -398,6 +398,31 @@ describe('createOfflineQueue', () => {
     },
   );
 
+  it('withdraws a waiting Mark done by its workout, for when that is deleted', async () => {
+    const queue = createOfflineQueue(memoryStorage());
+    const other = { ...WORKOUT, workoutId: '00000000-0000-4000-8000-000000000002' };
+    queue.add({ kind: 'workoutDone', workout: WORKOUT });
+    queue.add({ kind: 'workoutSkip', plannedId: 'w1' });
+    queue.add({ kind: 'workoutDone', workout: other });
+    await queue.withdraw(WORKOUT.workoutId);
+    // The plan's other changes stay: only the workout is gone.
+    expect(queue.list()).toMatchObject([{ kind: 'workoutSkip' }, { kind: 'workoutDone', workout: other }]);
+  });
+
+  it('waits for a Mark done being sent before its workout is deleted', async () => {
+    const queue = createOfflineQueue(memoryStorage());
+    queue.add({ kind: 'workoutDone', workout: WORKOUT });
+    let answer: (outcome: Outcome) => void = () => {};
+    const replayed = queue.replay(() => new Promise((resolve) => (answer = resolve)));
+    let withdrawn = false;
+    const done = queue.withdraw(WORKOUT.workoutId).then(() => (withdrawn = true));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(withdrawn).toBe(false);
+    answer('retry');
+    await Promise.all([done, replayed]);
+    expect(queue.list()).toEqual([]);
+  });
+
   it('does not hold a withdrawal up for another change being sent', async () => {
     const queue = createOfflineQueue(memoryStorage(), undefined, { actionTimeoutMs: 50 });
     queue.add({ kind: 'confirm', planItemId: 'p1' });
@@ -555,7 +580,10 @@ describe('sendOrQueueWith', () => {
     }
   });
 
-  it('does not queue a Mark done whose call fails only after the owner undid it', async () => {
+  it.each([
+    ['undid it', 'w1'],
+    ['deleted its workout', WORKOUT.workoutId],
+  ])('does not queue a Mark done whose call fails only after the owner %s', async (_what, withdrawn) => {
     const queue = createOfflineQueue(memoryStorage());
     const via = { queue, replayer: { replaySoon: vi.fn() }, online: () => true };
     const change = { kind: 'workoutDone', workout: WORKOUT } as const;
@@ -564,12 +592,12 @@ describe('sendOrQueueWith', () => {
 
     // The server had saved it, so the row said Done and offered Undo while the call was still open.
     const first = sendOrQueueWith(via, change, lost);
-    await queue.withdraw('w1');
+    await queue.withdraw(withdrawn);
     fail(new TypeError('Failed to fetch'));
     expect(await first).toBeNull();
     expect(queue.list()).toEqual([]);
 
-    // Marked done once more after the Undo, it waits as usual.
+    // Marked done once more after that, it waits as usual.
     const second = sendOrQueueWith(via, change, lost);
     fail(new TypeError('Failed to fetch'));
     await second;

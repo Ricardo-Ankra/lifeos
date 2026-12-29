@@ -35,13 +35,14 @@ export type OfflineQueue = {
   add(action: NewQueuedAction): QueuedAction;
   list(): QueuedAction[];
   /**
-   * Drops every change that waits for this target, for an Undo of what the server already has: sent again
-   * after the Undo, a Mark done whose answer was lost would do it over. One being sent right now cannot be
-   * called back, so this settles only once it has been answered or given up on. Send the Undo after that.
+   * Drops every change that waits for this target, or the Mark done that would add this workout, before an
+   * Undo or a delete of what the server already has: sent again after that, a Mark done whose answer was
+   * lost would do it over. One being sent right now cannot be called back, so this settles only once it has
+   * been answered or given up on. Send the Undo or the delete after that.
    */
-  withdraw(target: string): Promise<void>;
-  /** How often this target was withdrawn, so a call open since before then is not queued when it fails. */
-  withdrawals(target: string): number;
+  withdraw(id: string): Promise<void>;
+  /** How often this change was withdrawn, so a call open since before then is not queued when it fails. */
+  withdrawals(change: NewQueuedAction): number;
   replay(run: (a: QueuedAction) => Promise<Outcome>): Promise<void>;
   subscribe(fn: () => void): () => void;
   /** Reads storage again, for a change another tab made; subscribers hear of any difference. */
@@ -115,6 +116,10 @@ function targetOf(a: NewQueuedAction): string {
   }
 }
 
+/** What a change can be withdrawn by: what it changes, or the workout it would add. */
+const idsOf = (a: NewQueuedAction): string[] =>
+  a.kind === 'workoutDone' ? [targetOf(a), a.workout.workoutId] : [targetOf(a)];
+
 /** Whether a change to this ingredient, planned meal or planned workout is among those waiting. */
 export function isPending(actions: QueuedAction[], id: string): boolean {
   return actions.some((a) => targetOf(a) === id);
@@ -151,7 +156,7 @@ export function createOfflineQueue(
   let lastRaw: string | null = null;
   let storageWorks = true;
   let running: Promise<void> | null = null;
-  let sending: { target: string; settled: Promise<unknown> } | null = null;
+  let sending: { action: QueuedAction; settled: Promise<unknown> } | null = null;
   const withdrawn = new Map<string, number>();
   const listeners = new Set<() => void>();
 
@@ -217,13 +222,15 @@ export function createOfflineQueue(
     if (now.some((a) => a.id === id)) write(now.filter((a) => a.id !== id));
   };
 
-  const withdrawals = (target: string) => withdrawn.get(target) ?? 0;
+  const withdrawals = (change: NewQueuedAction) =>
+    idsOf(change).reduce((count, id) => count + (withdrawn.get(id) ?? 0), 0);
 
-  const withdraw = async (target: string): Promise<void> => {
-    withdrawn.set(target, withdrawals(target) + 1);
+  const withdraw = async (id: string): Promise<void> => {
+    withdrawn.set(id, (withdrawn.get(id) ?? 0) + 1);
     const now = current();
-    if (isPending(now, target)) write(now.filter((a) => targetOf(a) !== target));
-    if (sending?.target === target) await sending.settled;
+    const kept = now.filter((a) => !idsOf(a).includes(id));
+    if (kept.length < now.length) write(kept);
+    if (sending && idsOf(sending.action).includes(id)) await sending.settled;
   };
 
   const reload = () => {
@@ -240,7 +247,7 @@ export function createOfflineQueue(
         const next = actions?.[0];
         if (!next) return;
         const settled = settleWithin<Outcome>(actionTimeoutMs, () => run(next), 'retry');
-        sending = { target: targetOf(next), settled };
+        sending = { action: next, settled };
         const outcome = await settled;
         sending = null;
         if (outcome === 'retry') return;
@@ -353,8 +360,8 @@ function targets(a: QueuedAction, change: NewQueuedAction): boolean {
 
 /**
  * Sends a change now, or queues it when there is no connection, when the call fails on the way,
- * or when an earlier change to the same target is still waiting. Null means queued, or undone
- * while the call was still open. A change queued after a failed call is replayed a few seconds
+ * or when an earlier change to the same target is still waiting. Null means queued, or taken
+ * back while the call was still open. A change queued after a failed call is replayed a few seconds
  * later, not only on the next page load.
  */
 export async function sendOrQueueWith<R>(
@@ -367,13 +374,12 @@ export async function sendOrQueueWith<R>(
     replayer.replaySoon();
     return null;
   }
-  const target = targetOf(change);
-  const before = queue.withdrawals(target);
+  const before = queue.withdrawals(change);
   try {
     return await direct();
   } catch {
-    // The owner has undone it since, so the server had it and only the answer was lost.
-    if (queue.withdrawals(target) !== before) return null;
+    // The owner has undone or deleted it since, so the server had it and only the answer was lost.
+    if (queue.withdrawals(change) !== before) return null;
     queue.add(change);
     setTimeout(() => replayer.replaySoon(), RETRY_AFTER_FAILURE_MS);
     return null;
@@ -482,7 +488,7 @@ export function useOfflineQueue() {
     [],
   );
 
-  /** Before an Undo: drops what still waits for a planned workout, as the queue's `withdraw` has it. */
+  /** Before an Undo or a delete: drops what still waits, by the id of the planned workout or of the workout itself. */
   const withdraw = useCallback((id: string) => theQueue().withdraw(id), []);
 
   return { pending, queuedMark, sendOrQueue, withdraw };
