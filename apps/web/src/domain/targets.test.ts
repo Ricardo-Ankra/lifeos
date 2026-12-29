@@ -5,6 +5,7 @@ import {
   carryLimit,
   currentWeight,
   dailyTargetIntake,
+  defaultFibre,
   defaultMacros,
   leanKg,
   minOwnerFloor,
@@ -97,6 +98,16 @@ describe('averageBodyFat', () => {
     const all = [w('2026-10-25', 30), w('2026-10-26', 20), w('2026-12-01', null), w('2026-12-20', 18), w('2026-12-21', 5)];
     expect(averageBodyFat(all, '2026-12-20')).toBe(19); // 25 Oct is day 57, 21 Dec is later
     expect(averageBodyFat([w('2026-12-20', null)], '2026-12-20')).toBeNull();
+  });
+});
+
+describe('defaultFibre', () => {
+  it.each([
+    [1600, 25],
+    [1900, 27],
+    [2600, 36],
+  ])('at %s kcal the fibre target is %s g', (kcal, g) => {
+    expect(defaultFibre(kcal)).toBe(g);
   });
 });
 

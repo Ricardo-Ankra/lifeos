@@ -50,6 +50,7 @@ export async function saveSettings(
     heightCm: required(values.heightCm),
     startWeightKg: required(values.startWeightKg),
     ownerFloorKcal: optional(values.ownerFloorKcal),
+    fibreG: null,
     proteinG: optional(values.proteinG),
     fatG: optional(values.fatG),
     carbsG: optional(values.carbsG),

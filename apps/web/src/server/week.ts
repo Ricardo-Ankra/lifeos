@@ -7,7 +7,7 @@ import { computeDayMacros, type DayMacros, type Macros } from '@/domain/macros';
 import { computeWeekForecast, splitShortfall, type WeekForecast } from '@/domain/forecast';
 import type { BalanceDay } from '@/domain/check-in';
 import { goalInForce, lossKgPerWeek, type GoalVersion } from '@/domain/goal';
-import { carryLimit, defaultMacros, weeklyTargetDeficit } from '@/domain/targets';
+import { carryLimit, defaultFibre, defaultMacros, weeklyTargetDeficit } from '@/domain/targets';
 import { loadBody, type Missing } from './body';
 import { listDayRatings } from './day-ratings';
 import { ValidationError } from './errors';
@@ -31,6 +31,8 @@ export type WeekResult =
       macros: Macros;
       /** Each day's own targets, Monday first: maintenance and gain add a workout's burn to carbs. */
       macroTargets: Macros[];
+      /** Grams of fibre a day, the same every day: a workout does not raise it. */
+      fibreTarget: number;
       /** Macros eaten and committed per day, Monday first. */
       macroDays: DayMacros[];
       energyUnit: EnergyUnit;
@@ -79,6 +81,8 @@ async function build(
       proteinG: foodLog.proteinG,
       carbsG: foodLog.carbsG,
       fatG: foodLog.fatG,
+      fibreG: foodLog.fibreG,
+      fibreUnknownKcal: foodLog.fibreUnknownKcal,
     })
     .from(foodLog)
     .where(and(eq(foodLog.userId, userId), gte(foodLog.day, weekStart), lte(foodLog.day, weekEnd)));
@@ -144,6 +148,7 @@ async function build(
     macroTargets: forecast.days.map((d) =>
       losing ? macros : { ...macros, carbsG: macros.carbsG + Math.round((d.goalIntake - forecast.dailyTarget.intake) / 4) },
     ),
+    fibreTarget: profile.fibreG ?? defaultFibre(forecast.dailyTarget.intake),
     energyUnit: profile.energyUnit,
     // The note is about what this carry dropped, so it goes when the carry does.
     carryNote: carryOff || !losing ? null : (plan?.carryNote ?? null),
@@ -169,6 +174,7 @@ export async function loadWeekForecast(
     bmrKcal: built.bmrKcal,
     macros: built.macros,
     macroTargets: built.macroTargets,
+    fibreTarget: built.fibreTarget,
     macroDays: built.macroDays,
     energyUnit: built.energyUnit,
     carryNote: built.carryNote,

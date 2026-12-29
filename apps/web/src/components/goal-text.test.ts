@@ -48,7 +48,7 @@ describe('goalSummary', () => {
 describe('optionText', () => {
   const ctx: GoalContext = {
     today: '2026-12-27', weightKg: 80, heightCm: 180, baselineKcal: 2106, minimumKcal: 1755,
-    typed: { proteinG: null, fatG: null, carbsG: null },
+    typed: { proteinG: null, fatG: null, carbsG: null, fibreG: null },
   };
   const plan = (targetWeightKg = 72, targetDay = '2027-02-21', over: Partial<GoalContext> = {}) =>
     planFatLoss({ ...ctx, ...over }, { targetWeightKg, targetDay });

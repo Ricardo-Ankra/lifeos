@@ -52,6 +52,7 @@ async function world(complete = true) {
         proteinG: 176,
         fatG: 70,
         carbsG: 190,
+        fibreG: null,
         energyUnit: 'kcal',
       },
       NOW,

@@ -14,6 +14,7 @@ const full: ProfileInput = {
   proteinG: null,
   fatG: null,
   carbsG: null,
+  fibreG: null,
   energyUnit: 'kcal',
 };
 
@@ -66,6 +67,17 @@ describe('profile', () => {
       ),
     );
     expect(Object.keys(f).sort()).toEqual(['heightCm', 'ownerFloorKcal', 'proteinG', 'startWeightKg']);
+  });
+
+  it('takes a whole fibre target from 1 to 100, or none', async () => {
+    for (const fibreG of [0, 101, 27.5]) {
+      const f = await fieldsOf(saveProfile(db, userId, { ...full, fibreG }, now));
+      expect(f).toEqual({ fibreG: 'Fibre must be a whole number from 1 to 100 g.' });
+    }
+    for (const fibreG of [30, null]) {
+      await saveProfile(db, userId, { ...full, fibreG }, now);
+      expect((await getProfile(db, userId)).fibreG).toBe(fibreG);
+    }
   });
 
   it('rejects ages outside 16 to 100', async () => {

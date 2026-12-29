@@ -28,7 +28,7 @@ const find = (
   const weighIns = over.weighIns ?? weekly(7, over.scale ?? 350);
   const context: GoalContext = {
     today: over.today ?? today, weightKg: weighIns.at(-1)?.weightKg ?? 80, heightCm: 180, baselineKcal: 2106, minimumKcal: 1755,
-    typed: { proteinG: null, fatG: null, carbsG: null },
+    typed: { proteinG: null, fatG: null, carbsG: null, fibreG: null },
   };
   return findCheckIn({ goal: { ...goal, ...over.goal }, weighIns, context, days: over.days ?? log(42, over.logged ?? 600) });
 };

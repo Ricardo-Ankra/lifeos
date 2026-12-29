@@ -36,7 +36,7 @@ describe('check-ins', () => {
       id,
       {
         sex: 'male', birthDate: '1991-06-15', heightCm: 180, startWeightKg: 80, ownerFloorKcal: null,
-        proteinG: null, fatG: null, carbsG: null, energyUnit: 'kcal',
+        proteinG: null, fatG: null, carbsG: null, fibreG: null, energyUnit: 'kcal',
       },
       now,
     );

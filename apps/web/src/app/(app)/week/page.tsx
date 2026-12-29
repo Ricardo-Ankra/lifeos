@@ -186,8 +186,8 @@ export default async function WeekPage({
     );
   }
 
-  const { forecast, energyUnit: unit, macroTargets, macroDays } = week;
-  const macroSummary = weekMacroSummary(macroDays, macroTargets);
+  const { forecast, energyUnit: unit, macroTargets, macroDays, fibreTarget } = week;
+  const macroSummary = weekMacroSummary(macroDays, macroTargets, fibreTarget);
   const [plan, eaters, recipes] = await Promise.all([
     loadWeekPlan(db, userId, weekStart, now),
     listEaters(db, userId),

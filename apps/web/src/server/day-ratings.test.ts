@@ -31,6 +31,7 @@ describe('day ratings', () => {
         proteinG: null,
         fatG: null,
         carbsG: null,
+        fibreG: null,
         energyUnit: 'kcal',
       },
       now,
