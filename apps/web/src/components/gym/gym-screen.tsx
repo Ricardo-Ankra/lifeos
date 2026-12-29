@@ -12,6 +12,7 @@ import { GymHeader } from './gym-header';
 import { GymLink } from './gym-link';
 import { bookFor, type GymState } from './gym-store';
 import { useGym } from './gym-sync';
+import { planOutcome } from './plan-outcome';
 import { SessionForm } from './session-form';
 import { SessionSummary } from './session-summary';
 import { StartList } from './start-list';
@@ -37,33 +38,23 @@ function refusedToFix({ waiting }: GymState): Refused | null {
   return found ? { session: found.session, message: found.refused! } : null;
 }
 
-/**
- * A new session for `pastDay`, whose history `book` is, or else for today. A copy of `copy`, or for a
- * plan a copy of the latest session of its name, or empty.
- */
+/** What a new session starts from: a past one, nothing, or a plan, which starts from the latest of its name. */
+type From = { copy: SessionRecord | null } | { plan: PlanAsked };
+
+/** A new session for `pastDay`, whose history `book` is, or else for today. */
 function newDraft(
   state: GymState,
-  {
-    book,
-    pastDay,
-    copy = null,
-    plan,
-  }: { book: GymBook; pastDay: Day | null; copy?: SessionRecord | null; plan?: PlanAsked },
+  { book, pastDay, from }: { book: GymBook; pastDay: Day | null; from: From },
 ): Draft {
   // The day now, not the day the page was drawn: the phone may have had it open since yesterday.
   const now = new Date();
   const day = pastDay ?? logDayFor(now);
   const held = bookFor(state, pastDay === null ? null : book, day);
-  const latest = plan && held.starts.find(({ name }) => normaliseName(name) === normaliseName(plan.name));
-  return startDraft({
-    id: crypto.randomUUID(),
-    now,
-    day,
-    live: pastDay === null,
-    book: held,
-    copy: latest ?? copy,
-    plan,
-  });
+  const session = { id: crypto.randomUUID(), now, day, live: pastDay === null, book: held };
+  if ('copy' in from) return startDraft({ ...session, copy: from.copy });
+  const { plan } = from;
+  const latest = held.starts.find(({ name }) => normaliseName(name) === normaliseName(plan.name));
+  return startDraft({ ...session, copy: latest ?? null, plan });
 }
 
 /**
@@ -86,11 +77,9 @@ export function GymScreen({ book, loadedAt, pastDay }: { book: GymBook; loadedAt
     setAsked(planAsked(window.location.search));
   }
   if (state !== null && asked) {
-    const { draft: current, waiting } = state;
-    const own = current?.plannedId === asked.id;
-    const waits = waiting.some(({ session }) => session.plannedId === asked.id);
-    if (current && (own || !waits)) setFound({ id: current.id, inTheWay: !own });
-    if (current || waits) setAsked(null);
+    const outcome = planOutcome(state, asked);
+    if (state.draft && outcome !== 'waiting') setFound({ id: state.draft.id, inTheWay: outcome === 'inTheWay' });
+    if (outcome !== 'start') setAsked(null);
   }
   const main = useRef<HTMLElement>(null);
 
@@ -111,7 +100,7 @@ export function GymScreen({ book, loadedAt, pastDay }: { book: GymBook; loadedAt
   // After the book above, which it copies from, and also before the first paint. Run twice it still
   // starts one, because the store takes one session at a time.
   useLayoutEffect(() => {
-    if (asked) store.start(newDraft(store.getState(), { book, pastDay, plan: asked }));
+    if (asked) store.start(newDraft(store.getState(), { book, pastDay, from: { plan: asked } }));
   }, [asked, store, book, pastDay]);
 
   const draft = state?.draft ?? null;
@@ -197,7 +186,7 @@ export function GymScreen({ book, loadedAt, pastDay }: { book: GymBook; loadedAt
         <GymHeader title={newTitle} day={pastDay} />
         <StartList
           sessions={bookFor(state, pastDay === null ? null : book, pastDay ?? today).starts}
-          onStart={(copy) => store.start(newDraft(store.getState(), { book, pastDay, copy }))}
+          onStart={(copy) => store.start(newDraft(store.getState(), { book, pastDay, from: { copy } }))}
         />
       </>
     );
