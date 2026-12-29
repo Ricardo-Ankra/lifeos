@@ -6,6 +6,7 @@ import { ACTIVITIES, activityOf, estimateWorkoutKcal } from '@/domain/activities
 import { logDayFor, type Day } from '@/domain/dates';
 import { currentWeight } from '@/domain/targets';
 import { NotFoundError, ValidationError, zodFields } from './errors';
+import { tickOffMatching } from './plan-ticks';
 import { getProfile } from './profile';
 import { checkDay, checkId, dayString, dayTooFarAhead, FUTURE_DAY_MESSAGE, numberIn } from './schemas';
 
@@ -80,6 +81,7 @@ async function weightOn(db: Db, userId: string, day: Day): Promise<number | null
   return (await weightsByDay(db, userId))(day);
 }
 
+/** Saves a workout, and ticks off a plan of its day that it matches. */
 export async function addWorkout(
   db: Db,
   userId: string,
@@ -87,11 +89,14 @@ export async function addWorkout(
   now: Date,
 ): Promise<{ id: string; day: Day }> {
   const data = await prepareWorkout(db, userId, input, now);
-  const [row] = await db
-    .insert(manualWorkout)
-    .values({ userId, ...data })
-    .returning({ id: manualWorkout.id });
-  return { id: row.id, day: data.day };
+  return db.transaction(async (tx) => {
+    const [{ id }] = await tx
+      .insert(manualWorkout)
+      .values({ userId, ...data })
+      .returning({ id: manualWorkout.id });
+    await tickOffMatching(tx, userId, { id, ...data });
+    return { id, day: data.day };
+  });
 }
 
 export async function updateWorkout(

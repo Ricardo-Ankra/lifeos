@@ -7,7 +7,8 @@ import { normaliseName } from '@/domain/nutrition';
 import type { NewPlannedWorkout, PlanLink, PlannedKind, PlannedStatus } from '@/domain/planned-workouts';
 import { NotFoundError, ValidationError } from './errors';
 import { checkPlanWeek } from './plan';
-import { checkDay, checkId, checkWeekStart } from './schemas';
+import { listedOrder, lockPlan, type Tx } from './plan-ticks';
+import { checkDay, checkWeekStart } from './schemas';
 import { prepareWorkout, weightsByDay } from './workouts';
 
 /** The real workout that ticked a plan off. */
@@ -54,7 +55,6 @@ const PAST_DAY_MESSAGE = 'Choose today or a later day.';
 const WEEK_TAKEN_MESSAGE = 'This week already has workouts planned.';
 
 type PlanRow = typeof plannedWorkout.$inferSelect;
-type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /** Today or later, inside the planning window. Refusals are reported under `field`. */
 function checkPlannedDay(value: unknown, field: string, now: Date): Day {
@@ -230,30 +230,18 @@ export async function addPlannedWorkouts(
   });
 }
 
-/**
- * Runs a write to one plan that is not done. The plan's row is locked, and its link is read after that in a
- * second statement, so the write cannot cross with a tick-off.
- */
+/** Runs a write to one plan that is not done. The plan stays locked, so the write cannot cross with a tick-off. */
 async function writeOpenPlan(
   db: Db,
   userId: string,
   id: string,
   write: (tx: Tx, plan: PlanRow) => Promise<void>,
 ): Promise<void> {
-  checkId(id, 'Planned workout');
   await db.transaction(async (tx) => {
-    const [plan] = await tx
-      .select()
-      .from(plannedWorkout)
-      .where(and(eq(plannedWorkout.id, id), eq(plannedWorkout.userId, userId)))
-      .for('update');
-    if (!plan) throw new NotFoundError('Planned workout');
-    const [done] = await tx
-      .select({ id: manualWorkout.id })
-      .from(manualWorkout)
-      .where(and(eq(manualWorkout.userId, userId), eq(manualWorkout.plannedWorkoutId, id)));
-    if (done) throw new ValidationError({ form: DONE_MESSAGE });
-    await write(tx, plan);
+    const held = await lockPlan(tx, userId, id);
+    if (!held) throw new NotFoundError('Planned workout');
+    if (held.done) throw new ValidationError({ form: DONE_MESSAGE });
+    await write(tx, held.plan);
   });
 }
 
@@ -329,7 +317,7 @@ function weekPlans(db: Db | Tx, userId: string, weekStart: Day) {
         lte(plannedWorkout.day, addDays(weekStart, 6)),
       ),
     )
-    .orderBy(asc(plannedWorkout.position), asc(plannedWorkout.createdAt));
+    .orderBy(...listedOrder);
 }
 
 /** Last week's plans that would land today or later in this one. */

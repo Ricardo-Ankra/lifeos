@@ -6,6 +6,7 @@ import type { Day } from '@/domain/dates';
 import { DEFAULT_SESSION_NAME, type FinishedSession, type SessionExercise } from '@/domain/gym-book';
 import { checkPastDay, ensureExercise, exerciseKind, exerciseName, setSchema } from './exercises';
 import { isUniqueViolation, NotFoundError, parseInput, ValidationError } from './errors';
+import { tickOff, tickOffMatching } from './plan-ticks';
 import { checkId, dayString } from './schemas';
 import { prepareWorkout } from './workouts';
 
@@ -40,6 +41,8 @@ const sessionSchema = z.object({
   hard: z.boolean({ error: 'Choose an effort.' }),
   kcal: z.custom<number>().optional(),
   exercises: z.array(exerciseSchema).min(1, NO_SETS).max(50, 'A session takes up to 50 exercises.'),
+  // A bad plan id never refuses a session.
+  plannedId: z.uuid().optional().catch(undefined),
 });
 
 // An edit keeps the stored start unless it brings a different valid one.
@@ -95,6 +98,11 @@ export async function saveGymSession(db: Db, userId: string, input: FinishedSess
         .returning({ id: manualWorkout.id });
       await tx.insert(gymSession).values({ id, userId, workoutId, startedAt: new Date(session.startedAt) });
       await tx.insert(gymSet).values(sets.map((set) => ({ ...set, sessionId: id })));
+      // Last, so a repeat in flight has already failed on the session's id and never waits here holding a plan.
+      const { plannedId } = session;
+      if (!plannedId || !(await tickOff(tx, userId, plannedId, workoutId, 'started'))) {
+        await tickOffMatching(tx, userId, { id: workoutId, ...workout });
+      }
       return { id, day: workout.day, kcal: workout.kcal, isEstimate: workout.isEstimate };
     });
   } catch (err) {
