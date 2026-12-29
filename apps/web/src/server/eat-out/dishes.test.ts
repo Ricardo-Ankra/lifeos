@@ -501,6 +501,12 @@ describe('checkDishes', () => {
       saves: { kcal: 120, proteinG: 0, carbsG: 0, fatG: 8, fibreG: null },
     });
     expect(await run(lighter({ change: 'x'.repeat(80) }))).toMatchObject({ change: 'x'.repeat(80) });
+    // The AI often answers with the change to the dish instead of what it saves.
+    expect(await run(lighter({ kcal: -350, proteinG: -2, carbsG: -40, fatG: 0, fibreG: -3 }))).toEqual({
+      change: 'no sauce',
+      saves: { kcal: 350, proteinG: 2, carbsG: 40, fatG: 0, fibreG: 3 },
+    });
+    expect(await run(lighter({ kcal: -350, proteinG: 2 }))).toBeNull();
     expect(await run(lighter({ kcal: 0 }))).toBeNull();
     expect(await run(lighter({ kcal: null }))).toBeNull();
     expect(await run(lighter({ kcal: 4001 }))).toBeNull();

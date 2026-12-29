@@ -24,7 +24,7 @@ import {
   pageFibre,
   usableEstimate,
 } from './menus';
-import type { RawCheck, RestaurantAi } from './restaurant-ai';
+import type { RawCheck, RawFigures, RestaurantAi } from './restaurant-ai';
 
 /** A restaurant that is saved, or one that exists only as typed. */
 export type RestaurantRef = { id: string } | { name: string };
@@ -211,9 +211,19 @@ function checkedType(type: string | null): DishType {
   return dishTypeEnum.enumValues.find((t) => t === lower) ?? 'main';
 }
 
+/** What a lighter way saves. The AI often gives the change to the dish, so all below zero reads as savings. */
+function asSavings(raw: RawFigures): RawFigures {
+  const { kcal, proteinG, carbsG, fatG, fibreG } = raw;
+  const isChange = (kcal ?? 0) < 0 && [proteinG, carbsG, fatG, fibreG].every((n) => (n ?? 0) <= 0);
+  if (!isChange) return raw;
+  const size = (n: number | null) => (n === null ? null : Math.abs(n));
+  return { kcal: size(kcal), proteinG: size(proteinG), carbsG: size(carbsG), fatG: size(fatG), fibreG: size(fibreG) };
+}
+
 /** A lighter way to order, kept only with a short change and usable figures. A blank macro saves nothing; blank fibre is not known. */
-function lighterWay(raw: RawCheck['lighter']): CheckRow['lighter'] {
-  if (!raw) return null;
+function lighterWay(answer: RawCheck['lighter']): CheckRow['lighter'] {
+  if (!answer) return null;
+  const raw = { ...asSavings(answer), change: answer.change };
   const change = raw.change?.trim() ?? '';
   if (change === '' || change.length > CHANGE_MAX) return null;
   if (!isFiniteIn(raw.kcal, ESTIMATE_MIN_KCAL, ESTIMATE_MAX_KCAL)) return null;

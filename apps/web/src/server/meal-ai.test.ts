@@ -147,6 +147,14 @@ describe('gateway meal AI', () => {
     ]);
     expect(result).toEqual(resolutions);
   });
+
+  it('items with no candidates are asked for estimates only, with no place for an id', async () => {
+    const estimate = { kcal: 370, proteinG: 14, carbsG: 60, fatG: 7, fibreG: 10 };
+    const model = modelReturning({ resolutions: [{ key: 0, estimate }] });
+    const item = { key: 0, name: 'rolled oats', state: 'raw' as const, kind: 'generic' as const, candidates: [] };
+    expect(await createGatewayMealAi({ model }).resolve([item])).toEqual([{ key: 0, fdcId: null, estimate }]);
+    expect(JSON.stringify(model.doGenerateCalls[0].responseFormat)).not.toContain('fdcId');
+  });
 });
 
 describe('gateway readPhoto', () => {

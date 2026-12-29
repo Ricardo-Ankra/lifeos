@@ -158,6 +158,12 @@ const resolveSchema = z.object({
   ),
 });
 
+/**
+ * For items with no candidates at all. Given a place for an fdcId, the AI makes one up and leaves the
+ * estimate out, so this answer has none.
+ */
+const estimateSchema = z.object({ resolutions: z.array(z.object({ key: z.number(), estimate: per100gSchema })) });
+
 /** The rules both prompts share, after the ones on splitting and amounts. */
 export const PHOTO_TIMEOUT_MS = 30_000;
 
@@ -352,11 +358,18 @@ export function createGatewayMealAi(opts: { model?: LanguageModel; timeoutMs?: n
     },
     async resolve(items) {
       if (items.length === 0) return [];
+      const call = { model, system: RESOLVE_SYSTEM_PROMPT, prompt: resolvePrompt(items) };
       try {
+        if (items.every((i) => i.candidates.length === 0)) {
+          const { output } = await generateText({
+            ...call,
+            output: Output.object({ schema: estimateSchema }),
+            abortSignal: AbortSignal.timeout(timeoutMs),
+          });
+          return output.resolutions.map((r) => ({ ...r, fdcId: null }));
+        }
         const { output } = await generateText({
-          model,
-          system: RESOLVE_SYSTEM_PROMPT,
-          prompt: resolvePrompt(items),
+          ...call,
           output: Output.object({ schema: resolveSchema }),
           abortSignal: AbortSignal.timeout(timeoutMs),
         });
