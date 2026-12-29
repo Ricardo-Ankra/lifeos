@@ -11,6 +11,9 @@ import { isUniqueViolation } from './errors';
 // Every write that reads or changes a plan's link locks the plan's row first, then reads the link in a second
 // statement. That statement sees whatever the last holder of the lock saved, so no two of them can cross.
 // Several plans are always locked in `listedOrder`, so two writes do not take them in opposite orders.
+//
+// The exception is deleteWorkout and deleteGymSession, which take a link away without locking its plan. The key
+// share read in `linksTo` covers them.
 
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -69,6 +72,23 @@ async function attempt(tx: Db, run: (savepoint: Tx) => Promise<boolean>): Promis
   }
 }
 
+/** Links a workout to a plan the caller has locked and found not done, clearing a skip. */
+export async function tickOffHeld(
+  tx: Db,
+  userId: string,
+  plan: { id: string; skipped: boolean },
+  workoutId: string,
+  link: 'marked' | 'started',
+): Promise<void> {
+  if (plan.skipped) {
+    await tx
+      .update(plannedWorkout)
+      .set({ skipped: false, updatedAt: new Date() })
+      .where(and(eq(plannedWorkout.id, plan.id), eq(plannedWorkout.userId, userId)));
+  }
+  await linkTo(tx, userId, plan.id, workoutId, link);
+}
+
 /** Locks the plan and links the workout to it, clearing a skip. False when it is gone, already done or not the owner's. */
 export async function tickOff(
   tx: Db,
@@ -80,13 +100,7 @@ export async function tickOff(
   return attempt(tx, async (savepoint) => {
     const held = await lockPlan(savepoint, userId, plannedId);
     if (!held || held.done) return false;
-    if (held.plan.skipped) {
-      await savepoint
-        .update(plannedWorkout)
-        .set({ skipped: false, updatedAt: new Date() })
-        .where(and(eq(plannedWorkout.id, plannedId), eq(plannedWorkout.userId, userId)));
-    }
-    await linkTo(savepoint, userId, plannedId, workoutId, link);
+    await tickOffHeld(savepoint, userId, held.plan, workoutId, link);
     return true;
   });
 }

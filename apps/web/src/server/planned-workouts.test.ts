@@ -387,6 +387,62 @@ describe('planned workouts', () => {
     });
   });
 
+  // A server action receives whatever a caller sends.
+  describe('input of the wrong type', () => {
+    const fieldsOf = (p: Promise<unknown>) =>
+      p.then(
+        () => 'saved',
+        (e) => (e instanceof ValidationError ? e.fields : `${e}`),
+      );
+    const unreadable = { form: 'That could not be read. Try again.' };
+    const add = (input: unknown) => addPlannedWorkouts(db, userId, input as never, now);
+
+    it.each([null, undefined, 'legs', 7, []])('refuses %o in place of a plan', async (input) => {
+      expect(await fieldsOf(add(input))).toEqual(unreadable);
+      const [planId] = await plan(hiit, THU);
+      expect(await fieldsOf(change(planId, input as never))).toEqual(unreadable);
+    });
+
+    it.each([
+      [{ kind: 'nap' }, { form: 'Choose a kind of workout.' }],
+      [{ kind: undefined }, { form: 'Choose a kind of workout.' }],
+      [{ kind: 7 }, { form: 'Choose a kind of workout.' }],
+      [{ name: 7 }, { name: 'Enter a name.' }],
+      [{ name: null }, { name: 'Enter a name.' }],
+      [{ name: ['Legs'] }, { name: 'Enter a name.' }],
+      [{ name: 'Le\u0000gs' }, { name: 'Enter a name.' }],
+      [{ hard: 'false' }, { form: 'Say whether it is a hard effort.' }],
+      [{ kind: 'activity', activity: 7 }, { form: 'Choose an activity from the list.' }],
+      [{ kind: 'activity', activity: 'hiit', name: 7 }, { name: 'Enter a name.' }],
+      [{ minutes: '60' }, { minutes: 'Duration must be from 1 to 1,440 minutes.' }],
+      [{ kcal: '300' }, { kcal: 'Calories burned must be from 0 to 5,000 kcal.' }],
+      [{ days: WED }, { days: 'Choose from 1 to 7 days.' }],
+      [{ days: [7] }, { days: 'Enter a valid date.' }],
+    ])('plans nothing for %o', async (over, fields) => {
+      expect(await fieldsOf(add({ ...legs, days: [THU], ...over }))).toEqual(fields);
+      expect(await db.select().from(plannedWorkout)).toEqual([]);
+    });
+
+    it.each([
+      [{ day: 7 }, { day: 'Enter a valid date.' }],
+      [{ minutes: null }, { minutes: 'Duration must be from 1 to 1,440 minutes.' }],
+      [{ kcal: {} }, { kcal: 'Calories burned must be from 0 to 5,000 kcal.' }],
+    ])('changes nothing for %o', async (over, fields) => {
+      const [planId] = await plan(hiit, THU);
+      expect(await fieldsOf(change(planId, { day: THU, minutes: 30, ...over } as never))).toEqual(fields);
+      expect((await on(THU)).planned[0]).toMatchObject({ minutes: 30, isEstimate: true });
+    });
+
+    it('finds no plan by an id of the wrong type, and no week by a date of one', async () => {
+      for (const bad of [null, 7, {}] as never[]) {
+        await expect(skipPlannedWorkout(db, userId, bad)).rejects.toThrow(NotFoundError);
+        await expect(unskipPlannedWorkout(db, userId, bad)).rejects.toThrow(NotFoundError);
+        await expect(removePlannedWorkout(db, userId, bad)).rejects.toThrow(NotFoundError);
+        expect(await fieldsOf(copyLastWeekWorkouts(db, userId, bad, now))).toEqual({ weekStart: 'Enter a valid date.' });
+      }
+    });
+  });
+
   it('keeps each owner’s plans apart', async () => {
     const [planned] = await plan(legs, FRI);
     await addSession({ id: id(100) });

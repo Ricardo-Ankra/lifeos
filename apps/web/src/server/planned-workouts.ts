@@ -4,11 +4,17 @@ import { gymSession, manualWorkout, plannedWorkout } from '@/db/schema';
 import { activityOf, estimateWorkoutKcal } from '@/domain/activities';
 import { addDays, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
 import { normaliseName } from '@/domain/nutrition';
-import type { NewPlannedWorkout, PlanLink, PlannedKind, PlannedStatus } from '@/domain/planned-workouts';
+import {
+  PLANNED_KINDS,
+  type NewPlannedWorkout,
+  type PlanLink,
+  type PlannedKind,
+  type PlannedStatus,
+} from '@/domain/planned-workouts';
 import { NotFoundError, ValidationError } from './errors';
 import { checkPlanWeek } from './plan';
 import { listedOrder, lockPlan, type Tx } from './plan-ticks';
-import { checkDay, checkWeekStart } from './schemas';
+import { checkDay, checkRecord, checkWeekStart } from './schemas';
 import { prepareWorkout, weightsByDay } from './workouts';
 
 /** The real workout that ticked a plan off. */
@@ -186,9 +192,13 @@ export async function listPastSessions(db: Db, userId: string, today: Day): Prom
 /** The figures a plan is saved with, checked by the workout's own rules. Its days are checked apart. */
 async function preparePlan(db: Db, userId: string, input: Omit<NewPlannedWorkout, 'days'>, now: Date) {
   const { kind, minutes, kcal } = input;
+  if (!PLANNED_KINDS.includes(kind)) throw new ValidationError({ form: 'Choose a kind of workout.' });
   let activity: string | undefined;
   if (kind === 'gym') {
-    if (!input.name?.trim()) throw new ValidationError({ name: 'Enter a name.' });
+    if (typeof input.name !== 'string' || !input.name.trim()) throw new ValidationError({ name: 'Enter a name.' });
+    if (input.hard !== undefined && typeof input.hard !== 'boolean') {
+      throw new ValidationError({ form: 'Say whether it is a hard effort.' });
+    }
     activity = input.hard ? 'weights-hard' : 'weights';
   } else if (kind === 'activity') {
     if (!input.activity) throw new ValidationError({ form: 'Choose an activity from the list.' });
@@ -212,6 +222,7 @@ export async function addPlannedWorkouts(
   input: NewPlannedWorkout,
   now: Date,
 ): Promise<string[]> {
+  checkRecord(input);
   const figures = await preparePlan(db, userId, input, now);
   if (!Array.isArray(input.days) || input.days.length === 0 || input.days.length > 7) {
     throw new ValidationError({ days: 'Choose from 1 to 7 days.' });
@@ -252,6 +263,7 @@ export async function changePlannedWorkout(
   input: { day: Day; minutes: number; kcal?: number },
   now: Date,
 ): Promise<void> {
+  checkRecord(input);
   await writeOpenPlan(db, userId, id, async (tx, plan) => {
     // A missed plan may keep its own day gone by.
     const day = input.day === plan.day ? plan.day : checkPlannedDay(input.day, 'day', now);

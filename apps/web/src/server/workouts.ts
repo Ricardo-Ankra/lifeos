@@ -18,7 +18,11 @@ export type WorkoutInput = { name: string; kcal?: number; minutes: number; activ
 const MAX_KCAL = 5000;
 
 const workoutSchema = z.object({
-  name: z.string({ error: 'Enter a name.' }).trim().max(200, 'Keep the name to 200 characters.'),
+  name: z
+    .string({ error: 'Enter a name.' })
+    .trim()
+    .max(200, 'Keep the name to 200 characters.')
+    .refine((name) => !name.includes('\0'), 'Enter a name.'),
   kcal: numberIn(0, MAX_KCAL, 'Calories burned must be from 0 to 5,000 kcal.').optional(),
   minutes: numberIn(1, 1440, 'Duration must be from 1 to 1,440 minutes.').int(
     'Duration must be a whole number of minutes.',
@@ -33,7 +37,7 @@ export async function prepareWorkout(db: Db, userId: string, input: WorkoutInput
   const data = result.success ? result.data : null;
   if (!fields.day && input.day && dayTooFarAhead(input.day, now)) fields.day = FUTURE_DAY_MESSAGE;
   const activity = activityOf(input.activity ?? null);
-  if (input.activity && !activity) {
+  if (input.activity !== undefined && input.activity !== '' && !activity) {
     fields.form = 'Choose an activity from the list.';
   } else if (!activity) {
     if (!fields.name && !input.name.trim()) fields.name = 'Enter a name, or choose an activity.';

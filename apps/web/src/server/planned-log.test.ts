@@ -166,6 +166,49 @@ describe('doing planned workouts', () => {
     expect(await db.select().from(manualWorkout)).toEqual([]);
   });
 
+  it('rolls the day over at 04:00, not at midnight', async () => {
+    // 01:00 on Thursday the 17th in Johannesburg, which the app still counts as Wednesday.
+    const oneAm = new Date('2026-12-16T23:00:00Z');
+    const [plannedId] = await plan(hiit, THU);
+    expect(await fieldsOf(markWorkoutDone(db, userId, sentFor(plannedId, { day: THU }), oneAm))).toEqual({
+      form: 'You can mark a workout done on its day or later.',
+    });
+    expect(await db.select().from(manualWorkout)).toEqual([]);
+    await markWorkoutDone(db, userId, sentFor(plannedId, { day: WED }), oneAm);
+    expect(await listWorkouts(db, userId, WED)).toHaveLength(1);
+  });
+
+  // A server action receives whatever a caller sends.
+  it.each([null, undefined, 'a workout', 7, []])('refuses %o in place of a workout, in plain words', async (input) => {
+    expect(await fieldsOf(markWorkoutDone(db, userId, input as never, now))).toEqual({
+      form: 'That could not be read. Try again.',
+    });
+  });
+
+  it.each([
+    [{ workoutId: 7 }, { workoutId: 'That workout has an invalid id.' }],
+    [{ day: 7 }, { day: 'Enter a valid date.' }],
+    [{ day: '0000-01-01' }, { day: 'Enter a valid date.' }],
+    [{ name: 7 }, { name: 'Enter a name.' }],
+    [{ name: null }, { name: 'Enter a name.' }],
+    [{ name: 'HI\u0000IT' }, { name: 'Enter a name.' }],
+    [{ activity: 0 }, { form: 'Choose an activity from the list.' }],
+    [{ activity: {} }, { form: 'Choose an activity from the list.' }],
+    [{ minutes: '45' }, { minutes: 'Duration must be from 1 to 1,440 minutes.' }],
+    [{ kcal: null }, { kcal: 'Calories burned must be from 0 to 5,000 kcal.' }],
+  ])('refuses the wrong type in %o with a plain message', async (over, fields) => {
+    const [plannedId] = await plan(hiit, WED);
+    expect(await fieldsOf(mark(plannedId, over as never))).toEqual(fields);
+    expect(await db.select().from(manualWorkout)).toEqual([]);
+  });
+
+  it('takes a plan id of the wrong type for a plan that has gone', async () => {
+    await plan(hiit, WED);
+    expect(await mark(7 as never)).toEqual({ workoutId: id(1) });
+    expect(await statuses(WED)).toEqual(['planned']);
+    await expect(undoWorkoutDone(db, userId, {} as never)).rejects.toThrow(NotFoundError);
+  });
+
   it.each([
     [{ minutes: 0 }, { minutes: 'Duration must be from 1 to 1,440 minutes.' }],
     [{ kcal: 5001 }, { kcal: 'Calories burned must be from 0 to 5,000 kcal.' }],

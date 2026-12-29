@@ -5,8 +5,8 @@ import { manualWorkout } from '@/db/schema';
 import { logDayFor } from '@/domain/dates';
 import type { DoneWorkout } from '@/domain/planned-workouts';
 import { isUniqueViolation, NotFoundError, parseInput, ValidationError } from './errors';
-import { lockPlan, tickOff } from './plan-ticks';
-import { checkDay } from './schemas';
+import { lockPlan, tickOffHeld } from './plan-ticks';
+import { checkDay, checkRecord } from './schemas';
 import { prepareWorkout } from './workouts';
 
 const TOO_EARLY_MESSAGE = 'You can mark a workout done on its day or later.';
@@ -33,6 +33,7 @@ export async function markWorkoutDone(
   input: DoneWorkout,
   now: Date,
 ): Promise<{ workoutId: string }> {
+  checkRecord(input);
   const { workoutId } = parseInput(idSchema, input);
   if (await isSaved(db, userId, workoutId)) return { workoutId };
   try {
@@ -46,7 +47,7 @@ export async function markWorkoutDone(
       const workout = await prepareWorkout(tx, userId, { name, minutes, kcal, activity: activity ?? undefined, day }, now);
       // The name is kept as sent: a planned session may be named after an activity it is not.
       await tx.insert(manualWorkout).values({ ...workout, id: workoutId, userId, name: name.trim() || workout.name });
-      if (held) await tickOff(tx, userId, held.plan.id, workoutId, 'marked');
+      if (held) await tickOffHeld(tx, userId, held.plan, workoutId, 'marked');
       return { workoutId };
     });
   } catch (err) {
