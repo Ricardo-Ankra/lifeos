@@ -16,6 +16,7 @@ const per100: LabelReading = {
   proteinG: 10,
   carbsG: 20,
   fatG: 5,
+  fibreG: null,
   basis: 'per100g',
   servingG: null,
   servingName: null,
@@ -26,6 +27,7 @@ const perServing: LabelReading = {
   proteinG: 5,
   carbsG: 30,
   fatG: 4,
+  fibreG: null,
   basis: 'perServing',
   servingG: 50,
   servingName: null,
@@ -39,6 +41,7 @@ describe('labelPer100g', () => {
       proteinG: 10,
       carbsG: 60,
       fatG: 8,
+      fibreG: null,
       basis: 'per100g',
       servingG: 45,
       servingName: null,
@@ -51,6 +54,15 @@ describe('labelPer100g', () => {
     const r = labelPer100g(perServing);
     expect(r.per100g).toEqual({ kcal: 400, proteinG: 10, carbsG: 60, fatG: 8, fibreG: null });
     expect(r.needsCheck).toBe(false);
+  });
+  it('reads the fibre on a label, scaled like the rest, and never asks for a check over it', () => {
+    expect(labelPer100g({ ...per100, fibreG: 8.2 }).per100g?.fibreG).toBe(8.2);
+    expect(labelPer100g({ ...perServing, fibreG: 4 })).toMatchObject({ per100g: { fibreG: 8 }, needsCheck: false });
+    expect(labelPer100g({ ...per100, fibreG: null })).toMatchObject({ per100g: { fibreG: null }, needsCheck: false });
+    expect(labelPer100g({ ...per100, energy: { value: 200, unit: 'kcal' }, fibreG: 180 })).toMatchObject({
+      per100g: { kcal: 200, fibreG: null },
+      needsCheck: false,
+    });
   });
   it('a per-serving reading with no serving size has no figures and needs a check', () => {
     expect(labelPer100g({ ...perServing, servingG: null })).toEqual({ per100g: null, needsCheck: true });
@@ -232,6 +244,7 @@ describe('readLabel', () => {
     proteinG: 11,
     carbsG: 68,
     fatG: 1.5,
+    fibreG: null,
     basis: 'per100g',
     servingG: 45,
     servingName: '2 biscuits',

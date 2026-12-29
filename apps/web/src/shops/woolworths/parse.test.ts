@@ -139,6 +139,7 @@ describe('parseProductState', () => {
     expect(p?.per100g?.proteinG).toBe(12.7);
     expect(p?.per100g?.carbsG).toBe(55);
     expect(p?.per100g?.fatG).toBe(7.8);
+    expect(p?.per100g?.fibreG).toBe(10.7);
   });
 
   it('gives null nutrition when a row is missing', () => {
@@ -178,6 +179,16 @@ describe('parseProductState', () => {
 
   it('returns null for an unusable state', () => {
     expect(parseProductState({})).toBeNull();
+  });
+});
+
+describe('fibre on a product page', () => {
+  it('gives a page without a fibre row its other figures', () => {
+    const raw = fixture('woolworths-product-state.json');
+    raw.pdp.productInfo.multiAttributes = raw.pdp.productInfo.multiAttributes.filter(
+      (m: { text?: string }) => m.text !== 'Dietary fibre#',
+    );
+    expect(parseProductState(raw)?.per100g).toMatchObject({ proteinG: 12.7, fibreG: null });
   });
 });
 

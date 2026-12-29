@@ -10,6 +10,8 @@ import {
   PHOTO_AI_MODEL,
   PHOTO_SYSTEM_PROMPT,
   PHOTO_TIMEOUT_MS,
+  RESOLVE_SYSTEM_PROMPT,
+  SUGGEST_SYSTEM_PROMPT,
   createGatewayMealAi,
   parsePrompt,
   photoNotePrompt,
@@ -136,7 +138,7 @@ describe('gateway meal AI', () => {
   it('gateway resolve returns resolutions', async () => {
     const resolutions = [
       { key: 0, fdcId: 123, estimate: null },
-      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8, fibreG: null } },
+      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8, fibreG: 4 } },
     ];
     const ai = createGatewayMealAi({ model: modelReturning({ resolutions }) });
     const result = await ai.resolve([
@@ -155,6 +157,7 @@ describe('gateway readPhoto', () => {
     proteinG: 10,
     carbsG: 60,
     fatG: 8,
+    fibreG: null,
     basis: 'per100g',
     servingG: 45,
     servingName: '2 biscuits',
@@ -264,6 +267,7 @@ describe('fake readPhoto', () => {
     proteinG: 10,
     carbsG: 60,
     fatG: 8,
+    fibreG: null,
     basis: 'per100g' as const,
     servingG: 45,
     servingName: '1 bowl',
@@ -358,7 +362,7 @@ describe('fake meal AI', () => {
     ]);
     expect(out).toEqual([
       { key: 0, fdcId: 7, estimate: null },
-      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8, fibreG: null } },
+      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8, fibreG: 4 } },
     ]);
   });
 });
@@ -411,6 +415,13 @@ describe('serving prompts', () => {
 
   it('the photo prompt asks for a servingName', () => {
     expect(PHOTO_SYSTEM_PROMPT).toContain('"servingName"');
+  });
+
+  it('tells every reader what has no fibre, and never to guess a label', () => {
+    for (const prompt of [PARSE_SYSTEM_PROMPT, EATEN_SYSTEM_PROMPT, PHOTO_SYSTEM_PROMPT, SUGGEST_SYSTEM_PROMPT, RESOLVE_SYSTEM_PROMPT]) {
+      expect(prompt).toContain('It is 0 for plain meat, fish, eggs, plain dairy, oils and sugar.');
+    }
+    expect(PHOTO_SYSTEM_PROMPT).toContain('Never estimate the fibre on a label.');
   });
 });
 

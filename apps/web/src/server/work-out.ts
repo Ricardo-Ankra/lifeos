@@ -1,5 +1,6 @@
 import type { Db } from '@/db/client';
 import type { IngredientKind, IngredientState, NutritionSource } from '@/db/schema';
+import { cleanFibre, fibreOrNone } from '@/domain/fibre';
 import { sameFood } from '@/domain/food-words';
 import { normaliseName, per100gProblem, type Per100g } from '@/domain/nutrition';
 import { logUnexpected, ValidationError } from './errors';
@@ -47,7 +48,7 @@ type Group = {
 
 function usableEstimate(e: Per100g | null | undefined): Per100g | null {
   if (!e || per100gProblem(e) !== null) return null;
-  return { kcal: e.kcal, proteinG: e.proteinG, carbsG: e.carbsG, fatG: e.fatG, fibreG: null };
+  return { kcal: e.kcal, proteinG: e.proteinG, carbsG: e.carbsG, fatG: e.fatG, fibreG: cleanFibre(e.fibreG) };
 }
 
 function cleanGrams(g: number | null | undefined): number | null {
@@ -203,7 +204,12 @@ export async function workOutLines(
     const candidate = answer && group.candidates.find((c) => c.fdcId === answer.fdcId);
     const base = { name: group.name, state: group.state, kind: group.kind };
     if (candidate) {
-      const { per100g, fdcId: usdaFdcId } = candidate;
+      const { fdcId: usdaFdcId } = candidate;
+      // Where USDA gives no fibre, the AI may say the food has none, never how much it has.
+      const per100g = {
+        ...candidate.per100g,
+        fibreG: fibreOrNone(candidate.per100g.fibreG, group.estimate?.fibreG),
+      };
       created.set(group.key, await createIngredient(db, userId, { ...base, per100g, source: 'usda', usdaFdcId }));
       continue;
     }

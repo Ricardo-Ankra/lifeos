@@ -1,5 +1,6 @@
 import type { Db } from '@/db/client';
 import { kjToKcal } from '@/domain/energy';
+import { cleanFibre } from '@/domain/fibre';
 import { energyMismatch, normaliseName, per100gProblem, type Per100g } from '@/domain/nutrition';
 import { ValidationError } from './errors';
 import { MAX_SERVING_G, listSavedRefs } from './ingredients';
@@ -31,16 +32,25 @@ export class NothingInPhotoError extends Error {
   }
 }
 
-/** A label reading as figures per 100 g (1 ml counts as 1 g). Figures that fail the usual limits are kept but flagged. */
+/**
+ * A label reading as figures per 100 g (1 ml counts as 1 g). Figures that fail the usual limits are
+ * kept but flagged. Fibre that cannot be right is left out instead, and never asks for a check.
+ */
 export function labelPer100g(r: LabelReading): { per100g: Per100g | null; needsCheck: boolean } {
   const kcal = r.energy.unit === 'kj' ? kjToKcal(r.energy.value) : r.energy.value;
-  let per100g: Per100g = { kcal, proteinG: r.proteinG, carbsG: r.carbsG, fatG: r.fatG, fibreG: null };
+  let per100g: Per100g = { kcal, proteinG: r.proteinG, carbsG: r.carbsG, fatG: r.fatG, fibreG: cleanFibre(r.fibreG) };
   if (r.basis === 'perServing') {
     if (r.servingG === null || !Number.isFinite(r.servingG) || r.servingG <= 0) {
       return { per100g: null, needsCheck: true };
     }
     const k = 100 / r.servingG;
-    per100g = { kcal: kcal * k, proteinG: r.proteinG * k, carbsG: r.carbsG * k, fatG: r.fatG * k, fibreG: null };
+    per100g = {
+      kcal: kcal * k,
+      proteinG: r.proteinG * k,
+      carbsG: r.carbsG * k,
+      fatG: r.fatG * k,
+      fibreG: r.fibreG === null ? null : cleanFibre(r.fibreG * k),
+    };
   }
   // kJ read as kcal passes every limit on a low-energy label, so compare with the macro energy.
   return { per100g, needsCheck: per100gProblem(per100g) !== null || energyMismatch(per100g) };

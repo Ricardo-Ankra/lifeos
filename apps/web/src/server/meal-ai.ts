@@ -63,6 +63,8 @@ export type LabelReading = {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  /** Null when the label prints none, which is not the same as 0. */
+  fibreG: number | null;
   basis: 'per100g' | 'perServing';
   servingG: number | null;
   servingName: string | null;
@@ -94,7 +96,13 @@ export class MealAiUnavailableError extends Error {
 const stateSchema = z.enum(['raw', 'cooked', 'na']);
 const kindSchema = z.enum(['generic', 'packaged']);
 
-const per100gSchema = z.object({ kcal: z.number(), proteinG: z.number(), carbsG: z.number(), fatG: z.number(), fibreG: z.number().nullable() });
+const per100gSchema = z.object({
+  kcal: z.number(),
+  proteinG: z.number(),
+  carbsG: z.number(),
+  fatG: z.number(),
+  fibreG: z.number().nullable(),
+});
 
 const lineSchema = z.object({
   text: z.string(),
@@ -132,6 +140,7 @@ const photoSchema = z.object({
       proteinG: z.number(),
       carbsG: z.number(),
       fatG: z.number(),
+      fibreG: z.number().nullable(),
       basis: z.enum(['per100g', 'perServing']),
       servingG: z.number().nullable(),
       servingName: z.string().nullable(),
@@ -152,10 +161,15 @@ const resolveSchema = z.object({
 /** The rules both prompts share, after the ones on splitting and amounts. */
 export const PHOTO_TIMEOUT_MS = 30_000;
 
+/** The AI's "none" is trusted for foods that never have fibre; see `fibreOrNone`. */
+export const FIBRE_RULE =
+  '- "fibreG" is grams of dietary fibre per 100 g. It is 0 for plain meat, fish, eggs, plain dairy, oils and sugar. It is not 0 for anything crumbed, filled, sauced or made from any other plant. Do not change kcal or carbsG for it. Null when you cannot tell.';
+
 const FIELD_RULES = [
   '- "name" is the plain food name, without quantities or preparation words.',
   '- "quantity" and "unit" are the amount and unit as written, or null.',
-  '- "estimate" is your best estimate per 100 g of the food in that state: kcal, proteinG, carbsG and fatG. Always give one. Include any coating, filling and frying oil. Keep kcal close to 4 x protein + 4 x carbs + 9 x fat.',
+  '- "estimate" is your best estimate per 100 g of the food in that state: kcal, proteinG, carbsG, fatG and fibreG. Always give one. Include any coating, filling and frying oil. Keep kcal close to 4 x protein + 4 x carbs + 9 x fat.',
+  FIBRE_RULE,
   '- Use state "na" for foods with no raw or cooked form, such as oil or sauce.',
   '- Use kind "packaged" for branded or processed products such as sauces, wraps, yoghurt and cereals. Otherwise use "generic".',
   '- Set "savedId" only when one of the saved ingredients is the same food in the same state. "Chicken" is not the same food as "chicken breast". Otherwise null.',
@@ -236,6 +250,7 @@ export const PHOTO_SYSTEM_PROMPT = [
   '- Give "energy" with its printed unit, "kj" or "kcal". Prefer kJ when both are printed.',
   '- "servingG" is the printed serving size in g or ml, or null.',
   '- "servingName" is what one serving is called on the pack, in a few words, such as "2 biscuits" or "1 bar", or null.',
+  '- "fibreG" on a label is the dietary fibre it prints, in the same column as the other figures. "Less than 0.5 g" is 0.5. Never estimate the fibre on a label. With no fibre row it is 0 for plain meat, fish, eggs, plain dairy, oils and sugar, and null for anything else.',
   '- Set "kind" to "none" when neither food nor a label is visible. Fill nothing else.',
 ].join('\n');
 
@@ -293,7 +308,8 @@ export const RESOLVE_SYSTEM_PROMPT = [
   '- For each item, pick the candidate that is the same food in the same state (raw, cooked or not applicable), and return its fdcId.',
   '- A drink matches the drink as it is drunk, never its powder or leaves.',
   '- If no candidate is the same food in the same state, return fdcId null.',
-  '- When fdcId is null, or the item is packaged, give an estimate per 100 g: kcal, proteinG, carbsG and fatG.',
+  '- When fdcId is null, or the item is packaged, give an estimate per 100 g: kcal, proteinG, carbsG, fatG and fibreG.',
+  FIBRE_RULE,
   '- When you pick a candidate, estimate is null.',
   '- Return one entry per item, using the same key.',
 ].join('\n');

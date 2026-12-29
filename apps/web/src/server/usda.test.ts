@@ -45,6 +45,19 @@ describe('per100gFromUsda', () => {
     ).toEqual({ kcal: 165, proteinG: 10, carbsG: 20, fatG: 5, fibreG: null });
   });
 
+  it('reads fibre in both shapes, and leaves it not known when USDA gives none', () => {
+    const base = [
+      { nutrientId: 1008, value: 127 },
+      { nutrientId: 1003, value: 9 },
+      { nutrientId: 1005, value: 16 },
+      { nutrientId: 1004, value: 0.5 },
+    ];
+    expect(per100gFromUsda([...base, { nutrientId: 1079, value: 7.4 }])?.fibreG).toBe(7.4);
+    expect(per100gFromUsda([...base, { nutrient: { id: 1079 }, amount: 0 }])?.fibreG).toBe(0);
+    expect(per100gFromUsda(base)?.fibreG).toBeNull();
+    expect(per100gFromUsda([...base, { nutrientId: 1079, value: 140 }])).toMatchObject({ kcal: 127, fibreG: null });
+  });
+
   it('negative carbs read as 0', () => {
     expect(
       per100gFromUsda([

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { kjToKcal } from '@/domain/energy';
+import { cleanFibre } from '@/domain/fibre';
 import type { Per100g } from '@/domain/nutrition';
 
 export const WOOLWORTHS_PRICE_FIELD = 'p10';
@@ -202,6 +203,8 @@ function nutritionFrom(rows: unknown[]): Per100g | null {
     carbs: null,
     fat: null,
   };
+  // Not every page has a fibre row, so it is not one of the figures a page must have.
+  let fibreG: number | null = null;
   for (const raw of rows) {
     const row = attributeSchema.safeParse(raw);
     if (!row.success || row.data.type !== 'NUTRITIONAL') continue;
@@ -214,9 +217,11 @@ function nutritionFrom(rows: unknown[]): Per100g | null {
     } else if (label === 'protein') found.protein = value;
     else if (/^(total )?carbohydrates?$/.test(label)) found.carbs = value;
     else if (/^(total )?fat$/.test(label)) found.fat = value;
+    // The pages print a note mark after the name: "Dietary fibre#".
+    else if (/^dietary fibre[^a-z]*$/.test(label)) fibreG = cleanFibre(value);
   }
   if (found.energy === null || found.protein === null || found.carbs === null || found.fat === null) return null;
-  return { kcal: found.energy, proteinG: found.protein, carbsG: found.carbs, fatG: found.fat, fibreG: null };
+  return { kcal: found.energy, proteinG: found.protein, carbsG: found.carbs, fatG: found.fat, fibreG };
 }
 
 const brandRowSchema = z.object({

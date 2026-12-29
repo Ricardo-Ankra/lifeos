@@ -389,4 +389,38 @@ describe('workOut na fallback', () => {
     );
     expect(l.ingredient?.id).not.toBe(oil.id);
   });
+
+  describe('fibre', () => {
+    const hit = (fibreG: number | null) => ({ fdcId: 1, description: 'Chicken, raw', per100g: { ...per100g, fibreG } });
+    const work = async (usdaFibre: number | null, aiFibre: number | null | undefined) => {
+      const estimate = aiFibre === undefined ? null : { ...per100g, fibreG: aiFibre };
+      const s = stubAi([line({ name: 'chicken', search: 'chicken', estimate })], async (i) => [
+        { key: i[0].key, fdcId: 1, estimate: null },
+      ]);
+      const usda: UsdaClient = { search: async () => [hit(usdaFibre)], get: async () => null };
+      const [l] = await workOut(db, userId, 'chicken', { ...s, usda });
+      return l.ingredient;
+    };
+    it.each([
+      [2.6, 0, 2.6],
+      [null, 0, 0],
+      [null, 3, null],
+      [null, null, null],
+      [null, undefined, null],
+    ])('USDA %s with the AI saying %s is %s', async (usda, ai, want) => {
+      expect(await work(usda, ai)).toMatchObject({ source: 'usda', per100g: { fibreG: want } });
+    });
+    it('keeps an estimate whose fibre is empty or out of range, without the fibre', async () => {
+      for (const fibreG of [null, 140]) {
+        const s = stubAi([line({ name: `food ${fibreG}`, estimate: { ...per100g, fibreG } })]);
+        const [l] = await workOut(db, userId, 'x', { ...s, usda: null });
+        expect(l.ingredient).toMatchObject({ source: 'estimate', per100g: { kcal: 100, fibreG: null } });
+      }
+    });
+    it('keeps the fibre of an estimate', async () => {
+      const s = stubAi([line({ name: 'bean stew', estimate: { ...per100g, fibreG: 6 } })]);
+      const [l] = await workOut(db, userId, 'x', { ...s, usda: null });
+      expect(l.ingredient).toMatchObject({ source: 'estimate', per100g: { fibreG: 6 } });
+    });
+  });
 });
