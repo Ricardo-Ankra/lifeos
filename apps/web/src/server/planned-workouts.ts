@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { gymSession, manualWorkout, plannedWorkout } from '@/db/schema';
 import { activityOf, estimateWorkoutKcal } from '@/domain/activities';
-import { logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
+import { addDays, logDayFor, weekDays, weekStartOf, type Day } from '@/domain/dates';
 import { normaliseName } from '@/domain/nutrition';
 import type { NewPlannedWorkout, PlanLink, PlannedKind, PlannedStatus } from '@/domain/planned-workouts';
 import { NotFoundError, ValidationError } from './errors';
@@ -51,6 +51,7 @@ export type PastSession = { name: string; minutes: number; hard: boolean; kcal: 
 
 const DONE_MESSAGE = 'This workout is already done.';
 const PAST_DAY_MESSAGE = 'Choose today or a later day.';
+const WEEK_TAKEN_MESSAGE = 'This week already has workouts planned.';
 
 type PlanRow = typeof plannedWorkout.$inferSelect;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -317,5 +318,62 @@ export async function unskipPlannedWorkout(db: Db, userId: string, id: string): 
 export async function removePlannedWorkout(db: Db, userId: string, id: string): Promise<void> {
   await writeOpenPlan(db, userId, id, async (tx) => {
     await tx.delete(plannedWorkout).where(and(eq(plannedWorkout.id, id), eq(plannedWorkout.userId, userId)));
+  });
+}
+
+/** The plans of the seven days from a Monday, in the order each day shows them. */
+function weekPlans(db: Db | Tx, userId: string, weekStart: Day) {
+  return db
+    .select()
+    .from(plannedWorkout)
+    .where(
+      and(
+        eq(plannedWorkout.userId, userId),
+        gte(plannedWorkout.day, weekStart),
+        lte(plannedWorkout.day, addDays(weekStart, 6)),
+      ),
+    )
+    .orderBy(asc(plannedWorkout.position), asc(plannedWorkout.createdAt));
+}
+
+/** Last week's plans that would land today or later in this one. */
+const stillToCome = (lastWeek: PlanRow[], now: Date) => lastWeek.filter((p) => addDays(p.day, 7) >= logDayFor(now));
+
+/** Whether copying into this week would add anything (section 4.4). */
+export async function canCopyWorkouts(db: Db, userId: string, weekStart: Day, now: Date): Promise<boolean> {
+  checkPlanWeek(weekStart, now);
+  if ((await weekPlans(db, userId, weekStart)).length > 0) return false;
+  return stillToCome(await weekPlans(db, userId, addDays(weekStart, -7)), now).length > 0;
+}
+
+/** Returns how many were copied. */
+export async function copyLastWeekWorkouts(db: Db, userId: string, weekStart: Day, now: Date): Promise<number> {
+  checkPlanWeek(weekStart, now);
+  return db.transaction(async (tx) => {
+    // Last week's rows are locked first, so a second copy waits here and then sees what the first one added.
+    const lastWeek = await weekPlans(tx, userId, addDays(weekStart, -7)).for('update');
+    if ((await weekPlans(tx, userId, weekStart)).length > 0) {
+      throw new ValidationError({ form: WEEK_TAKEN_MESSAGE });
+    }
+    const source = stillToCome(lastWeek, now);
+    if (source.length === 0) return 0;
+    const past = await listPastSessions(tx, userId, logDayFor(now));
+    const latest = new Map(past.map((s) => [normaliseName(s.name), s]));
+    await tx.insert(plannedWorkout).values(
+      source.map((p) => {
+        const session = p.kind === 'gym' ? latest.get(normaliseName(p.name)) : undefined;
+        return {
+          userId,
+          day: addDays(p.day, 7),
+          kind: p.kind,
+          name: p.name,
+          position: p.position,
+          ...(session
+            ? { minutes: session.minutes, activity: session.hard ? 'weights-hard' : 'weights', kcal: session.kcal }
+            : { minutes: p.minutes, activity: p.activity, kcal: p.kcal }),
+        };
+      }),
+    );
+    return source.length;
   });
 }

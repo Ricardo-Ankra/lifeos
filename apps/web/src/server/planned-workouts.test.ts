@@ -10,7 +10,9 @@ import { NotFoundError, ValidationError } from './errors';
 import { saveGymSession } from './gym-sessions';
 import {
   addPlannedWorkouts,
+  canCopyWorkouts,
   changePlannedWorkout,
+  copyLastWeekWorkouts,
   listPastSessions,
   loadWeekWorkouts,
   removePlannedWorkout,
@@ -19,13 +21,14 @@ import {
 } from './planned-workouts';
 import { addOtherUser, setup } from './test-helpers';
 import { upsertWeighIn } from './weigh-ins';
-import { addWorkout } from './workouts';
+import { addWorkout, deleteWorkout } from './workouts';
 
 const now = new Date('2026-12-16T13:00:00Z');
 const WED = '2026-12-16';
 const THU = '2026-12-17';
 const FRI = '2026-12-18';
 const LAST_MON = '2026-12-07';
+const WEEK = '2026-12-14';
 
 const legs = { kind: 'gym', name: 'Legs', minutes: 60 } as const;
 const hiit = { kind: 'activity', name: '', activity: 'hiit', minutes: 30 } as const;
@@ -139,6 +142,21 @@ describe('planned workouts', () => {
     expect(await plan(legs, '2027-02-14')).toHaveLength(1);
   });
 
+  it('plans a day named twice only once', async () => {
+    expect(await plan(legs, FRI, FRI)).toHaveLength(1);
+    expect((await on(FRI)).planned).toHaveLength(1);
+  });
+
+  it('keeps its place in the day when only the minutes change', async () => {
+    const [first] = await plan(legs, FRI);
+    await plan(hiit, FRI);
+    await change(first, { day: FRI, minutes: 90 });
+    expect((await on(FRI)).planned.map((p) => [p.name, p.minutes])).toEqual([
+      ['Legs', 90],
+      ['HIIT', 30],
+    ]);
+  });
+
   it('changes the day, the minutes and the burn', async () => {
     const moved = await insertPlan();
     await plan(hiit, FRI);
@@ -217,6 +235,14 @@ describe('planned workouts', () => {
     expect(await on(THU)).toMatchObject({ planned: [], alsoDone: [], hasWorkout: true });
   });
 
+  it('is planned again once the workout that ticked it off is deleted', async () => {
+    const [planned] = await plan(legs, FRI);
+    const workoutId = await link(planned);
+    expect((await on(FRI)).planned[0].status).toBe('done');
+    await deleteWorkout(db, userId, workoutId);
+    expect((await on(FRI)).planned[0]).toMatchObject({ id: planned, status: 'planned', done: null });
+  });
+
   it('says which done workout is a gym session', async () => {
     const [planned] = await plan(legs, WED);
     await addSession({ id: id(100) });
@@ -247,6 +273,101 @@ describe('planned workouts', () => {
       { name: 'Push', minutes: 45, hard: false, kcal: null },
       { name: 'legs', minutes: 75, hard: true, kcal: 500 },
     ]);
+  });
+
+  it('takes the later start of two sessions of one name on one day', async () => {
+    await addSession({ id: id(100), startedAt: `${WED}T12:00:00.000Z`, minutes: 50 });
+    await addSession({ id: id(101), startedAt: `${WED}T07:00:00.000Z`, minutes: 40 });
+    expect(await listPastSessions(db, userId, WED)).toMatchObject([{ name: 'Legs', minutes: 50 }]);
+  });
+
+  describe('copying last week', () => {
+    const REFUSED = 'This week already has workouts planned.';
+
+    const lastWeek = async () => {
+      await insertPlan();
+      await insertPlan({ day: '2026-12-09', kind: 'activity', name: 'HIIT', minutes: 30, activity: 'hiit', skipped: true });
+      const done = await insertPlan({ day: '2026-12-11' });
+      await link(done, { day: '2026-12-11' });
+      await insertPlan({ day: '2026-12-11', kind: 'other', name: 'Padel', minutes: 90, activity: null, kcal: 612, position: 1 });
+      await addWorkout(db, userId, { name: '', activity: 'walk', minutes: 40 }, new Date('2026-12-11T13:00:00Z'));
+      await addSession({ id: id(100), name: 'legs', day: '2026-12-14', minutes: 75, hard: true, kcal: 500 });
+    };
+
+    it('copies the plan from today on, with a gym session’s latest figures', async () => {
+      await lastWeek();
+      expect(await canCopyWorkouts(db, userId, WEEK, now)).toBe(true);
+      expect(await copyLastWeekWorkouts(db, userId, WEEK, now)).toBe(3);
+      expect((await on('2026-12-14')).planned).toEqual([]);
+      expect((await on(WED)).planned).toMatchObject([
+        { name: 'HIIT', minutes: 30, kcal: 280, isEstimate: true, status: 'planned' },
+      ]);
+      expect((await on(FRI)).planned).toMatchObject([
+        {
+          name: 'Legs',
+          minutes: 75,
+          activity: 'weights-hard',
+          kcal: 500,
+          isEstimate: false,
+          status: 'planned',
+          done: null,
+        },
+        { name: 'Padel', minutes: 90, kcal: 612 },
+      ]);
+      expect(await canCopyWorkouts(db, userId, WEEK, now)).toBe(false);
+    });
+
+    it('keeps a gym plan’s own figures when no session has its name', async () => {
+      await insertPlan({ day: '2026-12-11', name: 'Push', minutes: 45, kcal: 333 });
+      expect(await copyLastWeekWorkouts(db, userId, WEEK, now)).toBe(1);
+      expect((await on(FRI)).planned).toMatchObject([
+        { name: 'Push', minutes: 45, activity: 'weights', kcal: 333, isEstimate: false },
+      ]);
+    });
+
+    it('is not offered into a week gone by, or one with any planned workout, even a skipped one', async () => {
+      await insertPlan({ day: '2026-11-30' });
+      expect(await canCopyWorkouts(db, userId, LAST_MON, now)).toBe(false);
+      expect(await copyLastWeekWorkouts(db, userId, LAST_MON, now)).toBe(0);
+      expect((await on(LAST_MON)).planned).toEqual([]);
+
+      await insertPlan({ day: '2026-12-11' });
+      expect(await canCopyWorkouts(db, userId, WEEK, now)).toBe(true);
+      await insertPlan({ day: '2026-12-20', skipped: true });
+      expect(await canCopyWorkouts(db, userId, WEEK, now)).toBe(false);
+      expect(await messageOf(copyLastWeekWorkouts(db, userId, WEEK, now))).toBe(REFUSED);
+      expect((await on(FRI)).planned).toEqual([]);
+    });
+
+    it('is not offered when last week’s would all land on days gone by', async () => {
+      await insertPlan();
+      await insertPlan({ day: '2026-12-08' });
+      expect(await canCopyWorkouts(db, userId, WEEK, now)).toBe(false);
+      expect(await copyLastWeekWorkouts(db, userId, WEEK, now)).toBe(0);
+      expect(await db.select().from(plannedWorkout)).toHaveLength(2);
+    });
+
+    it('refuses a week outside the planning window', async () => {
+      const message = 'You can plan up to 8 weeks back or ahead.';
+      expect(await messageOf(canCopyWorkouts(db, userId, '2027-02-15', now))).toBe(message);
+      expect(await messageOf(copyLastWeekWorkouts(db, userId, '2027-02-15', now))).toBe(message);
+    });
+
+    it('copies only the owner’s own', async () => {
+      await insertPlan({ day: '2026-12-11' });
+      const other = await addOtherUser(db);
+      expect(await canCopyWorkouts(db, other, WEEK, now)).toBe(false);
+      expect(await copyLastWeekWorkouts(db, other, WEEK, now)).toBe(0);
+      expect(await db.select().from(plannedWorkout)).toHaveLength(1);
+    });
+
+    it('copies once when asked twice at the same time', async () => {
+      await lastWeek();
+      const counts = await Promise.allSettled([1, 2].map(() => copyLastWeekWorkouts(db, userId, WEEK, now)));
+      expect(counts.filter((c) => c.status === 'fulfilled')).toHaveLength(1);
+      expect(counts.find((c) => c.status === 'rejected')).toMatchObject({ reason: { fields: { form: REFUSED } } });
+      expect((await on(FRI)).planned).toHaveLength(2);
+    });
   });
 
   it('keeps each owner’s plans apart', async () => {
