@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { Db } from '@/db/client';
 import { foodLog, ingredient, recipe, recipeLine } from '@/db/schema';
 import { closeTestDbs } from '@/db/test-db';
-import { createIngredient, saveLabelFood } from './ingredients';
+import { createIngredient, saveLabelFood, type LabelInput } from './ingredients';
 import {
   deleteFood,
   foodUsedIn,
@@ -179,6 +179,59 @@ describe('my foods', () => {
     expect(usedInMessage(['A', 'B'])).toBe('Used in A and B. Remove it from those meals first.');
     expect(usedInMessage(['A', 'B', 'C'])).toBe('Used in A, B and C. Remove it from those meals first.');
     expect(usedInMessage(['A', 'B', 'C', 'D', 'E'])).toBe('Used in A, B, C and 2 more. Remove it from those meals first.');
+  });
+
+  describe('fibre', () => {
+    const RICE = { kcal: 130, proteinG: 2.68, carbsG: 28.2, fatG: 0.3 };
+    const same = { value: 130, unit: 'kcal' as const, proteinG: 2.7, carbsG: 28.2, fatG: 0.3 };
+    const row = async (id: string) => (await db.select().from(ingredient).where(eq(ingredient.id, id)))[0];
+    const save = (id: string, label: LabelInput) => updateFood(db, userId, id, edit('Rice', { label }));
+
+    it('changing only the fibre keeps a USDA food a USDA food', async () => {
+      const id = await usdaFood('Rice', { ...RICE, fibreG: null });
+      await save(id, { ...same, fibreG: 0.4 });
+      expect(await row(id)).toMatchObject({ source: 'usda', usdaFdcId: 123, kcal: 130, proteinG: 2.68, fibreG: 0.4 });
+    });
+
+    it('an untouched box, or a form without one, leaves the exact figure', async () => {
+      const id = await usdaFood('Rice', { ...RICE, fibreG: 0.44 });
+      await save(id, { ...same, fibreG: 0.4 });
+      expect((await row(id)).fibreG).toBe(0.44);
+      await save(id, { ...same, value: 150 }); // no fibre field at all
+      expect(await row(id)).toMatchObject({ source: 'label', kcal: 150, fibreG: 0.44 });
+    });
+
+    it('clearing the box clears the figure for good', async () => {
+      const id = await usdaFood('Rice', { ...RICE, fibreG: 0.4 });
+      await save(id, { ...same, fibreG: null });
+      expect((await row(id)).fibreG).toBeNull();
+      expect((await row(id)).fibreCheckedAt).not.toBeNull();
+    });
+
+    it('a figure cleared on a label food stays cleared when its calories change later', async () => {
+      const id = await saveLabelFood(db, userId, 'Rice', { ...same, fibreG: 3 });
+      await save(id, { ...same, fibreG: null });
+      await save(id, { ...same, value: 150, fibreG: null });
+      expect(await row(id)).toMatchObject({ kcal: 150, fibreG: null });
+      expect((await row(id)).fibreCheckedAt).not.toBeNull();
+    });
+
+    it('a box that was blank and stays blank leaves the food to be looked up', async () => {
+      const id = await usdaFood('Rice', { ...RICE, fibreG: null });
+      await save(id, { ...same, fibreG: null });
+      expect((await row(id)).fibreCheckedAt).toBeNull();
+    });
+
+    it('figures that make it a label food are looked up afresh, unless the box was cleared with them', async () => {
+      const looked = await usdaFood('Rice', { ...RICE, fibreG: null });
+      await db.update(ingredient).set({ fibreCheckedAt: new Date() }).where(eq(ingredient.id, looked));
+      await save(looked, { ...same, value: 150, fibreG: null });
+      expect(await row(looked)).toMatchObject({ source: 'label', fibreCheckedAt: null });
+      const cleared = await usdaFood('Beans', { ...RICE, fibreG: 7 });
+      await updateFood(db, userId, cleared, edit('Beans', { label: { ...same, value: 150, fibreG: null } }));
+      expect(await row(cleared)).toMatchObject({ source: 'label', fibreG: null });
+      expect((await row(cleared)).fibreCheckedAt).not.toBeNull();
+    });
   });
 
   it('editing a food changes a meal that uses it', async () => {

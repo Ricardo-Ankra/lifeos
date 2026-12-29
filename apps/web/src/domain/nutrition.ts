@@ -1,4 +1,5 @@
 import { kcalToKj, kjToKcal, type EnergyUnit } from './energy';
+import { fibreProblem } from './fibre';
 
 export type MacroFigures = { kcal: number; proteinG: number; carbsG: number; fatG: number };
 /** A food's or a dish's own figures. `fibreG` null: not known. */
@@ -83,7 +84,15 @@ export function energyMismatch(p: MacroFigures): boolean {
 }
 
 /** A label's figures as typed: energy per 100 g in the owner's unit, macros in grams. */
-export type LabelFigures = { value: number; unit: EnergyUnit; proteinG: number; carbsG: number; fatG: number };
+export type LabelFigures = {
+  value: number;
+  unit: EnergyUnit;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  /** Null: the box was empty. Left out: the form had no fibre box. */
+  fibreG?: number | null;
+};
 
 /** The kcal limit in kJ, rounded down so a value at it never passes the kcal limit. */
 export const MAX_KJ_PER_100G = Math.floor(kcalToKj(MAX_KCAL_PER_100G));
@@ -100,5 +109,9 @@ export function labelEnergyProblem(value: number, unit: EnergyUnit): string | nu
 /** What is wrong with a label's figures, with energy in the owner's unit, or null. */
 export function labelProblem(f: LabelFigures): string | null {
   const kcal = f.unit === 'kj' ? kjToKcal(f.value) : f.value;
-  return labelEnergyProblem(f.value, f.unit) ?? per100gProblem({ kcal, proteinG: f.proteinG, carbsG: f.carbsG, fatG: f.fatG });
+  return (
+    labelEnergyProblem(f.value, f.unit) ??
+    per100gProblem({ kcal, proteinG: f.proteinG, carbsG: f.carbsG, fatG: f.fatG }) ??
+    fibreProblem(f.fibreG)
+  );
 }

@@ -1,3 +1,4 @@
+import type { NutritionSource } from '@/db/schema';
 import type { Nutrition } from './nutrition';
 
 export const MAX_FIBRE_PER_100G = 100;
@@ -46,4 +47,27 @@ export function storedFibre(total: TotalFibre): StoredFibre {
 export function totalFibre(row: StoredFibre & { kcal: number }): { fibreG: number; fibreUnknownKcal: number } {
   if (row.fibreG === null) return { fibreG: 0, fibreUnknownKcal: row.kcal };
   return { fibreG: row.fibreG, fibreUnknownKcal: row.fibreUnknownKcal };
+}
+
+/** What is wrong with a typed figure per 100 g, or null. A blank or missing box is fine. */
+export function fibreProblem(g: number | null | undefined): string | null {
+  return g === null || g === undefined || cleanFibre(g) !== null ? null : FIBRE_PER_100G_MESSAGE;
+}
+
+/** True when a typed figure is the stored one as its box shows it, to one decimal. */
+export function sameAsShown(stored: number | null, typed: number): boolean {
+  return stored !== null && (typed === stored || typed === Math.round(stored * 10) / 10);
+}
+
+/**
+ * Fibre to save from a label over the food already there. A blank box never wipes a figure, so a
+ * rescan of a pack without a fibre row is safe. An estimate above 0 goes with the estimate it was part of.
+ */
+export function fibreToSave(
+  existing: { source: NutritionSource; fibreG: number | null } | null,
+  typed: number | null | undefined,
+): number | null {
+  if (!existing) return typed ?? null;
+  if (typed !== null && typed !== undefined) return sameAsShown(existing.fibreG, typed) ? existing.fibreG : typed;
+  return existing.source === 'estimate' && existing.fibreG !== 0 ? null : existing.fibreG;
 }

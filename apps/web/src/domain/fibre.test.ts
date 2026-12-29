@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { cleanFibre, fibreOrNone, fibreState, storedFibre, totalFibre, withoutSmallGap } from './fibre';
+import {
+  cleanFibre,
+  fibreOrNone,
+  fibreProblem,
+  fibreState,
+  fibreToSave,
+  sameAsShown,
+  storedFibre,
+  totalFibre,
+  withoutSmallGap,
+} from './fibre';
 import { addUp, divide, forGrams, times } from './nutrition';
 
 const beans = { kcal: 127, proteinG: 9, carbsG: 16, fatG: 0.5, fibreG: 7.4 };
@@ -70,5 +80,33 @@ describe('fibre rules', () => {
     expect(fibreOrNone(null, 0)).toBe(0);
     for (const says of [3, 0.1, null, undefined]) expect(fibreOrNone(null, says)).toBeNull();
     expect(fibreOrNone(2.6, 0)).toBe(2.6);
+  });
+});
+
+describe('typed fibre', () => {
+  it.each([
+    [{ source: 'label', fibreG: 10.74 }, null, 10.74],
+    [{ source: 'label', fibreG: 10.74 }, undefined, 10.74],
+    [{ source: 'label', fibreG: 10.74 }, 10.7, 10.74], // untouched box
+    [{ source: 'label', fibreG: 10.74 }, 9, 9],
+    [{ source: 'estimate', fibreG: 3 }, null, null],
+    [{ source: 'estimate', fibreG: 0 }, null, 0],
+    [null, null, null],
+    [null, 4, 4],
+  ] as const)('over %o a label with %s saves %s', (existing, typed, want) => {
+    expect(fibreToSave(existing, typed)).toBe(want);
+  });
+
+  it('knows an untouched box from a typed figure', () => {
+    expect(sameAsShown(10.74, 10.7)).toBe(true);
+    expect(sameAsShown(0.44, 0.4)).toBe(true);
+    expect(sameAsShown(0.04, 0)).toBe(true);
+    expect(sameAsShown(10.74, 10.8)).toBe(false);
+    expect(sameAsShown(null, 0)).toBe(false);
+  });
+
+  it('accepts a blank or missing box, and 0 to 100', () => {
+    for (const g of [null, undefined, 0, 100]) expect(fibreProblem(g)).toBeNull();
+    for (const g of [-0.1, 100.1, Number.NaN]) expect(fibreProblem(g)).toBe('Fibre per 100 g must be between 0 and 100 g.');
   });
 });

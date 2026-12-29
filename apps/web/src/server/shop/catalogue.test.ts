@@ -66,12 +66,12 @@ describe('catalogue', () => {
   });
   afterEach(closeTestDbs);
 
-  const make = (name: string, source: 'estimate' | 'usda' = 'estimate', owner = userId) =>
+  const make = (name: string, source: 'estimate' | 'usda' = 'estimate', owner = userId, fibreG: number | null = null) =>
     createIngredient(db, owner, {
       name,
       state: 'na',
       kind: 'generic',
-      per100g: { kcal: 100, proteinG: 1, carbsG: 1, fatG: 1, fibreG: null },
+      per100g: { kcal: 100, proteinG: 1, carbsG: 1, fatG: 1, fibreG },
       source,
     });
   const history = (productId: string) => db.select().from(priceHistory).where(eq(priceHistory.productId, productId));
@@ -321,6 +321,56 @@ describe('catalogue', () => {
     [row] = await db.select().from(ingredient).where(eq(ingredient.id, oats.id));
     expect(row.kcal).toBeCloseTo(365.9, 1);
     expect(row.source).toBe('product');
+  });
+
+  /** A product whose page gave macros and no fibre, read at T0. */
+  async function plain(): Promise<string> {
+    const [id] = await upsertProducts(db, 'woolworths', [parsed()], null, T0);
+    await db
+      .update(product)
+      .set({ kcal: 110, proteinG: 23, carbsG: 0, fatG: 2, nutritionCheckedAt: T0 })
+      .where(eq(product.id, id));
+    return id;
+  }
+
+  it.each([
+    [0, 0],
+    [3, null],
+    [null, null],
+  ])('an estimate at %s g linked to a page without fibre is %s', async (had, want) => {
+    const chicken = await make('chicken', 'estimate', userId, had);
+    await db.update(ingredient).set({ fibreCheckedAt: T0 }).where(eq(ingredient.id, chicken.id));
+    await linkProduct(db, userId, services, chicken.id, await plain(), T0);
+    const [row] = await db.select().from(ingredient).where(eq(ingredient.id, chicken.id));
+    expect(row).toMatchObject({ source: 'product', kcal: 110, fibreG: want, fibreCheckedAt: null });
+  });
+
+  it.each([
+    [0, 0],
+    [3, null],
+  ])('a USDA food at %s g given the figures of a page without fibre is %s', async (had, want) => {
+    const chicken = await make('chicken', 'usda', userId, had);
+    const id = await plain();
+    await linkProduct(db, userId, services, chicken.id, id, T0);
+    await db.update(ingredient).set({ fibreCheckedAt: T0 }).where(eq(ingredient.id, chicken.id));
+    await useProductNutrition(db, userId, chicken.id, id);
+    const [row] = await db.select().from(ingredient).where(eq(ingredient.id, chicken.id));
+    expect(row).toMatchObject({ source: 'product', fibreG: want, fibreCheckedAt: null });
+  });
+
+  it('takes the page fibre on linking and on "use these figures"', async () => {
+    const a = await oatProduct();
+    expect((await db.select().from(product).where(eq(product.id, a)))[0].fibreG).toBe(10.7);
+    const estimated = await make('rolled oats');
+    const matched = await make('oats', 'usda');
+    await linkProduct(db, userId, services, estimated.id, a, T0);
+    await linkProduct(db, userId, services, matched.id, a, T0);
+    await useProductNutrition(db, userId, matched.id, a);
+    const rows = await db.select().from(ingredient);
+    expect(rows.map((r) => [r.source, r.fibreG])).toEqual([
+      ['product', 10.7],
+      ['product', 10.7],
+    ]);
   });
 
   it('unlinking keeps values and clears the pointer', async () => {

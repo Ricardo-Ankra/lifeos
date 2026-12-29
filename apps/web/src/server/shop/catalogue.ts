@@ -366,6 +366,17 @@ export async function productFromLink(
 }
 
 /**
+ * The fibre a food takes with a product's other figures. Pages leave fibre out for food that has
+ * none, so a food known to have none keeps its 0. Any other figure belonged to the old source.
+ */
+function productFibre(fibreG: number | null) {
+  return {
+    fibreG: fibreG ?? sql<number | null>`case when ${ingredient.fibreG} = 0 then 0::double precision end`,
+    fibreCheckedAt: null,
+  };
+}
+
+/**
  * Links a product to an ingredient. The first link becomes preferred. Nutrition is read from the
  * product page when never read or older than 30 days; a failed read leaves the link in place.
  */
@@ -414,6 +425,7 @@ export async function linkProduct(
         proteinG: prod.proteinG,
         carbsG: prod.carbsG,
         fatG: prod.fatG,
+        ...productFibre(prod.fibreG),
         source: 'product',
         nutritionProductId: productId,
         updatedAt: now,
@@ -500,6 +512,7 @@ export async function useProductNutrition(
       proteinG: prod.proteinG,
       carbsG: prod.carbsG,
       fatG: prod.fatG,
+      ...productFibre(prod.fibreG),
       source: 'product',
       nutritionProductId: productId,
       updatedAt: new Date(),

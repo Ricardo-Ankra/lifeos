@@ -63,6 +63,12 @@ describe('labelProblem', () => {
     );
     expect(labelProblem({ value: 1630, unit: 'kj', proteinG: 60, carbsG: 60, fatG: 0 })).toMatch(/together/);
   });
+
+  it('checks fibre last, and a blank box is fine', () => {
+    expect(labelProblem({ value: 1630, unit: 'kj', ...figures, fibreG: null })).toBeNull();
+    expect(labelProblem({ value: 1630, unit: 'kj', ...figures, fibreG: 101 })).toBe('Fibre per 100 g must be between 0 and 100 g.');
+    expect(labelProblem({ value: 5000, unit: 'kj', ...figures, fibreG: 101 })).toMatch(/energy/);
+  });
 });
 
 describe('energyMismatch', () => {

@@ -433,6 +433,41 @@ describe('ingredients', () => {
       expect(row?.name.length).toBeLessThanOrEqual(200);
     });
 
+    it('a rescan with a blank fibre box keeps the figure the food has', async () => {
+      const id = await saveLabelFood(db, userId, 'Muesli', { ...label, fibreG: 10.7 });
+      await saveLabelFood(db, userId, 'Muesli', { ...label, value: 410, fibreG: null });
+      expect((await getIngredients(db, userId, [id])).get(id)).toMatchObject({ kcal: 410, fibreG: 10.7 });
+    });
+
+    it('refuses typed fibre out of range by field', async () => {
+      const err = await saveLabelFood(db, userId, 'Muesli', { ...label, fibreG: 101 }).catch((e) => e);
+      expect(err.fields).toEqual({ fibreG: 'Fibre per 100 g must be between 0 and 100 g.' });
+    });
+
+    it('label values over an estimate drop its fibre unless it was 0', async () => {
+      for (const [name, had, want] of [['stew', 3, null], ['steak', 0, 0]] as const) {
+        const food = await createIngredient(db, userId, {
+          name,
+          state: 'raw',
+          kind: 'generic',
+          per100g: { ...per100g, fibreG: had },
+          source: 'estimate',
+        });
+        await applyLabel(db, userId, { ingredientId: food.id, name, state: 'raw' }, label);
+        expect((await getIngredients(db, userId, [food.id])).get(food.id)).toMatchObject({ source: 'label', fibreG: want });
+      }
+    });
+
+    it('a match to another source clears the memory of a lookup, a rescan of the same label does not', async () => {
+      const id = await saveLabelFood(db, userId, 'Bread', label);
+      const row = async () => (await getIngredients(db, userId, [id])).get(id)!;
+      await db.update(ingredient).set({ fibreCheckedAt: new Date() }).where(eq(ingredient.id, id));
+      await saveLabelFood(db, userId, 'Bread', { ...label, value: 410 });
+      expect((await row()).fibreCheckedAt).not.toBeNull();
+      await applyMatch(db, userId, { ingredientId: id, name: 'Bread', state: 'na' }, { kind: 'usda', fdcId: BREAD_FDC }, services);
+      expect(await row()).toMatchObject({ source: 'usda', fibreG: 6, fibreCheckedAt: null });
+    });
+
     it('rejects a blank name', async () => {
       await expect(saveLabelFood(db, userId, '   ', label)).rejects.toSatisfy(
         (e) => e instanceof ValidationError && 'name' in e.fields,

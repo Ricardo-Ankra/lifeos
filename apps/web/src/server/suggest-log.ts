@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Db } from '@/db/client';
 import type { IngredientKind, IngredientState, NutritionSource } from '@/db/schema';
 import { logDayFor, type Day } from '@/domain/dates';
+import { cleanFibre } from '@/domain/fibre';
 import { per100gProblem, type Per100g } from '@/domain/nutrition';
 import { NotFoundError, ValidationError } from './errors';
 import { deleteFoodEntry, logRecipe, logTyped, STALE_MESSAGE, type TypedLineInput } from './food-log';
@@ -37,7 +38,11 @@ const per100gSchema = z.object({
   proteinG: z.number().finite(),
   carbsG: z.number().finite(),
   fatG: z.number().finite(),
-  fibreG: z.unknown().transform(() => null),
+  // Left out by an older page, or out of range: not known, and never a reason to refuse the line.
+  fibreG: z
+    .unknown()
+    .optional()
+    .transform((g) => cleanFibre(g)),
 });
 const lineSchema = z.union([
   z.object({ ingredientId: z.uuid(), name: nameSchema, grams: gramsSchema }),
