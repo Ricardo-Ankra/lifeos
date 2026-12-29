@@ -6,7 +6,7 @@ import { saveSettings } from './actions';
 import { initialSettingsState, type SettingsFormValues } from './settings-state';
 
 export type SettingsDefaults = {
-  macros: { proteinG: number; fatG: number; carbsG: number } | null;
+  macros: { proteinG: number; fatG: number; carbsG: number; fibreG: number } | null;
   floorKcal: number | null;
   /** True when the profile is complete and only a goal is missing. */
   needsGoal: boolean;
@@ -50,7 +50,7 @@ export function SettingsForm({
     );
   }
 
-  const macroPlaceholder = (key: 'proteinG' | 'fatG' | 'carbsG') =>
+  const macroPlaceholder = (key: 'proteinG' | 'fatG' | 'carbsG' | 'fibreG') =>
     defaults.macros ? String(defaults.macros[key]) : defaults.needsGoal ? 'Set your goal first' : PROFILE_FIRST;
 
   return (
@@ -96,6 +96,7 @@ export function SettingsForm({
         {numberField('proteinG', 'Protein (g)', { placeholder: macroPlaceholder('proteinG') })}
         {numberField('fatG', 'Fat (g)', { placeholder: macroPlaceholder('fatG') })}
         {numberField('carbsG', 'Carbs (g)', { placeholder: macroPlaceholder('carbsG') })}
+        {numberField('fibreG', 'Fibre (g)', { placeholder: macroPlaceholder('fibreG') })}
         {numberField('ownerFloorKcal', 'Minimum daily intake (kcal)', {
           placeholder: defaults.floorKcal === null ? PROFILE_FIRST : String(defaults.floorKcal),
         })}

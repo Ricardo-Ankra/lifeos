@@ -103,10 +103,10 @@ export async function checkDishesAction(where: RestaurantRef, text: string): Pro
   return result;
 }
 
-export type TypedFigure = { value: number; unit: EnergyUnit; proteinG?: number; carbsG?: number; fatG?: number };
+export type TypedFigure = { value: number; unit: EnergyUnit; proteinG?: number; carbsG?: number; fatG?: number; fibreG?: number };
 export type CorrectAnswer = { restaurantId: string; dishId: string } | { error: string };
 
-/** A blank macro is null, so it is scaled from the old figure. Anything else goes on to be checked. */
+/** A blank macro or fibre is null, so it is scaled from the old figure. Anything else goes on to be checked. */
 const typedMacro = (value: unknown): unknown => (value === undefined ? null : value);
 
 /**
@@ -128,7 +128,7 @@ export async function correctDishAction(where: RestaurantRef, dish: DishRef, typ
       proteinG: typedMacro(typed.proteinG) as number | null,
       carbsG: typedMacro(typed.carbsG) as number | null,
       fatG: typedMacro(typed.fatG) as number | null,
-      fibreG: null,
+      fibreG: typedMacro(typed.fibreG) as number | null,
     };
     saved = await correctDish(getDb(), userId, where, dish, figures, new Date());
   } catch (err) {

@@ -6,7 +6,7 @@ import { goalSummary } from '@/components/goal-text';
 import { goalHref, knownTab, settingsBack } from '@/components/nav-links';
 import { noteText, pagePad, pageTitle, panel, secondaryButton, sectionTitle } from '@/components/ui';
 import { formatLogDay, localDay, localMinutes, logDayFor, weekStartOf } from '@/domain/dates';
-import { defaultMacros, minOwnerFloor } from '@/domain/targets';
+import { defaultFibre, defaultMacros, minOwnerFloor } from '@/domain/targets';
 import { loadBody } from '@/server/body';
 import { eaterDeleteImpact, listEaters } from '@/server/eaters';
 import { listGoals } from '@/server/goals';
@@ -34,8 +34,13 @@ async function loadDefaults(userId: string, now: Date): Promise<SettingsDefaults
   const body = await loadBody(db, userId, weekStart);
   if (body.status !== 'ok' || body.profile.sex === null) return { macros: null, floorKcal: null, needsGoal: false };
   const week = await loadWeekForecast(db, userId, weekStart, now);
+  let macros: SettingsDefaults['macros'] = null;
+  if (week.status === 'ok') {
+    const { intake } = week.forecast.dailyTarget;
+    macros = { ...defaultMacros(body.weightKg, intake, week.goal.kind), fibreG: defaultFibre(intake) };
+  }
   return {
-    macros: week.status === 'ok' ? defaultMacros(body.weightKg, week.forecast.dailyTarget.intake, week.goal.kind) : null,
+    macros,
     floorKcal: Math.ceil(minOwnerFloor(body.profile.sex, body.bmrKcal)),
     needsGoal: week.status !== 'ok',
   };
@@ -64,6 +69,7 @@ export default async function SettingsPage({
     proteinG: profile.proteinG?.toString() ?? '',
     fatG: profile.fatG?.toString() ?? '',
     carbsG: profile.carbsG?.toString() ?? '',
+    fibreG: profile.fibreG?.toString() ?? '',
     ownerFloorKcal: profile.ownerFloorKcal?.toString() ?? '',
     energyUnit: profile.energyUnit,
   };

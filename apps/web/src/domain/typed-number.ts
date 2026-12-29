@@ -10,3 +10,8 @@ export function typedNumber(raw: string): number {
   const text = raw.trim();
   return PLAIN_NUMBER.test(text) ? Number(text.replace(',', '.')) : Number.NaN;
 }
+
+/** For a box that may stay blank: null when it is, else the number, NaN when it is not a plain one. */
+export function numberOrNull(raw: string): number | null {
+  return raw.trim() === '' ? null : typedNumber(raw);
+}

@@ -17,6 +17,7 @@ const FIELD_NAMES = [
   'proteinG',
   'fatG',
   'carbsG',
+  'fibreG',
   'ownerFloorKcal',
   'energyUnit',
 ] as const;
@@ -50,10 +51,10 @@ export async function saveSettings(
     heightCm: required(values.heightCm),
     startWeightKg: required(values.startWeightKg),
     ownerFloorKcal: optional(values.ownerFloorKcal),
-    fibreG: null,
     proteinG: optional(values.proteinG),
     fatG: optional(values.fatG),
     carbsG: optional(values.carbsG),
+    fibreG: optional(values.fibreG),
     energyUnit: values.energyUnit,
   } as ProfileInput;
 

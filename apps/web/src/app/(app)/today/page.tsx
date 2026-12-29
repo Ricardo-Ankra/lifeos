@@ -391,6 +391,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                       proteinG: e.f.proteinG,
                       carbsG: e.f.carbsG,
                       fatG: e.f.fatG,
+                      fibreG: e.f.fibreG,
                       day: e.f.day,
                       loggedAt: e.f.loggedAt.toISOString(),
                       isEstimate: e.f.isEstimate,

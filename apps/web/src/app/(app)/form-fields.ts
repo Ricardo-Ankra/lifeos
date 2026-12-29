@@ -1,6 +1,6 @@
 import { revalidatePath } from 'next/cache';
 import { initialEntryState, type EntryState, type LoggedEntry } from '@/components/entry-state';
-import { typedNumber } from '@/domain/typed-number';
+import { numberOrNull, typedNumber } from '@/domain/typed-number';
 import { NotFoundError, ValidationError } from '@/server/errors';
 
 /** Plain helpers shared by the Today and Progress server actions (not a 'use server' file). */
@@ -21,6 +21,12 @@ export function required(raw: string): number {
 /** An optional number: blank means not given. */
 export function optional(raw: string): number | undefined {
   return raw === '' ? undefined : typedNumber(raw);
+}
+
+/** A number, null for an empty box, or undefined when the form had no such box (a page from before it existed). */
+export function boxed(form: FormData, name: string): number | null | undefined {
+  const raw = form.get(name);
+  return typeof raw === 'string' ? numberOrNull(raw) : undefined;
 }
 
 export function revalidateScreens(): void {

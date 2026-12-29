@@ -4,7 +4,7 @@ import { useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import type { NutritionSource } from '@/db/schema';
 import { formatEnergy, kcalToKj, type EnergyUnit } from '@/domain/energy';
 import { MAX_KCAL_PER_100G, normaliseName, type Per100g } from '@/domain/nutrition';
-import { typedNumber } from '@/domain/typed-number';
+import { numberOrNull, typedNumber } from '@/domain/typed-number';
 import type { FoodChoice, LabelInput, MatchChoice } from '@/server/ingredients';
 import type { EntryState } from '../entry-state';
 import { MoreDetail } from '../more-detail';
@@ -35,17 +35,24 @@ export type DisplayLine = {
   per100g: Per100g | null;
 };
 
-type LabelFields = { value: string; proteinG: string; carbsG: string; fatG: string };
+type LabelFields = { value: string; proteinG: string; carbsG: string; fatG: string; fibreG: string };
 
 /**
  * What the label form starts with: the food's own per 100 g figures, rounded the way a packet
- * prints them. Energy stays under the limit, so saving them unchanged never fails.
+ * prints them. Energy stays under the limit, so saving them unchanged never fails. Fibre that is
+ * not known starts empty.
  */
 export function labelStart(p: Per100g | null, unit: EnergyUnit): LabelFields {
-  if (!p) return { value: '', proteinG: '', carbsG: '', fatG: '' };
+  if (!p) return { value: '', proteinG: '', carbsG: '', fatG: '', fibreG: '' };
   const energy = unit === 'kj' ? Math.min(Math.round(kcalToKj(p.kcal)), Math.floor(kcalToKj(MAX_KCAL_PER_100G))) : Math.round(p.kcal);
   const grams = (g: number) => String(Math.round(g * 10) / 10);
-  return { value: String(energy), proteinG: grams(p.proteinG), carbsG: grams(p.carbsG), fatG: grams(p.fatG) };
+  return {
+    value: String(energy),
+    proteinG: grams(p.proteinG),
+    carbsG: grams(p.carbsG),
+    fatG: grams(p.fatG),
+    fibreG: p.fibreG === null ? '' : grams(p.fibreG),
+  };
 }
 
 const FROM: Record<NutritionSource, string> = {
@@ -200,6 +207,7 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, 
                 proteinG: num(text(d, 'proteinG')),
                 carbsG: num(text(d, 'carbsG')),
                 fatG: num(text(d, 'fatG')),
+                fibreG: numberOrNull(text(d, 'fibreG')),
               }),
             )
           }
@@ -214,12 +222,13 @@ export function LineFixPanel({ line, unit, onGrams, onMatch, onLabel, onRemove, 
             <input name="value" type="text" inputMode="decimal" autoComplete="off" defaultValue={start.value} aria-invalid={errors.value ? true : undefined} className={input} />
             {error('value')}
           </label>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {(
               [
                 ['proteinG', 'Protein (g)'],
                 ['carbsG', 'Carbs (g)'],
                 ['fatG', 'Fat (g)'],
+                ['fibreG', 'Fibre (g)'],
               ] as const
             ).map(([name, label]) => (
               <label key={name} className={fieldLabel}>

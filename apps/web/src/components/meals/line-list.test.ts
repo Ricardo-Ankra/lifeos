@@ -13,7 +13,7 @@ describe('labelStart', () => {
   const chicken = { kcal: 120.4, proteinG: 22.53, carbsG: 0, fatG: 2.62, fibreG: null };
 
   it('fills the form from the food it has, rounded like a packet', () => {
-    expect(labelStart(chicken, 'kcal')).toEqual({ value: '120', proteinG: '22.5', carbsG: '0', fatG: '2.6' });
+    expect(labelStart(chicken, 'kcal')).toEqual({ value: '120', proteinG: '22.5', carbsG: '0', fatG: '2.6', fibreG: '' });
   });
 
   it('gives energy in kJ when that is the unit', () => {
@@ -25,6 +25,12 @@ describe('labelStart', () => {
   });
 
   it('starts blank when there is no food yet', () => {
-    expect(labelStart(null, 'kcal')).toEqual({ value: '', proteinG: '', carbsG: '', fatG: '' });
+    expect(labelStart(null, 'kcal')).toEqual({ value: '', proteinG: '', carbsG: '', fatG: '', fibreG: '' });
+  });
+
+  it('starts the fibre box with one decimal, or empty when not known', () => {
+    expect(labelStart({ ...chicken, fibreG: 10.74 }, 'kcal').fibreG).toBe('10.7');
+    expect(labelStart({ ...chicken, fibreG: 0 }, 'kcal').fibreG).toBe('0');
+    expect(labelStart({ ...chicken, fibreG: null }, 'kcal').fibreG).toBe('');
   });
 });

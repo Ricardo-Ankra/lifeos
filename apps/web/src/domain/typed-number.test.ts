@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { typedNumber } from './typed-number';
+import { numberOrNull, typedNumber } from './typed-number';
 
 describe('typedNumber', () => {
   it('reads a decimal comma, as an iPhone set to South Africa types it', () => {
@@ -20,5 +20,14 @@ describe('typedNumber', () => {
     for (const raw of ['', '  ', 'abc', '1,2,3', '1.2.3', '1,2.3', '1e3', 'Infinity', '0x10', '.', ',', '1 000']) {
       expect(typedNumber(raw), raw).toBeNaN();
     }
+  });
+});
+
+describe('numberOrNull', () => {
+  it('gives null for a blank box and NaN for an odd one', () => {
+    expect(numberOrNull(' ')).toBeNull();
+    expect(numberOrNull('0')).toBe(0);
+    expect(numberOrNull('10,7')).toBe(10.7);
+    expect(numberOrNull('abc')).toBeNaN();
   });
 });
