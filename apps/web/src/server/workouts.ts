@@ -5,6 +5,16 @@ import { gymSession, manualWorkout, weighIn } from '@/db/schema';
 import { ACTIVITIES, activityOf, estimateWorkoutKcal } from '@/domain/activities';
 import { logDayFor, type Day } from '@/domain/dates';
 import { currentWeight } from '@/domain/targets';
+import {
+  KCAL_MESSAGE,
+  MAX_KCAL,
+  MAX_MINUTES,
+  MIN_MINUTES,
+  MINUTES_MESSAGE,
+  NO_WEIGHT_MESSAGE,
+  TOO_LONG_MESSAGE,
+  WHOLE_MINUTES_MESSAGE,
+} from '@/domain/workout-limits';
 import { NotFoundError, ValidationError, zodFields } from './errors';
 import { tickOffMatching } from './plan-ticks';
 import { getProfile } from './profile';
@@ -15,18 +25,14 @@ export { NotFoundError, ValidationError } from './errors';
 /** `kcal` left out asks for an estimate, which needs an `activity`. With an activity, a blank name becomes its label. */
 export type WorkoutInput = { name: string; kcal?: number; minutes: number; activity?: string; day?: Day };
 
-const MAX_KCAL = 5000;
-
 const workoutSchema = z.object({
   name: z
     .string({ error: 'Enter a name.' })
     .trim()
     .max(200, 'Keep the name to 200 characters.')
     .refine((name) => !name.includes('\0'), 'Enter a name.'),
-  kcal: numberIn(0, MAX_KCAL, 'Calories burned must be from 0 to 5,000 kcal.').optional(),
-  minutes: numberIn(1, 1440, 'Duration must be from 1 to 1,440 minutes.').int(
-    'Duration must be a whole number of minutes.',
-  ),
+  kcal: numberIn(0, MAX_KCAL, KCAL_MESSAGE).optional(),
+  minutes: numberIn(MIN_MINUTES, MAX_MINUTES, MINUTES_MESSAGE).int(WHOLE_MINUTES_MESSAGE),
   day: dayString.optional(),
 });
 
@@ -58,11 +64,11 @@ export async function prepareWorkout(db: Db, userId: string, input: WorkoutInput
 
   const weightKg = await weightOn(db, userId, day);
   if (weightKg === null) {
-    throw new ValidationError({ kcal: 'Add your weight in Settings to get an estimate, or enter the energy.' });
+    throw new ValidationError({ kcal: NO_WEIGHT_MESSAGE });
   }
   const kcal = estimateWorkoutKcal({ activity: activity.key, weightKg, minutes: data.minutes });
   if (kcal > MAX_KCAL) {
-    throw new ValidationError({ minutes: 'That is too long to estimate. Enter the energy yourself.' });
+    throw new ValidationError({ minutes: TOO_LONG_MESSAGE });
   }
   return { ...row, kcal, isEstimate: true };
 }

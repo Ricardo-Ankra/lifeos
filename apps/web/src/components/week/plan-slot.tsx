@@ -11,8 +11,8 @@ import {
   skipPlanItemAction,
   undoConfirmAction,
   unskipPlanItemAction,
-  type PlanResult,
 } from '@/app/(app)/week/actions';
+import type { PlanResult } from '@/app/(app)/form-fields';
 import { formatLongDay, formatShortWeekday, type Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import type { Slot } from '@/domain/forecast';

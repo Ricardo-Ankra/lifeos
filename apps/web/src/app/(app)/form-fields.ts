@@ -1,9 +1,10 @@
 import { revalidatePath } from 'next/cache';
+import { requireOwner } from '@/auth/session';
 import { initialEntryState, type EntryState, type LoggedEntry } from '@/components/entry-state';
 import { typedNumber } from '@/domain/typed-number';
-import { NotFoundError, ValidationError } from '@/server/errors';
+import { logUnexpected, NotFoundError, SOMETHING_WRONG, ValidationError } from '@/server/errors';
 
-/** Plain helpers shared by the Today and Progress server actions (not a 'use server' file). */
+/** Plain helpers shared by the server actions (not a 'use server' file). */
 export function readValues(form: FormData, names: readonly string[]): Record<string, string> {
   const values: Record<string, string> = {};
   for (const name of names) {
@@ -49,4 +50,25 @@ export function failed(previous: EntryState, err: unknown, values: Record<string
     return { errors: { form: 'That entry no longer exists.' }, values, saved: previous.saved };
   }
   throw err;
+}
+
+/** What a button reads back from a change to a plan. */
+export type PlanResult = { error?: string };
+
+/** Runs one change to a planned meal or workout and says what went wrong, if anything. */
+export async function planChange(what: string, change: (userId: string) => Promise<unknown>): Promise<PlanResult> {
+  const { userId } = await requireOwner();
+  try {
+    await change(userId);
+  } catch (err) {
+    if (err instanceof ValidationError) return { error: Object.values(err.fields)[0] ?? SOMETHING_WRONG };
+    if (err instanceof NotFoundError) {
+      revalidateScreens();
+      return { error: err.message };
+    }
+    logUnexpected(what, err);
+    return { error: SOMETHING_WRONG };
+  }
+  revalidateScreens();
+  return {};
 }

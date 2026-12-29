@@ -7,9 +7,15 @@ import type { Slot } from '@/domain/forecast';
 import { logUnexpected, NotFoundError, SOMETHING_WRONG, ValidationError } from '@/server/errors';
 import { addPlanItems, checkPlanWeek, copyLastWeek, removePlanItem, setPlanItemEaters } from '@/server/plan';
 import { confirmPlanItem, logPlanItemPortion, skipPlanItem, undoConfirm, unskipPlanItem } from '@/server/plan-log';
-import { failed, readValues, required, revalidateScreens, succeeded } from '../form-fields';
-
-export type PlanResult = { error?: string };
+import {
+  failed,
+  planChange,
+  readValues,
+  required,
+  revalidateScreens,
+  succeeded,
+  type PlanResult,
+} from '../form-fields';
 
 /** Every value sent under `name`, as the repeated checkboxes send them. */
 function readAll(form: FormData, name: string): string[] {
@@ -21,24 +27,6 @@ function refused(previous: EntryState, err: unknown, values: Record<string, stri
   if (err instanceof ValidationError || err instanceof NotFoundError) return failed(previous, err, values);
   logUnexpected(what, err);
   return { errors: { form: SOMETHING_WRONG }, values, saved: previous.saved };
-}
-
-/** Runs one change to a planned meal and says what went wrong, if anything. */
-async function planChange(what: string, change: (userId: string) => Promise<unknown>): Promise<PlanResult> {
-  const { userId } = await requireOwner();
-  try {
-    await change(userId);
-  } catch (err) {
-    if (err instanceof ValidationError) return { error: Object.values(err.fields)[0] ?? SOMETHING_WRONG };
-    if (err instanceof NotFoundError) {
-      revalidateScreens();
-      return { error: err.message };
-    }
-    logUnexpected(what, err);
-    return { error: SOMETHING_WRONG };
-  }
-  revalidateScreens();
-  return {};
 }
 
 export async function addPlanItemsAction(previous: EntryState, form: FormData): Promise<EntryState> {

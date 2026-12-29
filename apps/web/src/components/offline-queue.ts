@@ -4,22 +4,29 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { setMarkAction } from '@/app/(app)/shop/actions';
 import { confirmPlanItemAction, skipPlanItemAction } from '@/app/(app)/week/actions';
+import { markWorkoutDoneAction, skipPlannedWorkoutAction } from '@/app/(app)/week/workout-actions';
 import type { Day } from '@/domain/dates';
+import type { DoneWorkout } from '@/domain/planned-workouts';
 import { SOMETHING_WRONG } from '@/server/errors';
 
 /**
- * The few changes that may be made offline: bought and already have on the Shop tab, and
- * Confirm and Skip of a planned meal. They wait in localStorage and are sent, in order, once
- * there is a connection again.
+ * The few changes that may be made offline: bought and already have on the Shop tab, Confirm
+ * and Skip of a planned meal, and Mark done and Skip of a planned workout. They wait in
+ * localStorage and are sent, in order, once there is a connection again. A waiting Mark done
+ * holds the whole workout, so it can be saved even when its plan has gone.
  */
 export type QueuedAction =
   | { id: string; kind: 'mark'; weekStart: Day; ingredientId: string; mark: { ticked?: boolean; alreadyHave?: boolean } }
-  | { id: string; kind: 'confirm' | 'skip'; planItemId: string };
+  | { id: string; kind: 'confirm' | 'skip'; planItemId: string }
+  | { id: string; kind: 'workoutDone'; workout: DoneWorkout }
+  | { id: string; kind: 'workoutSkip'; plannedId: string };
 
 /** An action as it is queued, before it has an id. */
 export type NewQueuedAction =
   | Omit<Extract<QueuedAction, { kind: 'mark' }>, 'id'>
-  | Omit<Extract<QueuedAction, { kind: 'confirm' | 'skip' }>, 'id'>;
+  | Omit<Extract<QueuedAction, { kind: 'confirm' | 'skip' }>, 'id'>
+  | Omit<Extract<QueuedAction, { kind: 'workoutDone' }>, 'id'>
+  | Omit<Extract<QueuedAction, { kind: 'workoutSkip' }>, 'id'>;
 
 /** What sending one queued action came to: done, no longer possible, or worth trying later. */
 export type Outcome = 'ok' | 'gone' | 'retry';
@@ -40,10 +47,25 @@ const ACTION_TIMEOUT_MS = 30_000;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isFlag = (v: unknown) => v === undefined || typeof v === 'boolean';
 
+function isDoneWorkout(v: unknown): v is DoneWorkout {
+  return (
+    isRecord(v) &&
+    typeof v.workoutId === 'string' &&
+    typeof v.plannedId === 'string' &&
+    typeof v.day === 'string' &&
+    typeof v.name === 'string' &&
+    (v.activity === null || typeof v.activity === 'string') &&
+    typeof v.minutes === 'number' &&
+    (v.kcal === undefined || typeof v.kcal === 'number')
+  );
+}
+
 /** Only well-formed actions are kept from storage; anything else is dropped. */
 function isQueuedAction(v: unknown): v is QueuedAction {
   if (!isRecord(v) || typeof v.id !== 'string') return false;
   if (v.kind === 'confirm' || v.kind === 'skip') return typeof v.planItemId === 'string';
+  if (v.kind === 'workoutDone') return isDoneWorkout(v.workout);
+  if (v.kind === 'workoutSkip') return typeof v.plannedId === 'string';
   if (v.kind !== 'mark') return false;
   return (
     typeof v.weekStart === 'string' &&
@@ -69,6 +91,26 @@ function newId(): string {
 
 const sameLine = (a: QueuedAction, weekStart: Day, ingredientId: string) =>
   a.kind === 'mark' && a.weekStart === weekStart && a.ingredientId === ingredientId;
+
+/** What an action changes: a shopping line's ingredient, a planned meal or a planned workout. */
+function targetOf(a: NewQueuedAction): string {
+  switch (a.kind) {
+    case 'mark':
+      return a.ingredientId;
+    case 'confirm':
+    case 'skip':
+      return a.planItemId;
+    case 'workoutDone':
+      return a.workout.plannedId;
+    case 'workoutSkip':
+      return a.plannedId;
+  }
+}
+
+/** Whether a change to this ingredient, planned meal or planned workout is among those waiting. */
+export function isPending(actions: QueuedAction[], id: string): boolean {
+  return actions.some((a) => targetOf(a) === id);
+}
 
 /** What `run` comes to, or `otherwise` when it throws or has not settled within `ms`. */
 export function settleWithin<T>(ms: number, run: () => Promise<T>, otherwise: T): Promise<T> {
@@ -280,8 +322,9 @@ export const RETRY_AFTER_FAILURE_MS = 3_000;
 
 /** Whether `a` already waits to change this target, so a new change must queue behind it. */
 function targets(a: QueuedAction, change: NewQueuedAction): boolean {
+  // A shopping line belongs to its week; every other target is one row.
   if (change.kind === 'mark') return sameLine(a, change.weekStart, change.ingredientId);
-  return a.kind !== 'mark' && a.planItemId === change.planItemId;
+  return targetOf(a) === targetOf(change);
 }
 
 /**
@@ -316,6 +359,10 @@ async function send(action: QueuedAction): Promise<Outcome> {
       return outcomeOf(await confirmPlanItemAction(action.planItemId));
     case 'skip':
       return outcomeOf(await skipPlanItemAction(action.planItemId));
+    case 'workoutDone':
+      return outcomeOf(await markWorkoutDoneAction(action.workout));
+    case 'workoutSkip':
+      return outcomeOf(await skipPlannedWorkoutAction(action.plannedId));
   }
 }
 
@@ -384,11 +431,8 @@ export function useOfflineQueue() {
     void theReplayer().replayNow();
   }, [router]);
 
-  /** Whether a change to this ingredient or planned meal is waiting to sync. */
-  const pending = useCallback(
-    (id: string) => actions.some((a) => (a.kind === 'mark' ? a.ingredientId === id : a.planItemId === id)),
-    [actions],
-  );
+  /** Whether a change to this ingredient, planned meal or planned workout is waiting to sync. */
+  const pending = useCallback((id: string) => isPending(actions, id), [actions]);
 
   /** The bought and already have flags waiting for one line of one week, or null. */
   const queuedMark = useCallback(

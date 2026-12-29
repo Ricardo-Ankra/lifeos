@@ -6,6 +6,8 @@ import { NotFoundError, ValidationError } from '@/server/errors';
 const setMark = vi.fn();
 const confirmPlanItem = vi.fn();
 const skipPlanItem = vi.fn();
+const markWorkoutDone = vi.fn();
+const skipPlannedWorkout = vi.fn();
 
 vi.mock('@/auth/session', () => ({ requireOwner: async () => ({ userId: 'u1' }) }));
 vi.mock('@/db/client', () => ({ getDb: () => ({}) }));
@@ -19,9 +21,18 @@ vi.mock('@/server/plan-log', async (importOriginal) => ({
   confirmPlanItem: (...args: unknown[]) => confirmPlanItem(...args),
   skipPlanItem: (...args: unknown[]) => skipPlanItem(...args),
 }));
+vi.mock('@/server/planned-log', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/server/planned-log')>()),
+  markWorkoutDone: (...args: unknown[]) => markWorkoutDone(...args),
+}));
+vi.mock('@/server/planned-workouts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/server/planned-workouts')>()),
+  skipPlannedWorkout: (...args: unknown[]) => skipPlannedWorkout(...args),
+}));
 
 import { setMarkAction } from '@/app/(app)/shop/actions';
 import { confirmPlanItemAction, skipPlanItemAction } from '@/app/(app)/week/actions';
+import { markWorkoutDoneAction, skipPlannedWorkoutAction } from '@/app/(app)/week/workout-actions';
 import { outcomeOf } from './offline-queue';
 
 afterEach(() => vi.restoreAllMocks());
@@ -30,6 +41,20 @@ const actions = [
   ['setMarkAction', setMark, () => setMarkAction('2026-12-14', 'oats', { ticked: true })],
   ['confirmPlanItemAction', confirmPlanItem, () => confirmPlanItemAction('p1')],
   ['skipPlanItemAction', skipPlanItem, () => skipPlanItemAction('p1')],
+  [
+    'markWorkoutDoneAction',
+    markWorkoutDone,
+    () =>
+      markWorkoutDoneAction({
+        workoutId: '00000000-0000-4000-8000-000000000001',
+        plannedId: 'w1',
+        day: '2026-12-16',
+        name: 'HIIT',
+        activity: 'hiit',
+        minutes: 45,
+      }),
+  ],
+  ['skipPlannedWorkoutAction', skipPlannedWorkout, () => skipPlannedWorkoutAction('w1')],
 ] as const;
 
 describe.each(actions)('%s, as the offline queue reads it', (_name, server, action) => {

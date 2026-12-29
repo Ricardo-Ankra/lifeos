@@ -11,6 +11,7 @@ import {
   type PlannedKind,
   type PlannedStatus,
 } from '@/domain/planned-workouts';
+import { ENTER_KCAL_MESSAGE } from '@/domain/workout-limits';
 import { NotFoundError, ValidationError } from './errors';
 import { checkPlanWeek } from './plan';
 import { listedOrder, lockPlan, type Tx } from './plan-ticks';
@@ -267,7 +268,7 @@ export async function changePlannedWorkout(
   await writeOpenPlan(db, userId, id, async (tx, plan) => {
     // A missed plan may keep its own day gone by.
     const day = input.day === plan.day ? plan.day : checkPlannedDay(input.day, 'day', now);
-    if (plan.kind === 'other' && input.kcal === undefined) throw new ValidationError({ kcal: 'Enter the energy.' });
+    if (plan.kind === 'other' && input.kcal === undefined) throw new ValidationError({ kcal: ENTER_KCAL_MESSAGE });
     const figures = await preparePlan(
       tx,
       userId,
