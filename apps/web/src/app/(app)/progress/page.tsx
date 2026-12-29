@@ -87,15 +87,15 @@ export default async function ProgressPage() {
   const listed = weighIns.filter((w) => w.day >= firstDay).reverse();
   const latest = trend.at(-1);
 
-  const strength = (await listStrength(db, userId, today)).slice(0, STRENGTH_ROWS);
-  const training = await loadTrainingRecord(db, userId);
-  const consistency = consistencyOf(training, today);
-
   const pastStarts = Array.from({ length: PAST_WEEKS }, (_, i) => addDays(weekStart, -7 * (i + 1)));
-  const [pastWeeks, checkIn] = await Promise.all([
+  const [pastWeeks, checkIn, exercises, training] = await Promise.all([
     Promise.all(pastStarts.map((start) => loadWeekForecast(db, userId, start, now))),
     loadCheckIn(db, userId, now),
+    listStrength(db, userId, today),
+    loadTrainingRecord(db, userId),
   ]);
+  const strength = exercises.slice(0, STRENGTH_ROWS);
+  const consistency = consistencyOf(training, today);
 
   return (
     <>

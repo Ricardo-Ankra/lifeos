@@ -74,22 +74,35 @@ export async function prepareWorkout(db: Db, userId: string, input: WorkoutInput
   return { ...row, kcal, isEstimate: true };
 }
 
-/** Reads the weigh-ins once. Gives the latest one on or before a day, or else the starting weight. */
-export async function weightsByDay(db: Db, userId: string): Promise<(day: Day) => number | null> {
-  const weighIns = await db
+type Weight = { day: Day; weightKg: number };
+
+async function readWeights(db: Db, userId: string): Promise<Weight[]> {
+  return db
     .select({ day: weighIn.day, weightKg: weighIn.weightKg })
     .from(weighIn)
     .where(eq(weighIn.userId, userId));
-  const { startWeightKg } = await getProfile(db, userId);
-  return (day) =>
-    currentWeight(
-      weighIns.filter((w) => w.day <= day),
-      startWeightKg,
-    );
 }
 
+const weightBy = (day: Day, weights: Weight[], startWeightKg: number | null) =>
+  currentWeight(
+    weights.filter((w) => w.day <= day),
+    startWeightKg,
+  );
+
+/**
+ * Reads the weigh-ins once. Gives the latest one on or before a day, or else the starting weight. Not for use in a
+ * transaction, whose one connection takes one query at a time.
+ */
+export async function weightsByDay(db: Db, userId: string): Promise<(day: Day) => number | null> {
+  const [weights, { startWeightKg }] = await Promise.all([readWeights(db, userId), getProfile(db, userId)]);
+  return (day) => weightBy(day, weights, startWeightKg);
+}
+
+/** One read after the other, as a gym session and Mark done are saved in a transaction. */
 async function weightOn(db: Db, userId: string, day: Day): Promise<number | null> {
-  return (await weightsByDay(db, userId))(day);
+  const weights = await readWeights(db, userId);
+  const { startWeightKg } = await getProfile(db, userId);
+  return weightBy(day, weights, startWeightKg);
 }
 
 /** Saves a workout, and ticks off a plan of its day that it matches. */

@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState, useTransition } from 'react';
+import { useActionState, useRef, useState, useTransition } from 'react';
 import { removeWeeklyNumber, saveWeeklyNumber } from '@/app/(app)/progress/actions';
 import { attempt, TRY_AGAIN } from './attempt';
 import { initialEntryState, type EntryState } from './entry-state';
@@ -35,8 +35,9 @@ function NumberForm({ perWeek, onDone }: { perWeek: number | null; onDone: () =>
   }, initialEntryState);
   const off = pending || removing || !online;
   const kept = state.values?.perWeek;
-  const fieldError = state.errors.perWeek;
-  const formError = removeError ?? state.errors.form;
+  // Only what the last button pressed led to: Remove clears what an earlier Save was refused for.
+  const errors: EntryState['errors'] = removing ? {} : removeError ? { form: removeError } : state.errors;
+  const { form: formError, perWeek: fieldError } = errors;
 
   const remove = () =>
     start(async () => {
@@ -92,13 +93,22 @@ function NumberForm({ perWeek, onDone }: { perWeek: number | null; onDone: () =>
 /** This week's workouts against the weekly number, the run, and the form that changes the number. */
 export function ConsistencyPanel({ count, run, perWeek }: { count: string; run: string | null; perWeek: number | null }) {
   const [open, setOpen] = useState(false);
+  const section = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  // What had the focus goes with the form. The answer can be slow, so whoever moved on to another field keeps it.
+  const done = () => {
+    const at = document.activeElement;
+    if (!at || at === document.body || section.current?.contains(at)) opener.current?.focus();
+    setOpen(false);
+  };
   return (
-    <section aria-labelledby="consistency-title" className={`${panel} px-5 pt-2 pb-4`}>
+    <section ref={section} aria-labelledby="consistency-title" className={`${panel} px-5 pt-2 pb-4`}>
       <div className="flex min-h-12 items-center justify-between gap-3">
         <h2 id="consistency-title" className={sectionTitle}>
           Consistency
         </h2>
         <button
+          ref={opener}
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
@@ -109,7 +119,7 @@ export function ConsistencyPanel({ count, run, perWeek }: { count: string; run: 
       </div>
       <p className="text-[0.9375rem] font-bold">{count}</p>
       {run !== null && <p className={noteText}>{run}</p>}
-      {open && <NumberForm perWeek={perWeek} onDone={() => setOpen(false)} />}
+      {open && <NumberForm perWeek={perWeek} onDone={done} />}
     </section>
   );
 }

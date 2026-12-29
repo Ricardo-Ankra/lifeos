@@ -74,6 +74,7 @@ test('a weekly number is set, counted and removed', async ({ page }) => {
   await form.getByLabel('Workouts a week').fill('14');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Change' })).toBeFocused();
 
   const counted = panel.getByText(/^\d+ of 14 workouts this week$/);
   await expect(counted).toBeVisible();
@@ -96,8 +97,19 @@ test('a weekly number is set, counted and removed', async ({ page }) => {
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form.getByRole('alert')).toHaveText('Choose a whole number from 1 to 14.');
   await expect(form.getByLabel('Workouts a week')).toHaveValue('15');
+
+  // Only the latest refusal shows.
+  await page.route('**/progress', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
   await form.getByRole('button', { name: 'Remove the number' }).click();
-  await expect(panel.getByRole('button', { name: 'Set a weekly number' })).toBeVisible();
+  await expect(form.getByRole('alert')).toHaveText("Couldn't do that right now. Try again in a moment.");
+  await expect(form.getByLabel('Workouts a week')).not.toHaveAttribute('aria-invalid');
+  await page.unroute('**/progress');
+  await form.getByLabel('Workouts a week').fill('0');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('alert')).toHaveText('Choose a whole number from 1 to 14.');
+
+  await form.getByRole('button', { name: 'Remove the number' }).click();
+  await expect(panel.getByRole('button', { name: 'Set a weekly number' })).toBeFocused();
   await expect(panel.getByText(`${before + 1} ${before === 0 ? 'workout' : 'workouts'} this week`)).toBeVisible();
 
   // Later specs expect no walk.
