@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { requireOwner } from '@/auth/session';
 import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
+import { todayConsistencyText } from '@/components/consistency-text';
 import { dayArrows, dayHref } from '@/components/day-arrows';
 import { DayRatingPicker } from '@/components/day-rating';
 import { DayWatch } from '@/components/day-watch';
@@ -30,11 +31,13 @@ import { QuickAdd } from '@/components/quick-add';
 import { SavedCopyNote } from '@/components/saved-copy-note';
 import { SuggestPanel } from '@/components/suggest-panel';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
+import { consistencyOf } from '@/domain/consistency';
 import { formatLogDay, formatShortDay, logDayFor, weekStartOf, type Day } from '@/domain/dates';
 import type { EnergyUnit } from '@/domain/energy';
 import { dayOutlook, type DayOutlook, type DayResult, type Slot, type WeekForecast } from '@/domain/forecast';
 import { joinSlots, todayPlanNotes } from '@/domain/plan';
 import { defaultInsteadOf } from '@/domain/suggest';
+import { loadTrainingRecord } from '@/server/consistency';
 import { listEaters } from '@/server/eaters';
 import { ValidationError } from '@/server/errors';
 import { loadWeekPlan, type DayPlan } from '@/server/plan';
@@ -263,13 +266,15 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const { forecast, energyUnit: unit } = week;
   const todayIndex = forecast.days.findIndex((d) => d.status === 'today');
   const dayIndex = forecast.days.findIndex((d) => d.day === day);
-  const [food, workouts, recipes, plan, eaters] = await Promise.all([
+  const [food, workouts, recipes, plan, eaters, training] = await Promise.all([
     listFood(db, userId, day),
     listWorkouts(db, userId, day),
     listRecipes(db, userId, 'logged'),
     planFor(db, userId, weekStart, now),
     listEaters(db, userId),
+    past ? null : loadTrainingRecord(db, userId),
   ]);
+  const consistency = training && todayConsistencyText(consistencyOf(training, today));
   const plannedToday = (plan.find((d) => d.day === day)?.items ?? []).filter((i) => i.ownerEats);
   const { countedSlots, laterKcal } = todayPlanNotes(
     plannedToday.map((i) => ({ slot: i.slot, kcal: i.owner?.kcal ?? 0, status: i.status })),
@@ -319,7 +324,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               countedSlots={countedSlots}
               laterKcal={laterKcal}
             />
-            <WeekPill forecast={forecast} unit={unit} todayIndex={todayIndex} />
+            <div className="flex flex-col gap-2">
+              <WeekPill forecast={forecast} unit={unit} todayIndex={todayIndex} />
+              {consistency && <p className={noteText}>{consistency}</p>}
+            </div>
           </div>
         )}
 

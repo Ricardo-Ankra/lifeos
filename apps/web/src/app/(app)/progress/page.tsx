@@ -4,6 +4,8 @@ import { getDb } from '@/db/client';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { CheckInCard } from '@/components/check-in-card';
 import { checkInText } from '@/components/check-in-text';
+import { ConsistencyPanel } from '@/components/consistency-panel';
+import { countText, pastWeekCountText, runText } from '@/components/consistency-text';
 import { DayWatch } from '@/components/day-watch';
 import { CarryButton, CarryToggle, WeighInForm } from '@/components/entry-forms';
 import { carryOffer, DayNoteLine, dayFlagNotes, ForecastStrip, pastWeekText } from '@/components/forecast-strip';
@@ -14,11 +16,13 @@ import { SettingsLink } from '@/components/settings-link';
 import { ProfileGate } from '@/components/profile-gate';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { weighInText } from '@/components/weigh-in-text';
+import { consistencyOf, weekCount } from '@/domain/consistency';
 import { addDays, logDayFor, weekStartOf } from '@/domain/dates';
 import { sevenDayAverage } from '@/domain/targets';
 import { formatEnergy } from '@/domain/energy';
 import { bestDayText, bestText } from '@/domain/strength-text';
 import { loadCheckIn } from '@/server/check-ins';
+import { loadTrainingRecord } from '@/server/consistency';
 import { listStrength } from '@/server/gym-book';
 import { carryInto, loadWeekForecast } from '@/server/week';
 import { listWeighIns } from '@/server/weigh-ins';
@@ -84,6 +88,8 @@ export default async function ProgressPage() {
   const latest = trend.at(-1);
 
   const strength = (await listStrength(db, userId, today)).slice(0, STRENGTH_ROWS);
+  const training = await loadTrainingRecord(db, userId);
+  const consistency = consistencyOf(training, today);
 
   const pastStarts = Array.from({ length: PAST_WEEKS }, (_, i) => addDays(weekStart, -7 * (i + 1)));
   const [pastWeeks, checkIn] = await Promise.all([
@@ -147,6 +153,8 @@ export default async function ProgressPage() {
           <WeightTrend points={trend} />
           <WeighInForm defaultDay={today} />
         </section>
+
+        <ConsistencyPanel count={countText(consistency)} run={runText(consistency)} perWeek={consistency.target} />
 
         <section aria-labelledby="strength-title" className={`${panel} px-5 pt-4 pb-2`}>
           <h2 id="strength-title" className={`${sectionTitle} pb-1`}>
@@ -231,19 +239,23 @@ export default async function ProgressPage() {
             Past weeks
           </h2>
           <ul>
-            {pastWeeks.map((result, i) => (
-              <li
-                key={pastStarts[i]}
-                className="flex min-h-14 items-center justify-between gap-4 border-t border-line py-3 first:border-t-0"
-              >
-                <p className="shrink-0 text-[0.9375rem] font-bold">Week of {shortDay(pastStarts[i])}</p>
-                {result.status === 'ok' ? (
-                  <p className="text-right text-sm font-semibold text-muted">{pastWeekText(result.forecast, unit)}</p>
-                ) : (
-                  <p className="text-right text-sm font-semibold text-muted">No figures for this week.</p>
-                )}
-              </li>
-            ))}
+            {pastWeeks.map((result, i) => {
+              const workouts = pastWeekCountText(weekCount(training, pastStarts[i], today));
+              return (
+                <li
+                  key={pastStarts[i]}
+                  className="flex min-h-14 items-center justify-between gap-4 border-t border-line py-3 first:border-t-0"
+                >
+                  <p className="shrink-0 text-[0.9375rem] font-bold">Week of {shortDay(pastStarts[i])}</p>
+                  <div className="text-right text-sm font-semibold text-muted">
+                    <p>
+                      {result.status === 'ok' ? pastWeekText(result.forecast, unit) : 'No figures for this week.'}
+                    </p>
+                    {workouts !== null && <p>{workouts}</p>}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </section>
       </main>
