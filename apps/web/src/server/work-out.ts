@@ -47,7 +47,7 @@ type Group = {
 
 function usableEstimate(e: Per100g | null | undefined): Per100g | null {
   if (!e || per100gProblem(e) !== null) return null;
-  return { kcal: e.kcal, proteinG: e.proteinG, carbsG: e.carbsG, fatG: e.fatG };
+  return { kcal: e.kcal, proteinG: e.proteinG, carbsG: e.carbsG, fatG: e.fatG, fibreG: null };
 }
 
 function cleanGrams(g: number | null | undefined): number | null {

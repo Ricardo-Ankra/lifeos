@@ -94,7 +94,7 @@ export class MealAiUnavailableError extends Error {
 const stateSchema = z.enum(['raw', 'cooked', 'na']);
 const kindSchema = z.enum(['generic', 'packaged']);
 
-const per100gSchema = z.object({ kcal: z.number(), proteinG: z.number(), carbsG: z.number(), fatG: z.number() });
+const per100gSchema = z.object({ kcal: z.number(), proteinG: z.number(), carbsG: z.number(), fatG: z.number(), fibreG: z.number().nullable() });
 
 const lineSchema = z.object({
   text: z.string(),

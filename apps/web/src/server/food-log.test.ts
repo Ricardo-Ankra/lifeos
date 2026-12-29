@@ -251,7 +251,7 @@ describe('logging from recipes and typed food', () => {
       name,
       state: 'raw',
       kind: 'generic',
-      per100g: { kcal, proteinG: 10, carbsG: 20, fatG: 5 },
+      per100g: { kcal, proteinG: 10, carbsG: 20, fatG: 5, fibreG: null },
       source,
     });
 
@@ -329,7 +329,7 @@ describe('logging from recipes and typed food', () => {
       name: 'egg',
       state: 'raw',
       kind: 'generic',
-      per100g: { kcal: 143, proteinG: 13, carbsG: 1, fatG: 10 },
+      per100g: { kcal: 143, proteinG: 13, carbsG: 1, fatG: 10, fibreG: null },
       source: 'usda',
     });
     const err = await logTyped(
@@ -467,7 +467,7 @@ describe('logging from recipes and typed food', () => {
         ['greek yoghurt', 150, false],
         ['blueberries', 50, true],
       ]);
-      expect(entry.lines[1].per100g).toEqual({ kcal: 57, proteinG: 10, carbsG: 20, fatG: 5 });
+      expect(entry.lines[1].per100g).toEqual({ kcal: 57, proteinG: 10, carbsG: 20, fatG: 5, fibreG: null });
       expect(entry.lines[0].source).toBe('usda');
     });
 

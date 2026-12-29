@@ -14,9 +14,16 @@ export type RawDish = {
   proteinG: number | null;
   carbsG: number | null;
   fatG: number | null;
+  fibreG: number | null;
   source: number | null;
 };
-export type RawFigures = { kcal: number | null; proteinG: number | null; carbsG: number | null; fatG: number | null };
+export type RawFigures = {
+  kcal: number | null;
+  proteinG: number | null;
+  carbsG: number | null;
+  fatG: number | null;
+  fibreG: number | null;
+};
 export type RawCheck = RawFigures & {
   key: number;
   savedRef: number | null;
@@ -147,7 +154,7 @@ export function checkPrompt(input: Parameters<RestaurantAi['check']>[0]): string
 // Every field may be null except `key`: the model sometimes leaves required numbers empty.
 const num = z.number().nullable();
 const str = z.string().nullable();
-const figures = { kcal: num, proteinG: num, carbsG: num, fatG: num };
+const figures = { kcal: num, proteinG: num, carbsG: num, fatG: num, fibreG: num };
 
 /** "KJ", "Kcal" and "kj" are read as printed units; any other unit, or none, means no listed figure. */
 function energyUnit(unit: string | null): 'kcal' | 'kJ' | null {
@@ -170,6 +177,7 @@ const readSchema = z.object({
         proteinG: num,
         carbsG: num,
         fatG: num,
+        fibreG: num,
         source: num,
       }),
     )

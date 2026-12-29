@@ -3,18 +3,18 @@ import { ZERO, addUp, divide, energyMismatch, forGrams, labelProblem, normaliseN
 
 describe('nutrition maths', () => {
   it('scales per 100 g to grams', () => {
-    expect(forGrams({ kcal: 106, proteinG: 22.5, carbsG: 0, fatG: 1.93 }, 200))
-      .toEqual({ kcal: 212, proteinG: 45, carbsG: 0, fatG: 3.86 });
+    expect(forGrams({ kcal: 106, proteinG: 22.5, carbsG: 0, fatG: 1.93, fibreG: null }, 200))
+      .toEqual({ kcal: 212, proteinG: 45, carbsG: 0, fatG: 3.86, fibreG: 0, fibreUnknownKcal: 212 });
   });
   it('adds up and divides into portions', () => {
-    const total = addUp([{ kcal: 212, proteinG: 45, carbsG: 0, fatG: 4 }, { kcal: 365, proteinG: 7, carbsG: 80, fatG: 1 }]);
-    expect(total).toEqual({ kcal: 577, proteinG: 52, carbsG: 80, fatG: 5 });
+    const total = addUp([{ kcal: 212, proteinG: 45, carbsG: 0, fatG: 4, fibreG: 2, fibreUnknownKcal: 0 }, { kcal: 365, proteinG: 7, carbsG: 80, fatG: 1, fibreG: 3, fibreUnknownKcal: 100 }]);
+    expect(total).toEqual({ kcal: 577, proteinG: 52, carbsG: 80, fatG: 5, fibreG: 5, fibreUnknownKcal: 100 });
     expect(divide(total, 2).kcal).toBe(288.5);
     expect(addUp([])).toEqual(ZERO);
   });
   it('multiplies by a factor', () => {
-    expect(times({ kcal: 100, proteinG: 10, carbsG: 20, fatG: 5 }, 3))
-      .toEqual({ kcal: 300, proteinG: 30, carbsG: 60, fatG: 15 });
+    expect(times({ kcal: 100, proteinG: 10, carbsG: 20, fatG: 5, fibreG: 2, fibreUnknownKcal: 40 }, 3))
+      .toEqual({ kcal: 300, proteinG: 30, carbsG: 60, fatG: 15, fibreG: 6, fibreUnknownKcal: 120 });
   });
   it('normalises names', () => {
     expect(normaliseName('  Chicken   Breast. ')).toBe('chicken breast');

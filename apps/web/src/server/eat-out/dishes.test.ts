@@ -16,14 +16,14 @@ afterEach(closeTestDbs);
 const NOW = new Date('2026-12-16T10:00:00Z');
 const LATER = new Date('2026-12-20T10:00:00Z');
 const signal = () => new AbortController().signal;
-const BLANK = { proteinG: null, carbsG: null, fatG: null };
+const BLANK = { proteinG: null, carbsG: null, fatG: null, fibreG: null };
 const JOES = { name: 'Joes' };
 
 const PRAWN_CURRY: CheckedDish = {
   name: 'Prawn curry',
   comesWith: 'rice',
   type: 'main',
-  figure: { kcal: 800, proteinG: 40, carbsG: 70, fatG: 40 },
+  figure: { kcal: 800, proteinG: 40, carbsG: 70, fatG: 40, fibreG: null },
 };
 
 function readyId(result: LookupResult): string {
@@ -86,6 +86,7 @@ function rawCheck(key: number, over: Partial<RawCheck> = {}): RawCheck {
     proteinG: 40,
     carbsG: 70,
     fatG: 40,
+    fibreG: null,
     lighter: null,
     ...over,
   };
@@ -243,10 +244,10 @@ describe('correctDish', () => {
     const { db, userId } = await setup();
     const id = await steers(db, userId);
     const ribs = await dishNamed(db, userId, id, 'Ribs 400 g');
-    const typed = { kcal: 1000, proteinG: 80, carbsG: null, fatG: 0 };
+    const typed = { kcal: 1000, proteinG: 80, carbsG: null, fatG: 0, fibreG: null };
     await correctDish(db, userId, { id }, { dishId: ribs.id }, typed, LATER);
     const after = await dishNamed(db, userId, id, 'Ribs 400 g');
-    expect(after.figure).toMatchObject({ kcal: 1000, proteinG: 80, fatG: 0 });
+    expect(after.figure).toMatchObject({ kcal: 1000, proteinG: 80, fatG: 0, fibreG: null });
     expect(after.figure.carbsG).toBeCloseTo(50, 6);
   });
 
@@ -264,7 +265,7 @@ describe('correctDish', () => {
       basis: 'owner',
       rejectedKcal: null,
     });
-    expect(view.dishes[0].figure).toEqual({ kcal: 700, proteinG: 35, carbsG: 70 * (700 / 800), fatG: 35 });
+    expect(view.dishes[0].figure).toEqual({ kcal: 700, proteinG: 35, carbsG: 70 * (700 / 800), fatG: 35, fibreG: null });
   });
 
   it('figures outside 1 to 4,000 are refused', async () => {
@@ -278,7 +279,7 @@ describe('correctDish', () => {
       correctDish(db, userId, JOES, { checked: PRAWN_CURRY }, { kcal: 700, ...BLANK, proteinG: 1001 }, NOW),
     ).rejects.toEqual(expect.objectContaining({ fields: { proteinG: expect.any(String) } }));
     await expect(
-      correctDish(db, userId, JOES, { checked: PRAWN_CURRY }, { kcal: 700, ...BLANK, fatG: -1 }, NOW),
+      correctDish(db, userId, JOES, { checked: PRAWN_CURRY }, { kcal: 700, ...BLANK, fatG: -1, fibreG: null }, NOW),
     ).rejects.toEqual(expect.objectContaining({ fields: { fatG: expect.any(String) } }));
     expect(await rowCounts(db)).toEqual({ restaurants: 0, dishes: 0 });
     const result = await correctDish(db, userId, JOES, { checked: PRAWN_CURRY }, { kcal: 4000, ...BLANK }, NOW);
@@ -323,8 +324,8 @@ describe('checkDishes', () => {
     const id = await steers(db, userId);
     const king = await dishNamed(db, userId, id, 'King burger');
     const ribs = await dishNamed(db, userId, id, 'Ribs 400 g');
-    expect(king.figure).toEqual({ kcal: 1150, proteinG: 48, carbsG: 100, fatG: 60 });
-    expect(ribs.figure).toEqual({ kcal: 1200, proteinG: 70, carbsG: 60, fatG: 75 });
+    expect(king.figure).toEqual({ kcal: 1150, proteinG: 48, carbsG: 100, fatG: 60, fibreG: null });
+    expect(ribs.figure).toEqual({ kcal: 1200, proteinG: 70, carbsG: 60, fatG: 75, fibreG: null });
     const before = await rowCounts(db);
 
     for (const where of [{ id }, { name: 'Steers' }]) {
@@ -336,7 +337,7 @@ describe('checkDishes', () => {
           {
             dishId: king.id,
             dish: { name: 'King burger', comesWith: 'chips', type: 'main', figure: king.figure },
-            lighter: { change: 'skip the chips', saves: { kcal: 380, proteinG: 4, carbsG: 48, fatG: 19 } },
+            lighter: { change: 'skip the chips', saves: { kcal: 380, proteinG: 4, carbsG: 48, fatG: 19, fibreG: null } },
           },
           {
             dishId: ribs.id,
@@ -437,8 +438,8 @@ describe('checkDishes', () => {
       rawCheck(0, { savedRef: 99, name: '  ', type: 'soup', comesWith: '  ' }),
       rawCheck(1, { kcal: 0 }),
       rawCheck(2, { kcal: 900, proteinG: null }),
-      rawCheck(3, { lighter: { change: '  ', kcal: 100, proteinG: 1, carbsG: 1, fatG: 1 } }),
-      rawCheck(4, { lighter: { change: 'x'.repeat(81), kcal: 100, proteinG: 1, carbsG: 1, fatG: 1 } }),
+      rawCheck(3, { lighter: { change: '  ', kcal: 100, proteinG: 1, carbsG: 1, fatG: 1, fibreG: null } }),
+      rawCheck(4, { lighter: { change: 'x'.repeat(81), kcal: 100, proteinG: 1, carbsG: 1, fatG: 1, fibreG: null } }),
       rawCheck(0, { name: 'A repeat that is ignored' }),
     ]);
     const text = 'curry one, curry two, curry three, curry four, curry five';
@@ -457,16 +458,16 @@ describe('checkDishes', () => {
   it('a lighter way is kept only with usable figures, blank macros counting as none', async () => {
     const { db, userId } = await setup();
     const lighter = (over: object) =>
-      rawCheck(0, { lighter: { change: ' no sauce ', kcal: 120, proteinG: 2, carbsG: 10, fatG: 8, ...over } });
+      rawCheck(0, { lighter: { change: ' no sauce ', kcal: 120, proteinG: 2, carbsG: 10, fatG: 8, fibreG: null, ...over } });
     const run = async (entry: RawCheck) =>
       (await checkDishes(db, userId, answering([entry]), JOES, 'prawn curry', signal())).rows[0].lighter;
     expect(await run(lighter({}))).toEqual({
       change: 'no sauce',
-      saves: { kcal: 120, proteinG: 2, carbsG: 10, fatG: 8 },
+      saves: { kcal: 120, proteinG: 2, carbsG: 10, fatG: 8, fibreG: null },
     });
     expect(await run(lighter({ proteinG: null, carbsG: null }))).toEqual({
       change: 'no sauce',
-      saves: { kcal: 120, proteinG: 0, carbsG: 0, fatG: 8 },
+      saves: { kcal: 120, proteinG: 0, carbsG: 0, fatG: 8, fibreG: null },
     });
     expect(await run(lighter({ change: 'x'.repeat(80) }))).toMatchObject({ change: 'x'.repeat(80) });
     expect(await run(lighter({ kcal: 0 }))).toBeNull();

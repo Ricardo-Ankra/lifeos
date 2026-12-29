@@ -32,7 +32,7 @@ describe('my foods', () => {
   afterEach(closeTestDbs);
 
   const labelFood = (name: string, owner = userId) => saveLabelFood(db, owner, name, LABEL);
-  const usdaFood = async (name: string, per100g: { kcal: number; proteinG: number; carbsG: number; fatG: number }) =>
+  const usdaFood = async (name: string, per100g: { kcal: number; proteinG: number; carbsG: number; fatG: number; fibreG: number | null }) =>
     (await createIngredient(db, userId, { name, state: 'raw', kind: 'generic', per100g, source: 'usda', usdaFdcId: 123 })).id;
   const addMeal = async (name: string, ingredientId: string, portions = 1) => {
     const [r] = await db
@@ -60,7 +60,7 @@ describe('my foods', () => {
   });
 
   it('a kJ owner saving unchanged figures keeps a USDA food as USDA', async () => {
-    const id = await usdaFood('Rice', { kcal: 130, proteinG: 2.68, carbsG: 28.2, fatG: 0.3 });
+    const id = await usdaFood('Rice', { kcal: 130, proteinG: 2.68, carbsG: 28.2, fatG: 0.3, fibreG: null });
     await updateFood(db, userId, id, {
       name: 'Rice',
       label: { value: 544, unit: 'kj', proteinG: 2.7, carbsG: 28.2, fatG: 0.3 },
@@ -73,7 +73,7 @@ describe('my foods', () => {
   });
 
   it('changed figures become label figures', async () => {
-    const id = await usdaFood('Rice', { kcal: 130, proteinG: 2.7, carbsG: 28.2, fatG: 0.3 });
+    const id = await usdaFood('Rice', { kcal: 130, proteinG: 2.7, carbsG: 28.2, fatG: 0.3, fibreG: null });
     await updateFood(db, userId, id, edit('Rice', { label: { ...LABEL, value: 150 } }));
     expect(await getFood(db, userId, id)).toMatchObject({ source: 'label', per100g: { kcal: 150, proteinG: 10 } });
     const [row] = await db.select().from(ingredient).where(eq(ingredient.id, id));

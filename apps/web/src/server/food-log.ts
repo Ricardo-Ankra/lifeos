@@ -125,7 +125,13 @@ const toEntryLine = (r: LineRow): EntryLine => ({
   id: r.id,
   name: r.name,
   grams: r.grams,
-  per100g: { kcal: r.kcalPer100g, proteinG: r.proteinPer100g, carbsG: r.carbsPer100g, fatG: r.fatPer100g },
+  per100g: {
+    kcal: r.kcalPer100g,
+    proteinG: r.proteinPer100g,
+    carbsG: r.carbsPer100g,
+    fatG: r.fatPer100g,
+    fibreG: r.fibrePer100g,
+  },
   source: r.source,
   amountGuessed: r.amountGuessed,
 });

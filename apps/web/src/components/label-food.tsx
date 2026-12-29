@@ -56,6 +56,7 @@ export function LabelFood({ draft, unit, mode }: { draft: LabelDraft; unit: Ener
     proteinG: label.proteinG,
     carbsG: label.carbsG,
     fatG: label.fatG,
+    fibreG: null,
   };
   // Named in the owner's unit, so a kJ owner is never told a limit in kcal.
   const problem = labelProblem(label);

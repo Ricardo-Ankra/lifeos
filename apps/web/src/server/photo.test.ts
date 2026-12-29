@@ -49,7 +49,7 @@ describe('labelPer100g', () => {
   });
   it('scales a per-serving reading to per 100 g', () => {
     const r = labelPer100g(perServing);
-    expect(r.per100g).toEqual({ kcal: 400, proteinG: 10, carbsG: 60, fatG: 8 });
+    expect(r.per100g).toEqual({ kcal: 400, proteinG: 10, carbsG: 60, fatG: 8, fibreG: null });
     expect(r.needsCheck).toBe(false);
   });
   it('a per-serving reading with no serving size has no figures and needs a check', () => {

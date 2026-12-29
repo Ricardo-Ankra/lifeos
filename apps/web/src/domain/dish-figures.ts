@@ -1,15 +1,16 @@
 import type { DishBasis } from '@/db/schema';
-import { times, type Nutrition } from './nutrition';
+import type { Figures, MacroFigures } from './nutrition';
 
 export type ListedFigures = {
   kcal: number;
   proteinG: number | null;
   carbsG: number | null;
   fatG: number | null;
+  fibreG: number | null;
 };
 
 export type SettledFigure = {
-  figure: Nutrition;
+  figure: Figures;
   basis: 'menu' | 'estimate';
   rejectedKcal: number | null;
 };
@@ -59,12 +60,12 @@ export function extraWordsFound(found: string, typed: string, resultsText: strin
 }
 
 /** True when 4 kcal a gram of protein and carbs and 9 of fat come within 35% of the energy given. */
-export function macrosAgree(figure: Nutrition): boolean {
+export function macrosAgree(figure: MacroFigures): boolean {
   const fromMacros = 4 * figure.proteinG + 4 * figure.carbsG + 9 * figure.fatG;
   return Math.abs(fromMacros - figure.kcal) <= MACRO_TOLERANCE * figure.kcal;
 }
 
-function menuFigureFails(listed: ListedFigures, estimate: Nutrition): boolean {
+function menuFigureFails(listed: ListedFigures, estimate: Figures): boolean {
   if (listed.kcal < MENU_MIN_KCAL || listed.kcal > MENU_MAX_KCAL) return true;
   if (listed.kcal < MIN_SHARE_OF_ESTIMATE * estimate.kcal) return true;
   const { kcal, proteinG, carbsG, fatG } = listed;
@@ -74,13 +75,15 @@ function menuFigureFails(listed: ListedFigures, estimate: Nutrition): boolean {
   return false;
 }
 
-function fillMacros(listed: ListedFigures, base: Nutrition): Nutrition {
-  const scaled = base.kcal > 0 ? times(base, listed.kcal / base.kcal) : base;
+/** The figures given, with each gap filled from the base scaled to the same energy. */
+function fillGaps(listed: ListedFigures, base: Figures): Figures {
+  const factor = base.kcal > 0 ? listed.kcal / base.kcal : 1;
   return {
     kcal: listed.kcal,
-    proteinG: listed.proteinG ?? scaled.proteinG,
-    carbsG: listed.carbsG ?? scaled.carbsG,
-    fatG: listed.fatG ?? scaled.fatG,
+    proteinG: listed.proteinG ?? base.proteinG * factor,
+    carbsG: listed.carbsG ?? base.carbsG * factor,
+    fatG: listed.fatG ?? base.fatG * factor,
+    fibreG: null,
   };
 }
 
@@ -90,7 +93,7 @@ function fillMacros(listed: ListedFigures, base: Nutrition): Nutrition {
  * as a whole, so none of its figures are used.
  */
 export function settleMenu(
-  dishes: { listed: ListedFigures | null; estimate: Nutrition }[],
+  dishes: { listed: ListedFigures | null; estimate: Figures }[],
 ): SettledFigure[] {
   const failed = dishes.map((d) => d.listed !== null && menuFigureFails(d.listed, d.estimate));
   const listedCount = dishes.filter((d) => d.listed !== null).length;
@@ -104,17 +107,17 @@ export function settleMenu(
     if (useNone || failed[i]) {
       return { figure: dish.estimate, basis: 'estimate', rejectedKcal: dish.listed.kcal };
     }
-    return { figure: fillMacros(dish.listed, dish.estimate), basis: 'menu', rejectedKcal: null };
+    return { figure: fillGaps(dish.listed, dish.estimate), basis: 'menu', rejectedKcal: null };
   });
 }
 
 /** The owner's typed figure; a blank macro is the old one scaled by the new kcal over the old. */
-export function correctedFigure(before: Nutrition, typed: ListedFigures): Nutrition {
-  return fillMacros(typed, before);
+export function correctedFigure(before: Figures, typed: ListedFigures): Figures {
+  return fillGaps(typed, before);
 }
 
 /** A dish with something left off. Null when the saving is too small or leaves too little of the dish. */
-export function lighterFigure(figure: Nutrition, saves: Nutrition): Nutrition | null {
+export function lighterFigure(figure: Figures, saves: Figures): Figures | null {
   if (saves.kcal < MIN_SAVING_KCAL) return null;
   const kcal = figure.kcal - saves.kcal;
   if (kcal < MIN_SHARE_LEFT * figure.kcal) return null;
@@ -123,6 +126,7 @@ export function lighterFigure(figure: Nutrition, saves: Nutrition): Nutrition | 
     proteinG: Math.max(0, figure.proteinG - saves.proteinG),
     carbsG: Math.max(0, figure.carbsG - saves.carbsG),
     fatG: Math.max(0, figure.fatG - saves.fatG),
+    fibreG: null,
   };
 }
 

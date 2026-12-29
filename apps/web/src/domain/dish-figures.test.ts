@@ -11,9 +11,16 @@ import {
   settleMenu,
 } from './dish-figures';
 
-const est = (kcal: number, proteinG = 30, carbsG = 60, fatG = 30) => ({ kcal, proteinG, carbsG, fatG });
-const listed = (kcal: number, proteinG: number | null = null, carbsG: number | null = null, fatG: number | null = null) =>
-  ({ kcal, proteinG, carbsG, fatG });
+const est = (kcal: number, proteinG = 30, carbsG = 60, fatG = 30, fibreG: number | null = null) =>
+  ({ kcal, proteinG, carbsG, fatG, fibreG });
+const listed = (
+  kcal: number,
+  proteinG: number | null = null,
+  carbsG: number | null = null,
+  fatG: number | null = null,
+  fibreG: number | null = null,
+) =>
+  ({ kcal, proteinG, carbsG, fatG, fibreG: null });
 
 describe('restaurant names', () => {
   it('ignores case, spaces, apostrophes, accents and "the"', () => {
@@ -69,7 +76,7 @@ describe('settleMenu', () => {
       { listed: listed(299), estimate: est(900, 35, 95, 42) },
       { listed: listed(380), estimate: est(400, 5, 50, 20) },
     ]);
-    expect(chicken).toEqual({ figure: { kcal: 520, proteinG: 48, carbsG: 20, fatG: 27 }, basis: 'menu', rejectedKcal: null });
+    expect(chicken).toEqual({ figure: { kcal: 520, proteinG: 48, carbsG: 20, fatG: 27, fibreG: null }, basis: 'menu', rejectedKcal: null });
     expect(burger).toEqual({ figure: est(900, 35, 95, 42), basis: 'estimate', rejectedKcal: 299 });
     expect(chips.basis).toBe('menu');
     expect(chips.figure.proteinG).toBeCloseTo(4.75);
@@ -145,13 +152,13 @@ describe('macrosAgree', () => {
 
 describe('correctedFigure', () => {
   it('scales a blank macro from the old one', () => {
-    expect(correctedFigure(est(1000, 40, 80, 50), listed(500, 30))).toEqual({ kcal: 500, proteinG: 30, carbsG: 40, fatG: 25 });
+    expect(correctedFigure(est(1000, 40, 80, 50), listed(500, 30))).toEqual({ kcal: 500, proteinG: 30, carbsG: 40, fatG: 25, fibreG: null });
   });
 });
 
 describe('lighterFigure', () => {
   it('subtracts a normal saving', () => {
-    expect(lighterFigure(est(800, 40, 90, 30), est(200, 10, 40, 5))).toEqual({ kcal: 600, proteinG: 30, carbsG: 50, fatG: 25 });
+    expect(lighterFigure(est(800, 40, 90, 30), est(200, 10, 40, 5))).toEqual({ kcal: 600, proteinG: 30, carbsG: 50, fatG: 25, fibreG: null });
   });
   it('refuses a saving of 29 kcal', () => {
     expect(lighterFigure(est(800), est(29, 1, 1, 1))).toBeNull();
@@ -164,7 +171,7 @@ describe('lighterFigure', () => {
     expect(lighterFigure(est(500), est(400, 1, 1, 1))?.kcal).toBe(100);
   });
   it('floors macros at 0', () => {
-    expect(lighterFigure(est(800, 5, 90, 30), est(100, 20, 10, 5))).toEqual({ kcal: 700, proteinG: 0, carbsG: 80, fatG: 25 });
+    expect(lighterFigure(est(800, 5, 90, 30), est(100, 20, 10, 5))).toEqual({ kcal: 700, proteinG: 0, carbsG: 80, fatG: 25, fibreG: null });
   });
 });
 

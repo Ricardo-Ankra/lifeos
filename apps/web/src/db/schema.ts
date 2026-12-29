@@ -77,6 +77,7 @@ export const profile = pgTable('profile', {
   proteinG: integer('protein_g'),
   fatG: integer('fat_g'),
   carbsG: integer('carbs_g'),
+  fibreG: integer('fibre_g'),
   energyUnit: energyUnitEnum('energy_unit').notNull().default('kcal'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -159,6 +160,10 @@ export const ingredient = pgTable(
     proteinG: doublePrecision('protein_g').notNull(),
     carbsG: doublePrecision('carbs_g').notNull(),
     fatG: doublePrecision('fat_g').notNull(),
+    // Null: not known. Never read as 0.
+    fibreG: doublePrecision('fibre_g'),
+    // When every place that could give the fibre had been asked, or the owner cleared it. Set: do not look again.
+    fibreCheckedAt: timestamp('fibre_checked_at', { withTimezone: true }),
     source: nutritionSourceEnum('source').notNull(),
     usdaFdcId: integer('usda_fdc_id'),
     // Plan 4: where a product's label supplied the nutrition, and how a cooked item relates to its raw form.
@@ -203,6 +208,7 @@ export const product = pgTable(
     proteinG: doublePrecision('protein_g'),
     carbsG: doublePrecision('carbs_g'),
     fatG: doublePrecision('fat_g'),
+    fibreG: doublePrecision('fibre_g'),
     nutritionCheckedAt: timestamp('nutrition_checked_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -376,6 +382,10 @@ export const foodLog = pgTable(
     proteinG: doublePrecision('protein_g'),
     carbsG: doublePrecision('carbs_g'),
     fatG: doublePrecision('fat_g'),
+    // The fibre known. Null: the whole entry is not known, and the next column means nothing.
+    fibreG: doublePrecision('fibre_g'),
+    // The calories of the foods in it whose fibre is not known.
+    fibreUnknownKcal: doublePrecision('fibre_unknown_kcal').notNull().default(0),
     // Exactly what the owner typed, so a kJ entry still shows as typed after an edit.
     enteredUnit: energyUnitEnum('entered_unit').notNull(),
     enteredValue: doublePrecision('entered_value').notNull(),
@@ -407,6 +417,7 @@ export const foodLogLine = pgTable(
     proteinPer100g: doublePrecision('protein_per_100g').notNull(),
     carbsPer100g: doublePrecision('carbs_per_100g').notNull(),
     fatPer100g: doublePrecision('fat_per_100g').notNull(),
+    fibrePer100g: doublePrecision('fibre_per_100g'),
     source: nutritionSourceEnum('source').notNull(),
     /** No amount was typed, so `grams` was a typical serving. Cleared once the owner sets it. */
     amountGuessed: boolean('amount_guessed').notNull().default(false),
@@ -525,6 +536,7 @@ export const restaurantDish = pgTable(
     proteinG: doublePrecision('protein_g').notNull(),
     carbsG: doublePrecision('carbs_g').notNull(),
     fatG: doublePrecision('fat_g').notNull(),
+    fibreG: doublePrecision('fibre_g'),
     basis: dishBasisEnum('basis').notNull(),
     // The menu figure that looked wrong and was set aside, kept so the page can say so.
     rejectedKcal: doublePrecision('rejected_kcal'),

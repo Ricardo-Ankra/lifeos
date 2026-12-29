@@ -128,6 +128,7 @@ export async function correctDishAction(where: RestaurantRef, dish: DishRef, typ
       proteinG: typedMacro(typed.proteinG) as number | null,
       carbsG: typedMacro(typed.carbsG) as number | null,
       fatG: typedMacro(typed.fatG) as number | null,
+      fibreG: null,
     };
     saved = await correctDish(getDb(), userId, where, dish, figures, new Date());
   } catch (err) {

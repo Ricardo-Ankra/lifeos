@@ -587,7 +587,7 @@ describe("burgerKingDishes", () => {
     expect(byName.get("WHOPPER")).toEqual({
       name: "WHOPPER",
       type: "main",
-      figure: { kcal: 566.92, proteinG: 33.4, carbsG: 50.9, fatG: 25.2 },
+      figure: { kcal: 566.92, proteinG: 33.4, carbsG: 50.9, fatG: 25.2, fibreG: null },
     });
   });
 
@@ -653,7 +653,7 @@ describe("steersDishes", () => {
     expect(byName.get("Classic Steers Burger")).toEqual({
       name: "Classic Steers Burger",
       type: "main",
-      figure: { kcal: 653.7, proteinG: 30.99, carbsG: 76.68, fatG: 25.65 },
+      figure: { kcal: 653.7, proteinG: 30.99, carbsG: 76.68, fatG: 25.65, fibreG: null },
     });
     expect(byName.get("Half Flame-Grilled Chicken")?.figure.kcal).toBe(1239);
   });
@@ -725,7 +725,7 @@ describe("nandosDishes", () => {
     expect(byName.get("1/4 Chicken (on its own)")).toEqual({
       name: "1/4 Chicken (on its own)",
       type: "main",
-      figure: { kcal: 329.3, proteinG: 44.3, carbsG: 0, fatG: 16.8 },
+      figure: { kcal: 329.3, proteinG: 44.3, carbsG: 0, fatG: 16.8, fibreG: null },
     });
     expect(byName.get("PERinaise Dip")?.figure.kcal).toBe(139.4);
   });
@@ -739,6 +739,7 @@ describe("nandosDishes", () => {
       proteinG: 20.1,
       carbsG: 51,
       fatG: 31.5,
+      fibreG: null,
     });
   });
 
@@ -825,12 +826,14 @@ describe("romansDishes", () => {
       proteinG: 28,
       carbsG: 50.4,
       fatG: 19.4,
+      fibreG: null,
     });
     expect(figureOf("Sweet Chilli Chicken (Large, Pan base)")).toEqual({
       kcal: 2226.8,
       proteinG: 128,
       carbsG: 241,
       fatG: 83.6,
+      fibreG: null,
     });
   });
 

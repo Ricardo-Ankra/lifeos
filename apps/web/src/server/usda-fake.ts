@@ -8,7 +8,7 @@ function food(
   carbsG: number,
   fatG: number,
 ): UsdaCandidate {
-  return { fdcId, description, per100g: { kcal, proteinG, carbsG, fatG } };
+  return { fdcId, description, per100g: { kcal, proteinG, carbsG, fatG, fibreG: null } };
 }
 
 /** Per 100 g. Used in development and tests in place of the real USDA API. */

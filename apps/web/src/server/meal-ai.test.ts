@@ -51,7 +51,7 @@ describe('gateway meal AI', () => {
       unit: 'cup',
       grams: 185,
       amountGuessed: false,
-      estimate: { kcal: 360, proteinG: 7, carbsG: 80, fatG: 0.7 },
+      estimate: { kcal: 360, proteinG: 7, carbsG: 80, fatG: 0.7, fibreG: null },
       kind: 'generic',
       savedId: 'abc',
       search: 'rice, basmati, raw',
@@ -136,7 +136,7 @@ describe('gateway meal AI', () => {
   it('gateway resolve returns resolutions', async () => {
     const resolutions = [
       { key: 0, fdcId: 123, estimate: null },
-      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 } },
+      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8, fibreG: null } },
     ];
     const ai = createGatewayMealAi({ model: modelReturning({ resolutions }) });
     const result = await ai.resolve([
@@ -174,7 +174,7 @@ describe('gateway readPhoto', () => {
       unit: null,
       grams: 150,
       amountGuessed: true,
-      estimate: { kcal: 130, proteinG: 3, carbsG: 28, fatG: 0.3 },
+      estimate: { kcal: 130, proteinG: 3, carbsG: 28, fatG: 0.3, fibreG: null },
       kind: 'generic',
       savedId: 'abc',
       search: 'rice, basmati, cooked',
@@ -358,7 +358,7 @@ describe('fake meal AI', () => {
     ]);
     expect(out).toEqual([
       { key: 0, fdcId: 7, estimate: null },
-      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8 } },
+      { key: 1, fdcId: null, estimate: { kcal: 250, proteinG: 5, carbsG: 40, fatG: 8, fibreG: null } },
     ]);
   });
 });
@@ -438,7 +438,7 @@ describe('gateway suggest', () => {
     unit: 'g',
     grams,
     amountGuessed: false,
-    estimate: { kcal: 150, proteinG: 20, carbsG: 10, fatG: 3 },
+    estimate: { kcal: 150, proteinG: 20, carbsG: 10, fatG: 3, fibreG: null },
     kind: 'generic',
     savedId: null,
     search: name,

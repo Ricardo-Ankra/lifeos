@@ -48,7 +48,7 @@ export function per100gFromUsda(nutrients: UsdaNutrient[]): Per100g | null {
     if (!byId.has(PROTEIN) || !byId.has(CARBS) || !byId.has(FAT)) return null;
     kcal = 4 * proteinG + 4 * carbsG + 9 * fatG;
   }
-  return { kcal, proteinG, carbsG, fatG };
+  return { kcal, proteinG, carbsG, fatG, fibreG: null };
 }
 
 const BASE = 'https://api.nal.usda.gov/fdc/v1';

@@ -4,7 +4,7 @@ import { useId, useState, useTransition, type FormEvent } from 'react';
 import { correctDishAction, setDishHiddenAction, type CorrectAnswer } from '@/app/(app)/eat-out/actions';
 import { safeSourceUrl } from '@/domain/dish-figures';
 import { formatEnergy, kcalToKj, type EnergyUnit } from '@/domain/energy';
-import type { Nutrition } from '@/domain/nutrition';
+import type { Figures } from '@/domain/nutrition';
 import { typedNumber } from '@/domain/typed-number';
 import type { DishRef, RestaurantRef } from '@/server/eat-out/dishes';
 import { SOMETHING_WRONG } from '@/server/errors';
@@ -60,7 +60,7 @@ function FigureForm({
   name: string;
   where: RestaurantRef;
   dish: DishRef;
-  figure: Nutrition;
+  figure: Figures;
   unit: EnergyUnit;
   online: boolean;
   onSaved?: (saved: SavedFigure) => void;
@@ -244,7 +244,7 @@ export function DishMore({
   name: string;
   where: RestaurantRef;
   dish: DishRef;
-  figure: Nutrition;
+  figure: Figures;
   rejectedKcal: number | null;
   note: string;
   sourceUrl: string | null;

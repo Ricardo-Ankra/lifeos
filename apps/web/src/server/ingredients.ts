@@ -27,7 +27,7 @@ const SAVED_LIMIT = 8;
 const USDA_LIMIT = 5;
 
 export function per100gOf(row: IngredientRow): Per100g {
-  return { kcal: row.kcal, proteinG: row.proteinG, carbsG: row.carbsG, fatG: row.fatG };
+  return { kcal: row.kcal, proteinG: row.proteinG, carbsG: row.carbsG, fatG: row.fatG, fibreG: row.fibreG };
 }
 
 export async function listSavedRefs(db: Db, userId: string): Promise<SavedRef[]> {
@@ -247,7 +247,7 @@ export function checkServing(s: ServingInput): ServingInput {
 
 export function checkLabel(input: LabelInput): Per100g {
   const kcal = input.unit === 'kj' ? kjToKcal(input.value) : input.value;
-  const p: Per100g = { kcal, proteinG: input.proteinG, carbsG: input.carbsG, fatG: input.fatG };
+  const p: Per100g = { kcal, proteinG: input.proteinG, carbsG: input.carbsG, fatG: input.fatG, fibreG: null };
   const fields: Record<string, string> = {};
   const energyProblem = labelEnergyProblem(input.value, input.unit);
   if (energyProblem) fields.value = energyProblem;

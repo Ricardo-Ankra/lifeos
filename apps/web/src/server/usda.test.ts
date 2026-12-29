@@ -19,7 +19,7 @@ describe('per100gFromUsda', () => {
         { nutrientId: 2047, value: 106 },
         { nutrientId: 2048, value: 112 },
       ]),
-    ).toEqual({ kcal: 112, proteinG: 22.5, carbsG: 0, fatG: 1.93 });
+    ).toEqual({ kcal: 112, proteinG: 22.5, carbsG: 0, fatG: 1.93, fibreG: null });
   });
 
   it('prefers 1008 and reads the single-food shape', () => {
@@ -28,7 +28,7 @@ describe('per100gFromUsda', () => {
         { nutrient: { id: 1008 }, amount: 172 },
         { nutrient: { id: 1003 }, amount: 20.8 },
       ]),
-    ).toEqual({ kcal: 172, proteinG: 20.8, carbsG: 0, fatG: 0 });
+    ).toEqual({ kcal: 172, proteinG: 20.8, carbsG: 0, fatG: 0, fibreG: null });
   });
 
   it('falls back to 2047 when 2048 is absent', () => {
@@ -42,7 +42,7 @@ describe('per100gFromUsda', () => {
         { nutrientId: 1004, value: 5 },
         { nutrientId: 1005, value: 20 },
       ]),
-    ).toEqual({ kcal: 165, proteinG: 10, carbsG: 20, fatG: 5 });
+    ).toEqual({ kcal: 165, proteinG: 10, carbsG: 20, fatG: 5, fibreG: null });
   });
 
   it('negative carbs read as 0', () => {
@@ -96,7 +96,7 @@ describe('createUsdaClient', () => {
       {
         fdcId: 2646170,
         description: 'Chicken, breast, boneless, skinless, raw',
-        per100g: { kcal: 112, proteinG: 22.5, carbsG: 0, fatG: 1.93 },
+        per100g: { kcal: 112, proteinG: 22.5, carbsG: 0, fatG: 1.93, fibreG: null },
       },
     ]);
   });
@@ -150,7 +150,7 @@ describe('createUsdaClient', () => {
     expect(food).toEqual({
       fdcId: 171474,
       description: 'Chicken, broilers or fryers, breast',
-      per100g: { kcal: 172, proteinG: 20.8, carbsG: 0, fatG: 9.25 },
+      per100g: { kcal: 172, proteinG: 20.8, carbsG: 0, fatG: 9.25, fibreG: null },
     });
   });
 });

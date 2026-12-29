@@ -4,7 +4,7 @@ import type { Db } from '@/db/client';
 import { dishTypeEnum, restaurant, restaurantDish, type DishType } from '@/db/schema';
 import { correctedFigure, restaurantKey, type ListedFigures } from '@/domain/dish-figures';
 import type { CheckedDish, CheckRow, DishView } from '@/domain/eating-out';
-import { normaliseName, type Nutrition } from '@/domain/nutrition';
+import { normaliseName, type Figures } from '@/domain/nutrition';
 import { NotFoundError, parseInput, ValidationError } from '../errors';
 import { checkId, macro, numberIn } from '../schemas';
 import {
@@ -20,6 +20,7 @@ import {
   keptComesWith,
   MACRO_MAX_G,
   ownedRestaurant,
+  pageFibre,
   usableEstimate,
 } from './menus';
 import type { RawCheck, RestaurantAi } from './restaurant-ai';
@@ -44,12 +45,19 @@ const typedSchema = z.object({
   proteinG: macro('Protein').nullable(),
   carbsG: macro('Carbs').nullable(),
   fatG: macro('Fat').nullable(),
+  fibreG: macro('Fibre').nullable(),
 });
 
 /** A dish the owner typed and the check worked out, as the page sends it back. */
 export const checkedSchema = z.object({
   ...dishFields,
-  figure: z.object({ kcal: ownerKcal, proteinG: macro('Protein'), carbsG: macro('Carbs'), fatG: macro('Fat') }),
+  figure: z.object({
+    kcal: ownerKcal,
+    proteinG: macro('Protein'),
+    carbsG: macro('Carbs'),
+    fatG: macro('Fat'),
+    fibreG: pageFibre,
+  }),
 });
 
 type Place = { kind: 'saved'; id: string; name: string } | { kind: 'typed'; name: string };
@@ -209,7 +217,7 @@ function lighterWay(raw: RawCheck['lighter']): CheckRow['lighter'] {
   if (!isFiniteIn(raw.kcal, ESTIMATE_MIN_KCAL, ESTIMATE_MAX_KCAL)) return null;
   const [proteinG, carbsG, fatG] = [raw.proteinG, raw.carbsG, raw.fatG].map((n) => n ?? 0);
   if (![proteinG, carbsG, fatG].every((n) => isFiniteIn(n, 0, MACRO_MAX_G))) return null;
-  const saves: Nutrition = { kcal: raw.kcal, proteinG, carbsG, fatG };
+  const saves: Figures = { kcal: raw.kcal, proteinG, carbsG, fatG, fibreG: null };
   return { change, saves };
 }
 

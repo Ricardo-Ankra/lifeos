@@ -37,6 +37,7 @@ const per100gSchema = z.object({
   proteinG: z.number().finite(),
   carbsG: z.number().finite(),
   fatG: z.number().finite(),
+  fibreG: z.unknown().transform(() => null),
 });
 const lineSchema = z.union([
   z.object({ ingredientId: z.uuid(), name: nameSchema, grams: gramsSchema }),

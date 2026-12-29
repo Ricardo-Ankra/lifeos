@@ -6,7 +6,7 @@ function food(id: string, name: string, kcal: number, proteinG: number, carbsG: 
     id,
     name,
     state: 'cooked',
-    per100g: { kcal, proteinG, carbsG, fatG },
+    per100g: { kcal, proteinG, carbsG, fatG, fibreG: null },
     servingG: serving ? serving[0] : null,
     servingName: serving ? serving[1] : null,
   };
@@ -92,8 +92,8 @@ describe('suggestMeals', () => {
 
   it('shows no more kcal than the room, as the figures are shown', () => {
     const aim: Aim = { kcalCeiling: 400.4, proteinG: 30, fatG: 10, carbsG: 20 };
-    expect(scoreTotal({ kcal: 400.6, proteinG: 30, carbsG: 20, fatG: 10 }, aim)).toBe(Infinity);
-    expect(Number.isFinite(scoreTotal({ kcal: 400.4, proteinG: 30, carbsG: 20, fatG: 10 }, aim))).toBe(true);
+    expect(scoreTotal({ kcal: 400.6, proteinG: 30, carbsG: 20, fatG: 10, fibreG: 0, fibreUnknownKcal: 0 }, aim)).toBe(Infinity);
+    expect(Number.isFinite(scoreTotal({ kcal: 400.4, proteinG: 30, carbsG: 20, fatG: 10, fibreG: 0, fibreUnknownKcal: 0 }, aim))).toBe(true);
     for (const s of suggestMeals(aim, realistic, [], 10)) expect(Math.round(s.total.kcal)).toBeLessThanOrEqual(Math.round(aim.kcalCeiling));
   });
 
@@ -103,13 +103,13 @@ describe('suggestMeals', () => {
 
   it('drops protein from the score when none is left', () => {
     const aim: Aim = { kcalCeiling: 400, proteinG: 0, fatG: 10, carbsG: 20 };
-    const a = scoreTotal({ kcal: 300, proteinG: 5, carbsG: 20, fatG: 10 }, aim);
-    const b = scoreTotal({ kcal: 300, proteinG: 50, carbsG: 20, fatG: 10 }, aim);
+    const a = scoreTotal({ kcal: 300, proteinG: 5, carbsG: 20, fatG: 10, fibreG: 0, fibreUnknownKcal: 0 }, aim);
+    const b = scoreTotal({ kcal: 300, proteinG: 50, carbsG: 20, fatG: 10, fibreG: 0, fibreUnknownKcal: 0 }, aim);
     expect(a).toBe(b);
   });
 
   it('leaves out foods and meals with no energy', () => {
-    const empty: MealOption = { id: 'empty', name: 'Nothing', perPortion: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 } };
+    const empty: MealOption = { id: 'empty', name: 'Nothing', perPortion: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fibreG: 0, fibreUnknownKcal: 0 } };
     const results = suggestMeals(owners, foods, [empty], 10);
     expect(results.length).toBeGreaterThan(0);
     for (const s of results) {
@@ -136,7 +136,7 @@ describe('suggestMeals', () => {
   });
 
   it('scales a saved meal in quarter portions', () => {
-    const meal: MealOption = { id: 'stew', name: 'Stew', perPortion: { kcal: 300, proteinG: 30, carbsG: 20, fatG: 10 } };
+    const meal: MealOption = { id: 'stew', name: 'Stew', perPortion: { kcal: 300, proteinG: 30, carbsG: 20, fatG: 10, fibreG: 0, fibreUnknownKcal: 0 } };
     const aim: Aim = { kcalCeiling: 400, proteinG: 40, fatG: 10, carbsG: 20 };
     const hit = suggestMeals(aim, [], [meal]).find((s) => s.kind === 'meal');
     expect(hit).toBeDefined();
@@ -167,7 +167,7 @@ describe('suggestMeals', () => {
     const meals: MealOption[] = Array.from({ length: 30 }, (_, i) => ({
       id: `m${i}`,
       name: `Meal ${i}`,
-      perPortion: { kcal: 200 + rnd() * 500, proteinG: rnd() * 50, carbsG: rnd() * 80, fatG: rnd() * 30 },
+      perPortion: { kcal: 200 + rnd() * 500, proteinG: rnd() * 50, carbsG: rnd() * 80, fatG: rnd() * 30, fibreG: 0, fibreUnknownKcal: 0 },
     }));
     const start = performance.now();
     suggestMeals(owners, many, meals);
@@ -179,6 +179,15 @@ describe('suggestMeals', () => {
     for (const s of foodSteps(ghee)) expect(s.grams).toBeLessThanOrEqual(15);
     for (const s of stepsAround(oil, 40)) expect(s.grams).toBeLessThanOrEqual(15);
     expect(stepsAround(oil, 40).length).toBeGreaterThan(0);
+  });
+
+  it('suggests the same with fibre figures as without', () => {
+    const shape = (list: ReturnType<typeof suggestMeals>) =>
+      list.map((s) => [idsOf(s), s.score, s.kind === 'mix' ? s.parts.map((p) => p.grams) : null]);
+    const withFibre = realistic.map((f, i) => ({ ...f, per100g: { ...f.per100g, fibreG: i } }));
+    for (const aim of [owners, tight]) {
+      expect(shape(suggestMeals(aim, withFibre, []))).toEqual(shape(suggestMeals(aim, realistic, [])));
+    }
   });
 });
 

@@ -7,7 +7,7 @@ const WEEK = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-1
 const planned = (slot: MacroPlanned['slot'], proteinG: number, skipped = false): MacroPlanned => ({
   slot,
   skipped,
-  nutrition: { kcal: proteinG * 10, proteinG, carbsG: 20, fatG: 10 },
+  nutrition: { kcal: proteinG * 10, proteinG, carbsG: 20, fatG: 10, fibreG: 5, fibreUnknownKcal: 0 },
 });
 
 const week = (overrides: Record<string, Partial<MacroDayInput>> = {}): MacroDayInput[] =>

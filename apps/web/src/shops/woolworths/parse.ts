@@ -216,7 +216,7 @@ function nutritionFrom(rows: unknown[]): Per100g | null {
     else if (/^(total )?fat$/.test(label)) found.fat = value;
   }
   if (found.energy === null || found.protein === null || found.carbs === null || found.fat === null) return null;
-  return { kcal: found.energy, proteinG: found.protein, carbsG: found.carbs, fatG: found.fat };
+  return { kcal: found.energy, proteinG: found.protein, carbsG: found.carbs, fatG: found.fat, fibreG: null };
 }
 
 const brandRowSchema = z.object({

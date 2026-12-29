@@ -34,15 +34,15 @@ const PRAWN_CURRY: CheckedDish = {
   name: 'Prawn curry',
   comesWith: 'rice',
   type: 'main',
-  figure: { kcal: 812.34, proteinG: 40, carbsG: 70, fatG: 40 },
+  figure: { kcal: 812.34, proteinG: 40, carbsG: 70, fatG: 40, fibreG: null },
 };
 const KING_BURGER: CheckedDish = {
   name: 'King burger',
   comesWith: 'chips',
   type: 'main',
-  figure: { kcal: 1150, proteinG: 48, carbsG: 100, fatG: 60 },
+  figure: { kcal: 1150, proteinG: 48, carbsG: 100, fatG: 60, fibreG: null },
 };
-const SKIP_THE_CHIPS = { change: 'skip the chips', saves: { kcal: 380, proteinG: 4, carbsG: 48, fatG: 19 } };
+const SKIP_THE_CHIPS = { change: 'skip the chips', saves: { kcal: 380, proteinG: 4, carbsG: 48, fatG: 19, fibreG: null } };
 
 async function steers(db: Db, userId: string): Promise<string> {
   const result = await lookupMenu(db, userId, createFakeRestaurantAi(), 'steers', signal(), LOOKED_UP);
@@ -221,7 +221,7 @@ describe('logDish', () => {
     const { db, userId, restaurantId, logs, counts, plan, item } = await world();
     const before = await counts();
     const meal = await plan(TODAY);
-    const tiny = { change: 'no salt', saves: { kcal: 10, proteinG: 0, carbsG: 0, fatG: 0 } };
+    const tiny = { change: 'no salt', saves: { kcal: 10, proteinG: 0, carbsG: 0, fatG: 0, fibreG: null } };
     expect(
       await message(
         logDish(

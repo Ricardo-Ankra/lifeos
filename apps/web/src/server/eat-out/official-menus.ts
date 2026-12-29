@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { DishType } from "@/db/schema";
 import { macrosAgree, restaurantKey } from "@/domain/dish-figures";
-import { normaliseName, type Nutrition } from "@/domain/nutrition";
+import { normaliseName, type Figures } from "@/domain/nutrition";
 import { ROMANS_GUIDE } from "./romans-guide";
 
-export type OfficialDish = { name: string; type: DishType; figure: Nutrition };
+export type OfficialDish = { name: string; type: DishType; figure: Figures };
 export type OfficialMenu = {
   restaurant: string;
   sourceUrl: string;
@@ -98,7 +98,7 @@ const inRange = (
   typeof n === "number" && Number.isFinite(n) && n >= min && n <= max;
 
 /** Every figure, in range, or null. */
-function figureOf(item: Item): Nutrition | null {
+function figureOf(item: Item): Figures | null {
   const n = item.nutrition;
   if (!n) return null;
   return wholeFigure(
@@ -124,7 +124,7 @@ function wholeFigure(
   proteinG: number | null,
   carbsG: number | null,
   fatG: number | null,
-): Nutrition | null {
+): Figures | null {
   if (!inRange(kcal, MIN_KCAL, MAX_KCAL)) return null;
   if (
     !inRange(proteinG, 0, MAX_MACRO_G) ||
@@ -132,7 +132,7 @@ function wholeFigure(
     !inRange(fatG, 0, MAX_MACRO_G)
   )
     return null;
-  return { kcal, proteinG, carbsG, fatG };
+  return { kcal, proteinG, carbsG, fatG, fibreG: null };
 }
 
 /** The dish type a section's items have, or null for the kids' menu, which is left out. */
@@ -236,7 +236,7 @@ function steersSectionType(section: string): DishType | null {
  */
 function steersFigure(
   item: z.infer<typeof steersItemSchema>,
-): Nutrition | null {
+): Figures | null {
   const block = item.nutritional?.[0];
   if (!block) return null;
   const kJ = steersNumber(block.energy);
@@ -402,7 +402,7 @@ const oneDecimal = (n: number) => Math.round(n * 10) / 10;
 function nandosFigure(
   item: NandosItem,
   partIds: Record<keyof typeof NANDOS_PARTS, string | undefined>,
-): Nutrition | null {
+): Figures | null {
   const parts = new Map(
     (item.nutritionalComponents ?? []).map((c) => [c.destinationId, c]),
   );

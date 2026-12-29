@@ -121,7 +121,7 @@ describe('logSuggestion', () => {
           state: 'raw' as const,
           kind: 'generic' as const,
           grams: 200,
-          per100g: { kcal: 60, proteinG: 10, carbsG: 4, fatG: 0.4 },
+          per100g: { kcal: 60, proteinG: 10, carbsG: 4, fatG: 0.4, fibreG: null },
           source: 'estimate' as const,
           usdaFdcId: null,
         },
@@ -191,7 +191,7 @@ describe('suggestionInputSchema', () => {
     state: 'raw',
     kind: 'generic',
     grams: 200,
-    per100g: { kcal: 60, proteinG: 10, carbsG: 4, fatG: 0.4 },
+    per100g: { kcal: 60, proteinG: 10, carbsG: 4, fatG: 0.4, fibreG: null },
     source: 'estimate',
     usdaFdcId: null,
   };

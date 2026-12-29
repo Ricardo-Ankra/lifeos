@@ -21,7 +21,7 @@ import { addOtherUser, setup } from './test-helpers';
 import { createFakeUsdaClient, FAKE_USDA_FOODS } from './usda-fake';
 
 const services: MealServices = { ai: createFakeMealAi(), usda: createFakeUsdaClient() };
-const per100g = { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1 };
+const per100g = { kcal: 100, proteinG: 10, carbsG: 10, fatG: 1, fibreG: null };
 const BREAD_FDC = 9000007;
 
 describe('ingredients', () => {
@@ -336,8 +336,8 @@ describe('ingredients', () => {
     ai: services.ai,
     usda: { search: async () => foods, get: async (id) => foods.find((f) => f.fdcId === id) ?? null },
   });
-  const lard = { fdcId: 1, description: 'Lard', per100g: { kcal: 960, proteinG: 0, carbsG: 0, fatG: 100 } };
-  const salt = { fdcId: 2, description: 'Salt, table', per100g: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0 } };
+  const lard = { fdcId: 1, description: 'Lard', per100g: { kcal: 960, proteinG: 0, carbsG: 0, fatG: 100, fibreG: null } };
+  const salt = { fdcId: 2, description: 'Salt, table', per100g: { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fibreG: null } };
 
   it('searchFoods drops USDA foods that fail the limits but keeps 0 kcal ones', async () => {
     const found = await searchFoods(db, userId, 'salt', stubUsda([lard, salt]));
@@ -413,7 +413,7 @@ describe('ingredients', () => {
         name: 'oil',
         state: 'na',
         kind: 'generic',
-        per100g: { kcal: 884, proteinG: 0, carbsG: 0, fatG: 100 },
+        per100g: { kcal: 884, proteinG: 0, carbsG: 0, fatG: 100, fibreG: null },
         source: 'usda',
         usdaFdcId: 123,
       });

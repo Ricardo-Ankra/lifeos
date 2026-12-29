@@ -71,7 +71,7 @@ describe('catalogue', () => {
       name,
       state: 'na',
       kind: 'generic',
-      per100g: { kcal: 100, proteinG: 1, carbsG: 1, fatG: 1 },
+      per100g: { kcal: 100, proteinG: 1, carbsG: 1, fatG: 1, fibreG: null },
       source,
     });
   const history = (productId: string) => db.select().from(priceHistory).where(eq(priceHistory.productId, productId));

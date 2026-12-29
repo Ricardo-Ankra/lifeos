@@ -158,7 +158,7 @@ describe('eating out actions', () => {
     expect(await correctDishAction({ name: 'Corner Bistro' }, { dishId: 'd1' }, { value: 9000, unit: 'kcal' })).toEqual({
       error: 'Enter calories from 1 to 4,000 kcal.',
     });
-    expect(correctDish.mock.calls[0][4]).toEqual({ kcal: 9000, proteinG: null, carbsG: null, fatG: null });
+    expect(correctDish.mock.calls[0][4]).toEqual({ kcal: 9000, proteinG: null, carbsG: null, fatG: null, fibreG: null });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 

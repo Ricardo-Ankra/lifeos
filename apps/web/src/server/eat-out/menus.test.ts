@@ -127,7 +127,7 @@ describe('lookupMenu', () => {
       hidden: false,
       addedByOwner: false,
     });
-    expect(chicken?.figure).toEqual({ kcal: 520, proteinG: 48, carbsG: 20, fatG: 27 });
+    expect(chicken?.figure).toEqual({ kcal: 520, proteinG: 48, carbsG: 20, fatG: 27, fibreG: null });
 
     const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id));
     expect(row).toMatchObject({ normName: 'steers', typedName: 'steers' });
@@ -357,6 +357,7 @@ describe('lookupMenu', () => {
       proteinG: null,
       carbsG: null,
       fatG: null,
+      fibreG: null,
       source: 0,
       ...over,
     });
@@ -383,6 +384,7 @@ describe('lookupMenu', () => {
       proteinG: null,
       carbsG: null,
       fatG: null,
+      fibreG: null,
       source: 0,
       ...over,
     });
@@ -421,7 +423,7 @@ describe('lookupMenu', () => {
     expect(draft.dishes[1]).toMatchObject({ name: 'Hake and chips', comesWith: null, listed: null });
     expect(draft.dishes[2]).toMatchObject({
       name: 'Calamari',
-      listed: { kcal: 700, proteinG: null, carbsG: null, fatG: 30 },
+      listed: { kcal: 700, proteinG: null, carbsG: null, fatG: 30, fibreG: null },
       sourceUrl: 'https://www.example.com/moonlight-grill',
     });
     expect(draft.dishes.at(-1)?.name).toBe('Extra 11');
@@ -440,6 +442,7 @@ describe('lookupMenu', () => {
       proteinG: null,
       carbsG: null,
       fatG: null,
+      fibreG: null,
       source: 0,
     });
     const asked: { name: string; comesWith: string | null }[] = [];
@@ -461,7 +464,7 @@ describe('lookupMenu', () => {
       },
       async estimate(_restaurant, dishes) {
         asked.push(...dishes.map((d) => ({ name: d.name, comesWith: d.comesWith })));
-        return dishes.map((d) => ({ key: d.key, kcal: 500, proteinG: 20, carbsG: 50, fatG: 20 }));
+        return dishes.map((d) => ({ key: d.key, kcal: 500, proteinG: 20, carbsG: 50, fatG: 20, fibreG: null }));
       },
     };
     const draft = draftOf(await lookupMenu(db, userId, ai, 'Zanzibar Grill', signal(), NOW));
@@ -514,6 +517,7 @@ describe('lookupMenu', () => {
       proteinG: null,
       carbsG: null,
       fatG: null,
+      fibreG: null,
       source,
     });
     const ai: RestaurantAi = {
@@ -606,7 +610,7 @@ describe('acceptMenu', () => {
     expect(view.menuDay).toBe('2026-12-16');
     expect(view.dishes).toHaveLength(1);
     expect(view.dishes[0]).toMatchObject({ name: 'Grilled hake', basis: 'estimate', rejectedKcal: null });
-    expect(view.dishes[0].figure).toEqual({ kcal: 600, proteinG: 45, carbsG: 40, fatG: 28 });
+    expect(view.dishes[0].figure).toEqual({ kcal: 600, proteinG: 45, carbsG: 40, fatG: 28, fibreG: null });
 
     const [row] = await db.select().from(restaurant).where(eq(restaurant.id, id));
     expect(row).toMatchObject({ normName: 'moonlight grill', typedName: 'zanzibar grill pofadder' });
@@ -629,8 +633,8 @@ describe('acceptMenu', () => {
       { ...draft, dishes: [] },
       { ...draft, dishes: [{ ...dish, type: 'soup' }] },
       { ...draft, dishes: [{ ...dish, comesWith: 'y'.repeat(201) }] },
-      { ...draft, dishes: [{ ...dish, listed: { kcal: 500, proteinG: 1001, carbsG: null, fatG: null } }] },
-      { ...draft, dishes: [{ ...dish, listed: { kcal: 0, proteinG: null, carbsG: null, fatG: null } }] },
+      { ...draft, dishes: [{ ...dish, listed: { kcal: 500, proteinG: 1001, carbsG: null, fatG: null, fibreG: null } }] },
+      { ...draft, dishes: [{ ...dish, listed: { kcal: 0, proteinG: null, carbsG: null, fatG: null, fibreG: null } }] },
       { ...draft, dishes: [dish, { ...dish, name: ' grilled HAKE ' }] },
       { ...draft, typed: '!!' },
       { ...draft, foundName: 'x'.repeat(81) },
@@ -801,12 +805,12 @@ describe('official menus', () => {
     restaurant: 'Burger King',
     sourceUrl: 'https://www.burgerking.co.za/nutrition-explorer',
     dishes: [
-      { name: 'WHOPPER', type: 'main', figure: { kcal: 566.92, proteinG: 33.4, carbsG: 50.9, fatG: 25.2 } },
-      { name: 'Medium Fries', type: 'side', figure: { kcal: 167.03, proteinG: 2, carbsG: 22, fatG: 8 } },
+      { name: 'WHOPPER', type: 'main', figure: { kcal: 566.92, proteinG: 33.4, carbsG: 50.9, fatG: 25.2, fibreG: null } },
+      { name: 'Medium Fries', type: 'side', figure: { kcal: 167.03, proteinG: 2, carbsG: 22, fatG: 8, fibreG: null } },
       ...Array.from({ length: 20 }, (_, i) => ({
         name: `Burger ${i}`,
         type: 'main' as const,
-        figure: { kcal: 400 + i, proteinG: 20, carbsG: 40, fatG: 15 },
+        figure: { kcal: 400 + i, proteinG: 20, carbsG: 40, fatG: 15, fibreG: null },
       })),
     ],
   };
@@ -831,7 +835,7 @@ describe('official menus', () => {
     expect(view.dishes).toHaveLength(22);
     expect(view.dishes.find((d) => d.name === 'WHOPPER')).toMatchObject({
       type: 'main',
-      figure: { kcal: 566.92, proteinG: 33.4, carbsG: 50.9, fatG: 25.2 },
+      figure: { kcal: 566.92, proteinG: 33.4, carbsG: 50.9, fatG: 25.2, fibreG: null },
       basis: 'menu',
       rejectedKcal: null,
       sourceUrl: OFFICIAL.sourceUrl,
