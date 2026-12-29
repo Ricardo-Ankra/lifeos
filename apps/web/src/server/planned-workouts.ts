@@ -81,11 +81,7 @@ async function endOfDay(tx: Tx, userId: string, day: Day): Promise<number> {
 export async function loadWeekWorkouts(db: Db, userId: string, weekStart: Day): Promise<DayWorkouts[]> {
   const days = weekDays(checkWeekStart(weekStart));
   const [plans, workouts, weightOn] = await Promise.all([
-    db
-      .select()
-      .from(plannedWorkout)
-      .where(and(eq(plannedWorkout.userId, userId), gte(plannedWorkout.day, days[0]), lte(plannedWorkout.day, days[6])))
-      .orderBy(asc(plannedWorkout.position), asc(plannedWorkout.createdAt)),
+    weekPlans(db, userId, days[0]),
     db
       .select()
       .from(manualWorkout)
@@ -359,6 +355,13 @@ export async function copyLastWeekWorkouts(db: Db, userId: string, weekStart: Da
     if (source.length === 0) return 0;
     const past = await listPastSessions(tx, userId, logDayFor(now));
     const latest = new Map(past.map((s) => [normaliseName(s.name), s]));
+    // Numbered afresh, because two plans saved at once can share a place.
+    const placed = new Map<Day, number>();
+    const nextPlace = (day: Day) => {
+      const place = placed.get(day) ?? 0;
+      placed.set(day, place + 1);
+      return place;
+    };
     await tx.insert(plannedWorkout).values(
       source.map((p) => {
         const session = p.kind === 'gym' ? latest.get(normaliseName(p.name)) : undefined;
@@ -367,7 +370,7 @@ export async function copyLastWeekWorkouts(db: Db, userId: string, weekStart: Da
           day: addDays(p.day, 7),
           kind: p.kind,
           name: p.name,
-          position: p.position,
+          position: nextPlace(p.day),
           ...(session
             ? { minutes: session.minutes, activity: session.hard ? 'weights-hard' : 'weights', kcal: session.kcal }
             : { minutes: p.minutes, activity: p.activity, kcal: p.kcal }),

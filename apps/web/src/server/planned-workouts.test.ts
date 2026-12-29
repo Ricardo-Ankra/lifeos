@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, gte } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db/client';
 import { manualWorkout, plannedWorkout, profile } from '@/db/schema';
@@ -315,6 +315,23 @@ describe('planned workouts', () => {
         { name: 'Padel', minutes: 90, kcal: 612 },
       ]);
       expect(await canCopyWorkouts(db, userId, WEEK, now)).toBe(false);
+    });
+
+    it('numbers the copies of each day in the order last week showed them', async () => {
+      const shared = { day: '2026-12-11', position: 0 };
+      await insertPlan({ ...shared, name: 'Second', createdAt: new Date('2026-12-02T10:00:00Z') });
+      await insertPlan({ ...shared, name: 'First', createdAt: new Date('2026-12-01T10:00:00Z') });
+      await insertPlan({ ...shared, name: 'Third', position: 4 });
+      await insertPlan({ day: '2026-12-10', name: 'Other day', position: 2 });
+      await copyLastWeekWorkouts(db, userId, WEEK, now);
+      const copies = await db.select().from(plannedWorkout).where(gte(plannedWorkout.day, WEEK));
+      expect(Object.fromEntries(copies.map((p) => [p.name, p.position]))).toEqual({
+        First: 0,
+        Second: 1,
+        Third: 2,
+        'Other day': 0,
+      });
+      expect((await on(FRI)).planned.map((p) => p.name)).toEqual(['First', 'Second', 'Third']);
     });
 
     it('keeps a gym plan’s own figures when no session has its name', async () => {
