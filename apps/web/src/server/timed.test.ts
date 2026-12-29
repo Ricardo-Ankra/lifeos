@@ -56,9 +56,16 @@ describe('timed workouts', () => {
 
   it('saves once when sent twice, also at once', async () => {
     await Promise.all([save(), save()]);
-    await save({ name: 'Changed' });
     expect(await db.select().from(manualWorkout)).toHaveLength(1);
     expect(await db.select().from(timedResult)).toHaveLength(1);
+  });
+
+  it('takes what was put right before sending again, when the first answer was lost', async () => {
+    await save();
+    await save({ results: [run(8000, 2820), run(5000, 1700, 1)] });
+    expect(await db.select().from(manualWorkout)).toMatchObject([{ minutes: 47 }]);
+    expect((await getTimed(db, userId, id(1))).results.map((r) => r.seconds)).toEqual([2820, 1700]);
+    expect(await messageOf(save({ results: [] }))).toBe('Add at least one time.');
   });
 
   it('saves a session of stations at the length typed, and a sim at its own time', async () => {

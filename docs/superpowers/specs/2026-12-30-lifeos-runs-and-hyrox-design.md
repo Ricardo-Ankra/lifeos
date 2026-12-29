@@ -25,8 +25,8 @@ Everything below is Claude's call.
 - **Runs** are timed over 1, 5 and 10 km, a half marathon and a marathon. A run counts for a distance it covers with up to 3 per cent to spare, never for one it falls short of. The fastest part of a longer run can be typed in from Strava.
 - **New best** is said only when an earlier time was beaten, as for gym sets.
 - **Earlier times**, from before LifeOS, count for bests and not as workouts.
-- What is typed stays on the phone until it is saved. Saving needs a connection.
-- Jogging and Running now count as the same activity when a workout is matched to a plan.
+- What is typed stays on the phone until it is saved, one draft for each page. Saving needs a connection. Saving again after a lost answer saves over the first, so nothing is logged twice.
+- Jogging and Running now count as the same activity when a workout is matched to a plan. The exact one is ticked first.
 
 Race figures are from the HYROX singles rulebook, season 26/27, sections 4.1 and 8.
 

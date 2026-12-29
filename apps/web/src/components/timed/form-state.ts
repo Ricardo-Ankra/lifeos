@@ -93,6 +93,9 @@ function seconds(text: string): number | null {
   return read !== null && read > 0 && read <= MAX_SECONDS ? read : null;
 }
 
+/** A phone's date box can be cleared. */
+export const isDay = (text: unknown): text is Day => typeof text === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(text);
+
 const isBlank = (text: string | undefined) => !text || text.trim() === '';
 
 /** What to send, or a message for each box that is wrong. */
@@ -153,6 +156,7 @@ export function readForm(
     });
   }
 
+  if (!isDay(form.day)) errors.day = 'Choose the day.';
   const kcal = isBlank(form.kcal) ? undefined : typedNumber(form.kcal);
   if (kcal !== undefined && !(kcal >= 0 && kcal <= MAX_KCAL)) errors.kcal = KCAL_MESSAGE;
   if (Object.keys(errors).length > 0) return { errors };

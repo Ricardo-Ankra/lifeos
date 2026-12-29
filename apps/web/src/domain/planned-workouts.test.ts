@@ -50,3 +50,12 @@ describe('workoutsToCome', () => {
     ]);
   });
 });
+
+describe('matchPlanned, running and jogging', () => {
+  const plan = (activity: string) => ({ kind: 'activity' as const, name: activity, activity });
+  it('takes the exact activity first, then the other one', () => {
+    const open = [plan('run'), plan('jog')];
+    expect(matchPlanned({ name: '5 km run', activity: 'jog' }, open)?.activity).toBe('jog');
+    expect(matchPlanned({ name: '5 km run', activity: 'jog' }, [plan('run')])?.activity).toBe('run');
+  });
+});

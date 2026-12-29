@@ -132,6 +132,9 @@ test('a full sim takes its splits, and what is typed outlives a reload', async (
   await form(page).getByLabel('Division').selectOption('Men Open');
   await form(page).getByLabel('Whole time').pressSequentially('12830');
   await page.getByText('Splits', { exact: true }).click();
+  // Emptying a box does not fold the splits away.
+  await form(page).getByLabel('Run 1').pressSequentially('4');
+  await form(page).getByLabel('Run 1').fill('');
   await form(page).getByLabel('Run 1').pressSequentially('450');
   await form(page).getByLabel('Wall balls').pressSequentially('512');
   await page.reload();
@@ -171,6 +174,42 @@ test('a planned run is logged with its times, and is done', async ({ page }) => 
   await planned(page, RUN).getByRole('button', { name: `More for ${RUN}` }).click();
   await planned(page, RUN).getByRole('button', { name: 'Remove' }).click();
   await expect(planned(page, RUN)).toHaveCount(0);
+});
+
+test('a cleared date is asked for, and does not break the screen', async ({ page }) => {
+  await page.goto('/timed');
+  await form(page).getByLabel('Distance (km)').fill('4');
+  await form(page).getByLabel('Time', { exact: true }).pressSequentially('2400');
+  await form(page).getByLabel('Day').fill('');
+  await save(page);
+  await expect(form(page).getByText('Choose the day.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Carried on from what you typed/)).toBeVisible();
+  await expect(form(page).getByLabel('Day')).toHaveValue(logDayFor(new Date()));
+  await page.getByRole('button', { name: 'Clear it' }).click();
+  await expect(form(page).getByLabel('Distance (km)')).toHaveValue('');
+});
+
+test('a run whose answer is lost is put right by saving again, and is there once', async ({ page }) => {
+  await page.goto('/timed');
+  await form(page).getByLabel('Distance (km)').fill('6');
+  await form(page).getByLabel('Time', { exact: true }).pressSequentially('3000');
+  // It reaches the server, but the answer never comes back.
+  await page.route('**/timed', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await save(page);
+  await expect(form(page).getByText(/Couldn't do that right now/)).toBeVisible();
+  await page.unroute('**/timed');
+  await form(page).getByLabel('Time', { exact: true }).fill('31:00');
+  await save(page);
+  await expect(times(page)).toContainText('31:00');
+  await page.goto('/today');
+  await expect(entries(page, '6 km run')).toHaveCount(1);
+  await entries(page, '6 km run').getByRole('link').click();
+  await deleteOpen(page);
 });
 
 test('a lost connection keeps what is typed, and saves once it is back', async ({ page, context }) => {

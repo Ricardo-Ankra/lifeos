@@ -131,11 +131,14 @@ const rowsOf = (userId: string, workoutId: string, results: PlacedResult[]) =>
     userId, workoutId, event, metres, reps, weightKg, division, seconds, position,
   }));
 
-/** Saves the workout with its times, and ticks off its plan or one it matches. Safe to repeat. */
+/**
+ * Saves the workout with its times, and ticks off its plan or one it matches. Sent again, it saves over the first:
+ * when an answer is lost the owner may put something right before trying again.
+ */
 export async function saveTimed(db: Db, userId: string, input: TimedInput, now: Date): Promise<{ id: string }> {
   checkRecord(input);
   const { id } = parseInput(inputSchema.pick({ id: true }), input);
-  if (await isSaved(db, userId, id)) return { id };
+  if (await isSaved(db, userId, id)) return updateTimed(db, userId, input, now);
   const read = parseInput(inputSchema, input);
   try {
     return await db.transaction(async (tx) => {
@@ -151,7 +154,7 @@ export async function saveTimed(db: Db, userId: string, input: TimedInput, now: 
   } catch (err) {
     if (!isUniqueViolation(err)) throw err;
     // The same workout, saved by a request that was in flight at the same time.
-    if (await isSaved(db, userId, id)) return { id };
+    if (await isSaved(db, userId, id)) return updateTimed(db, userId, input, now);
     throw new ValidationError({ id: INVALID_ID });
   }
 }

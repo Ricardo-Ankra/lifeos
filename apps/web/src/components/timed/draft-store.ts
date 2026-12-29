@@ -1,34 +1,40 @@
-import type { TimedForm } from './form-state';
+import type { Day } from '@/domain/dates';
+import { isDay, type TimedForm } from './form-state';
 
 // What is typed is kept on the phone until it is saved, so a locked phone or lost signal never costs sixteen splits.
 
-const KEY = 'lifeos-timed-draft';
+const keyOf = (page: string) => `lifeos-timed-draft:${page}`;
 
-export type StoredDraft = { id: string; page: string; form: TimedForm };
+export type StoredDraft = { id: string; form: TimedForm };
 
-/** The draft of this page (`page` names its day and plan), or null. */
+/** Names the page a draft is typed on. A plan's is its own whatever day it is by now. */
+export const draftPage = ({ pastDay, planId }: { pastDay: Day | null; planId: string | null }) =>
+  planId ? `plan:${planId}` : `day:${pastDay ?? ''}`;
+
+/** The draft of a page, or null. */
 export function readDraft(page: string, blank: TimedForm): StoredDraft | null {
   try {
-    const held = JSON.parse(localStorage.getItem(KEY) ?? 'null') as StoredDraft | null;
-    if (!held || held.page !== page || typeof held.id !== 'string' || !Array.isArray(held.form?.rows)) return null;
+    const held = JSON.parse(localStorage.getItem(keyOf(page)) ?? 'null') as StoredDraft | null;
+    if (!held || typeof held.id !== 'string' || !Array.isArray(held.form?.rows)) return null;
     // Over a blank form, so a draft from before a box existed still opens.
-    return { ...held, form: { ...blank, ...held.form } };
+    const form = { ...blank, ...held.form };
+    return { id: held.id, form: isDay(form.day) ? form : { ...form, day: blank.day } };
   } catch {
     return null;
   }
 }
 
-export function keepDraft(draft: StoredDraft): void {
+export function keepDraft(page: string, draft: StoredDraft): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(draft));
+    localStorage.setItem(keyOf(page), JSON.stringify(draft));
   } catch {
     // Full or switched off: the form still works, it is only not kept.
   }
 }
 
-export function dropDraft(): void {
+export function dropDraft(page: string): void {
   try {
-    localStorage.removeItem(KEY);
+    localStorage.removeItem(keyOf(page));
   } catch {
     // Nothing was kept.
   }

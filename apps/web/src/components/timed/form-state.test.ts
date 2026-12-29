@@ -54,6 +54,10 @@ describe('readForm', () => {
     ]);
   });
 
+  it('needs a day, which a phone lets you clear', () => {
+    expect(read({ distance: '5', time: '25:00', day: '' })).toEqual({ errors: { day: 'Choose the day.' } });
+  });
+
   it('says everything that is wrong at once, each under its own box', () => {
     expect(read({ distance: '', time: '4:75', fastest: {} })).toEqual({
       errors: { distance: 'Enter a distance up to 200 km.', time: 'Enter the time, such as 24:31.' },
