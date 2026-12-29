@@ -150,7 +150,7 @@ function SessionEditor({
             autoFocus={kept}
             disabled={off || pending !== null}
             onClick={() => setAsking(true)}
-            className={`${dangerButton} self-center disabled:cursor-not-allowed disabled:opacity-55`}
+            className={`${dangerButton} self-center`}
           >
             Delete session
           </button>

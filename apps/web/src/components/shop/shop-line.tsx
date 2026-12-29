@@ -360,7 +360,7 @@ function OtherPanels({ onPick, onClose }: { onPick: () => void; onClose: () => v
   const online = useOnline();
   return (
     <div className="-ml-4 flex flex-wrap gap-1">
-      <button type="button" disabled={!online} onClick={onPick} className={`${quietButton} disabled:opacity-55`}>
+      <button type="button" disabled={!online} onClick={onPick} className={quietButton}>
         Pick another product
       </button>
       <button type="button" onClick={onClose} className={quietButton}>

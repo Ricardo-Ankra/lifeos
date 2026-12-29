@@ -11,7 +11,7 @@ import {
   type PlannedKind,
   type PlannedStatus,
 } from '@/domain/planned-workouts';
-import { ENTER_KCAL_MESSAGE } from '@/domain/workout-limits';
+import { ENTER_KCAL_MESSAGE, ENTER_NAME_MESSAGE, PLAN_DAYS_MESSAGE } from '@/domain/workout-limits';
 import { NotFoundError, ValidationError } from './errors';
 import { checkPlanWeek } from './plan';
 import { listedOrder, lockPlan, type Tx } from './plan-ticks';
@@ -196,7 +196,7 @@ async function preparePlan(db: Db, userId: string, input: Omit<NewPlannedWorkout
   if (!PLANNED_KINDS.includes(kind)) throw new ValidationError({ form: 'Choose a kind of workout.' });
   let activity: string | undefined;
   if (kind === 'gym') {
-    if (typeof input.name !== 'string' || !input.name.trim()) throw new ValidationError({ name: 'Enter a name.' });
+    if (typeof input.name !== 'string' || !input.name.trim()) throw new ValidationError({ name: ENTER_NAME_MESSAGE });
     if (input.hard !== undefined && typeof input.hard !== 'boolean') {
       throw new ValidationError({ form: 'Say whether it is a hard effort.' });
     }
@@ -226,7 +226,7 @@ export async function addPlannedWorkouts(
   checkRecord(input);
   const figures = await preparePlan(db, userId, input, now);
   if (!Array.isArray(input.days) || input.days.length === 0 || input.days.length > 7) {
-    throw new ValidationError({ days: 'Choose from 1 to 7 days.' });
+    throw new ValidationError({ days: PLAN_DAYS_MESSAGE });
   }
   const days = [...new Set(input.days.map((d) => checkPlannedDay(d, 'days', now)))];
   return db.transaction(async (tx) => {

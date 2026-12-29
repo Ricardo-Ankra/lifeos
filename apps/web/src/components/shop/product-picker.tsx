@@ -154,15 +154,15 @@ export function ProductPicker({
                     aria-pressed={p.preferred}
                     disabled={p.preferred || off}
                     onClick={() => run(() => setPreferredAction(ingredientId, p.id))}
-                    className={`${quietButton} aria-pressed:text-mint-ink disabled:cursor-not-allowed aria-[pressed=false]:disabled:opacity-55`}
+                    className={`${quietButton} aria-pressed:text-mint-ink aria-pressed:disabled:opacity-100`}
                   >
                     Preferred
                   </button>
-                  <button type="button" disabled={off} onClick={() => run(() => unlinkProductAction(ingredientId, p.id))} className={`${dangerButton} disabled:opacity-55`}>
+                  <button type="button" disabled={off} onClick={() => run(() => unlinkProductAction(ingredientId, p.id))} className={dangerButton}>
                     Unlink
                   </button>
                   {p.hasNutrition && (
-                    <button type="button" disabled={off} onClick={() => run(() => labelValuesAction(ingredientId, p.id))} className={`${quietButton} disabled:opacity-55`}>
+                    <button type="button" disabled={off} onClick={() => run(() => labelValuesAction(ingredientId, p.id))} className={quietButton}>
                       Use pack label values
                     </button>
                   )}

@@ -4,7 +4,7 @@ import { closeTestDbs } from '@/db/test-db';
 import { ValidationError } from '@/server/errors';
 import { setup } from '@/server/test-helpers';
 import { prepareWorkout } from '@/server/workouts';
-import { estimateFor, readFigures } from './figures';
+import { estimateFor, readFigures, readNameAndDays } from './figures';
 
 const hiit = { activity: 'hiit', weightKg: 80 };
 
@@ -72,5 +72,22 @@ describe('the phone and the server', () => {
         expect({ minutes, kcal, errors: 'errors' in phone ? phone.errors : {} }).toEqual({ minutes, kcal, errors: server });
       }
     }
+  });
+});
+
+describe('readNameAndDays', () => {
+  const days = ['2026-12-28'];
+
+  it.each([
+    ['gym', 'Legs', days, {}],
+    ['other', 'Padel', days, {}],
+    // A workout named after an activity needs no name of its own.
+    ['activity', '', days, {}],
+    ['gym', '  ', days, { name: 'Enter a name.' }],
+    ['other', '', days, { name: 'Enter a name, or choose an activity.' }],
+    ['activity', '', [], { days: 'Choose from 1 to 7 days.' }],
+    ['gym', '', [], { name: 'Enter a name.', days: 'Choose from 1 to 7 days.' }],
+  ] as const)('%s named "%s" on %j gives %j', (kind, name, ticked, errors) => {
+    expect(readNameAndDays({ kind, name, days: [...ticked] })).toEqual(errors);
   });
 });

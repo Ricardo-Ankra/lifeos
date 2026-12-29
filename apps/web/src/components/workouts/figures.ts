@@ -1,18 +1,23 @@
 import { activityOf, estimateWorkoutKcal } from '@/domain/activities';
+import type { Day } from '@/domain/dates';
+import type { PlannedKind } from '@/domain/planned-workouts';
 import { typedNumber } from '@/domain/typed-number';
 import {
   ENTER_KCAL_MESSAGE,
+  ENTER_NAME_MESSAGE,
   KCAL_MESSAGE,
   MAX_KCAL,
   MAX_MINUTES,
   MIN_MINUTES,
   MINUTES_MESSAGE,
+  NAME_OR_ACTIVITY_MESSAGE,
   NO_WEIGHT_MESSAGE,
+  PLAN_DAYS_MESSAGE,
   TOO_LONG_MESSAGE,
   WHOLE_MINUTES_MESSAGE,
 } from '@/domain/workout-limits';
 
-// The phone's check of a planned workout's typed figures, by the server's rules and words, so that nothing which
+// The phone's check of what is typed for a planned workout, by the server's rules and words, so that nothing which
 // waits without a connection is refused when it is sent.
 
 function minutesProblem(minutes: number): string | null {
@@ -54,4 +59,18 @@ export function readFigures(
 
   if (errors.minutes || errors.kcal) return { errors };
   return { figures: kcal === undefined ? { minutes } : { minutes, kcal } };
+}
+
+/** A message under the name and the days of a new plan, when the server would refuse them. */
+export function readNameAndDays(plan: { kind: PlannedKind; name: string; days: Day[] }): {
+  name?: string;
+  days?: string;
+} {
+  const errors: { name?: string; days?: string } = {};
+  // A workout named after an activity takes its label when the name is left blank.
+  if (plan.kind !== 'activity' && !plan.name.trim()) {
+    errors.name = plan.kind === 'gym' ? ENTER_NAME_MESSAGE : NAME_OR_ACTIVITY_MESSAGE;
+  }
+  if (plan.days.length === 0) errors.days = PLAN_DAYS_MESSAGE;
+  return errors;
 }

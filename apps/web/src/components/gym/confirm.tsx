@@ -22,7 +22,7 @@ export function Confirm({
           type="button"
           disabled={disabled}
           onClick={onYes}
-          className={`${dangerButton} disabled:cursor-not-allowed disabled:opacity-55`}
+          className={dangerButton}
         >
           {yes}
         </button>

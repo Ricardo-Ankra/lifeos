@@ -423,8 +423,9 @@ test('skips a workout ahead of time and undoes it', async ({ page, context }) =>
   await expect(dayLinks(page).nth(0)).not.toHaveAccessibleName(marked);
   await expect(plannedForecast(page)).toHaveCount(0);
 
-  await expectTapTarget(row.getByRole('button', { name: 'Undo' }));
-  await row.getByRole('button', { name: 'Undo' }).click();
+  const undo = row.getByRole('button', { name: 'Undo skipping HIIT' });
+  await expectTapTarget(undo);
+  await undo.click();
   await expect(row.getByText('Skipped', { exact: true })).toHaveCount(0);
   await expect(dayLinks(page).nth(0)).toHaveAccessibleName(marked);
   await expect(plannedForecast(page)).toHaveText(/\d/);
@@ -452,8 +453,19 @@ test('keeps what was typed when a planned workout is refused', async ({ page }) 
   await openWorkoutForm(page);
   const form = workoutForm(page);
   await form.getByRole('combobox', { name: 'Workout', exact: true }).selectOption({ label: 'Something else' });
+  // Everything that is wrong is said at once, each under its own field.
+  await form.getByRole('checkbox', { name: /^Monday/ }).uncheck();
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(form.getByRole('alert')).toHaveText([
+    'Enter a name, or choose an activity.',
+    'Duration must be from 1 to 1,440 minutes.',
+    'Enter the energy.',
+    'Choose from 1 to 7 days.',
+  ]);
+
   await form.getByLabel('Name').fill('Padel');
   await form.getByLabel('Minutes').fill('60');
+  await form.getByRole('checkbox', { name: /^Monday/ }).check();
   await form.getByRole('checkbox', { name: /^Wednesday/ }).check();
   await form.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(form.getByRole('alert')).toHaveText('Enter the energy.');
@@ -462,14 +474,15 @@ test('keeps what was typed when a planned workout is refused', async ({ page }) 
   await expect(form.getByRole('checkbox', { name: /^Wednesday/ })).toBeChecked();
 
   // A refusal from the server keeps it all as well.
+  const long = 'P'.repeat(201);
+  await form.getByLabel('Name').fill(long);
   await form.getByLabel('Burnt (kcal)').fill('400');
-  await form.getByRole('checkbox', { name: /^Monday/ }).uncheck();
-  await form.getByRole('checkbox', { name: /^Wednesday/ }).uncheck();
   await form.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(form.getByRole('alert')).toHaveText('Choose from 1 to 7 days.');
-  await expect(form.getByLabel('Name')).toHaveValue('Padel');
+  await expect(form.getByRole('alert')).toHaveText('Keep the name to 200 characters.');
+  await expect(form.getByLabel('Name')).toHaveValue(long);
   await expect(form.getByLabel('Minutes')).toHaveValue('60');
   await expect(form.getByLabel('Burnt (kcal)')).toHaveValue('400');
+  await expect(form.getByRole('checkbox', { name: /^Wednesday/ })).toBeChecked();
   await form.getByRole('button', { name: 'Cancel' }).click();
   await expect(workoutRows(page)).toHaveCount(0);
 });

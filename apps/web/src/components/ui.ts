@@ -26,10 +26,10 @@ export const secondaryPair = `${pillBase} px-3 ${secondaryTone}`;
 export const darkButton = `${pillBase} px-6 bg-ink text-white hover:bg-ink-hover`;
 
 export const quietButton =
-  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold text-ink hover:bg-sunken';
+  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold text-ink hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-55';
 
 export const dangerButton =
-  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold text-danger hover:bg-danger-soft';
+  'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold text-danger hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-55';
 
 export const fieldLabel = 'flex flex-col gap-1.5 text-sm font-semibold text-muted';
 

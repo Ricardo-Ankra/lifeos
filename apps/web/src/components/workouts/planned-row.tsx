@@ -84,7 +84,13 @@ export function PlannedRow({ item, unit, today }: { item: PlannedWorkoutView; un
           </button>
         )}
         {!waiting && item.status === 'skipped' && (
-          <button type="button" disabled={off} onClick={unskip} className={`${secondaryPair} min-h-11 shrink-0`}>
+          <button
+            type="button"
+            aria-label={`Undo skipping ${item.name}`}
+            disabled={off}
+            onClick={unskip}
+            className={`${secondaryPair} shrink-0`}
+          >
             Undo
           </button>
         )}

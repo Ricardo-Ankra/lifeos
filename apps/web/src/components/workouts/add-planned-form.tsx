@@ -12,7 +12,8 @@ import { EffortChoice } from '../gym/effort-choice';
 import { errorText, fieldLabel, input, primaryButton, quietButton } from '../ui';
 import { useOnline } from '../use-online';
 import { DayChips, FieldError } from '../week/plan-parts';
-import { estimateFor, readFigures } from './figures';
+import { FigureFields } from './figure-fields';
+import { estimateFor, readFigures, readNameAndDays } from './figures';
 
 // The select's values. A past session and an activity carry which one after the colon.
 const PAST = 'past:';
@@ -72,8 +73,12 @@ export function AddPlannedForm({
     event.preventDefault();
     const ticked = new FormData(event.currentTarget).getAll('days').map(String);
     const read = readFigures(figures, { activity: estimatedAs, weightKg });
-    if ('errors' in read) {
-      setErrors(read.errors);
+    const planName = past ? past.name : name;
+    const missing = readNameAndDays({ kind, name: planName, days: ticked });
+    // Everything wrong is said at once.
+    const wrong: Record<string, string> = { ...missing, ...('errors' in read ? read.errors : {}) };
+    if ('errors' in read || Object.keys(wrong).length > 0) {
+      setErrors(wrong);
       return;
     }
     start(async () => {
@@ -81,7 +86,7 @@ export function AddPlannedForm({
         () =>
           addPlannedWorkoutsAction({
             kind,
-            name: past ? past.name : name,
+            name: planName,
             ...(activity ? { activity: activity.key } : {}),
             ...(kind === 'gym' ? { hard: figures.hard } : {}),
             ...read.figures,
@@ -143,35 +148,7 @@ export function AddPlannedForm({
           <FieldError message={errors.name} />
         </label>
       )}
-      <div className="grid grid-cols-2 items-start gap-2">
-        <label className={fieldLabel}>
-          Minutes
-          <input
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            value={figures.minutes}
-            onChange={(e) => type({ minutes: e.target.value })}
-            aria-invalid={errors.minutes ? true : undefined}
-            className={input}
-          />
-          <FieldError message={errors.minutes} />
-        </label>
-        <label className={fieldLabel}>
-          Burnt (kcal)
-          <input
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            value={figures.kcal}
-            placeholder={estimate === null ? undefined : `about ${estimate}`}
-            onChange={(e) => type({ kcal: e.target.value })}
-            aria-invalid={errors.kcal ? true : undefined}
-            className={input}
-          />
-          <FieldError message={errors.kcal} />
-        </label>
-      </div>
+      <FigureFields minutes={figures.minutes} kcal={figures.kcal} estimate={estimate} errors={errors} onChange={type} />
       {kind === 'gym' && <EffortChoice hard={figures.hard} onChange={(hard) => type({ hard })} />}
       <DayChips days={days} ticked={(day) => day === selectedDay} error={errors.days} />
       <div className="flex flex-wrap gap-1">

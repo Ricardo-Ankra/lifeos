@@ -9,8 +9,9 @@ import {
   KCAL_MESSAGE,
   MAX_KCAL,
   MAX_MINUTES,
-  MIN_MINUTES,
   MINUTES_MESSAGE,
+  MIN_MINUTES,
+  NAME_OR_ACTIVITY_MESSAGE,
   NO_WEIGHT_MESSAGE,
   TOO_LONG_MESSAGE,
   WHOLE_MINUTES_MESSAGE,
@@ -46,7 +47,7 @@ export async function prepareWorkout(db: Db, userId: string, input: WorkoutInput
   if (input.activity !== undefined && input.activity !== '' && !activity) {
     fields.form = 'Choose an activity from the list.';
   } else if (!activity) {
-    if (!fields.name && !input.name.trim()) fields.name = 'Enter a name, or choose an activity.';
+    if (!fields.name && !input.name.trim()) fields.name = NAME_OR_ACTIVITY_MESSAGE;
     if (input.kcal === undefined) fields.kcal = 'Enter the energy, or choose an activity to estimate it.';
   }
   if (Object.keys(fields).length > 0 || !data) throw new ValidationError(fields);

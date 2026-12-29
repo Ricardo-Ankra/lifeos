@@ -11,3 +11,6 @@ export const KCAL_MESSAGE = 'Calories burned must be from 0 to 5,000 kcal.';
 export const NO_WEIGHT_MESSAGE = 'Add your weight in Settings to get an estimate, or enter the energy.';
 export const TOO_LONG_MESSAGE = 'That is too long to estimate. Enter the energy yourself.';
 export const ENTER_KCAL_MESSAGE = 'Enter the energy.';
+export const ENTER_NAME_MESSAGE = 'Enter a name.';
+export const NAME_OR_ACTIVITY_MESSAGE = 'Enter a name, or choose an activity.';
+export const PLAN_DAYS_MESSAGE = 'Choose from 1 to 7 days.';
