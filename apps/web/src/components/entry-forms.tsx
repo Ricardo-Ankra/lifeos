@@ -126,6 +126,8 @@ export type WorkoutEntry = {
   at: string | null;
   /** Set for a gym session, which opens on its own screen: here its sets and its workout could come to disagree. */
   gymSessionId: string | null;
+  /** A run, Hyrox session or sim, which opens on its own screen as a gym session does. */
+  timed: boolean;
 };
 
 const energyLabel = (unit: EnergyUnit) => `Energy (${unit === 'kj' ? 'kJ' : 'kcal'})`;
@@ -390,7 +392,7 @@ export function AddWorkoutForm({ defaultDay }: { defaultDay: string }) {
   );
 }
 
-/** The panel that edits or deletes a workout, in the place of its row. Not for a gym session. */
+/** The panel that edits or deletes a workout, in the place of its row. Not for one with a screen of its own. */
 export function WorkoutEditor({ entry, onClose }: { entry: WorkoutEntry; onClose: () => void }) {
   const { withdraw } = useOfflineQueue();
   const remove = async (form: FormData) => {
@@ -442,6 +444,8 @@ export function WorkoutRow({ entry, unit }: { entry: WorkoutEntry; unit: EnergyU
     <li className="border-t border-line first:border-t-0">
       {entry.gymSessionId !== null ? (
         <EntryLine {...line} href={`/gym/${entry.gymSessionId}`} />
+      ) : entry.timed ? (
+        <EntryLine {...line} href={`/timed/${entry.id}`} />
       ) : editing ? (
         <WorkoutEditor entry={entry} onClose={() => setEditing(false)} />
       ) : (

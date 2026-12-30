@@ -1,6 +1,7 @@
 import {
   type AnyPgColumn,
   boolean,
+  check,
   date,
   doublePrecision,
   index,
@@ -18,6 +19,7 @@ import {
 import { sql } from 'drizzle-orm';
 import { DAY_RATINGS } from '../domain/day-rating';
 import { EXERCISE_KINDS } from '../domain/strength';
+import { DIVISIONS, TIMED_EVENTS, TIMED_KINDS } from '../domain/timed';
 import { GOAL_KINDS, PACE_KINDS } from '../domain/goal';
 import { PLAN_LINKS, PLANNED_KINDS } from '../domain/planned-workouts';
 import * as authSchema from './auth-schema';
@@ -47,6 +49,10 @@ export const goalKindEnum = pgEnum('goal_kind', GOAL_KINDS);
 export const goalPaceKindEnum = pgEnum('goal_pace_kind', PACE_KINDS);
 export const plannedWorkoutKindEnum = pgEnum('planned_workout_kind', PLANNED_KINDS);
 export const workoutPlanLinkEnum = pgEnum('workout_plan_link', PLAN_LINKS);
+
+export const timedKindEnum = pgEnum('timed_kind', TIMED_KINDS);
+export const timedEventEnum = pgEnum('timed_event', TIMED_EVENTS);
+export const divisionEnum = pgEnum('hyrox_division', DIVISIONS);
 
 export const mealSlotEnum = pgEnum('meal_slot', ['breakfast', 'lunch', 'dinner', 'snack']);
 
@@ -544,6 +550,40 @@ export const earlierBest = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('earlier_best_exercise_idx').on(t.exerciseId)],
+);
+
+/** A run, a Hyrox session or a sim. As for a gym session, its name, day, minutes and energy live only on the workout. */
+export const timedSession = pgTable('timed_session', {
+  workoutId: uuid('workout_id')
+    .primaryKey()
+    .references(() => manualWorkout.id, { onDelete: 'cascade' }),
+  userId: userId(),
+  kind: timedKindEnum('kind').notNull(),
+});
+
+/** One time. It is part of a workout, or stands alone with a `day` when it is a best from before LifeOS. */
+export const timedResult = pgTable(
+  'timed_result',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: userId(),
+    workoutId: uuid('workout_id').references(() => timedSession.workoutId, { onDelete: 'cascade' }),
+    day: date('day', { mode: 'string' }),
+    /** 0 is a run's or a sim's whole time. The rest of a sim are 1 to 16, in race order. */
+    position: integer('position').notNull(),
+    event: timedEventEnum('event').notNull(),
+    metres: integer('metres'),
+    reps: integer('reps'),
+    weightKg: doublePrecision('weight_kg'),
+    division: divisionEnum('division'),
+    seconds: integer('seconds').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('timed_result_user_idx').on(t.userId),
+    index('timed_result_workout_idx').on(t.workoutId),
+    check('timed_result_workout_or_day', sql`(${t.workoutId} is null) <> (${t.day} is null)`),
+  ],
 );
 
 export const restaurant = pgTable(

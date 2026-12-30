@@ -432,6 +432,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                       day: e.w.day,
                       at: workoutTime(e.w)?.toISOString() ?? null,
                       gymSessionId: e.w.gymSessionId,
+                      timed: e.w.timed,
                     }}
                   />
                 ),

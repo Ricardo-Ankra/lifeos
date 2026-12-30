@@ -6,6 +6,7 @@ import type { EnergyUnit } from '@/domain/energy';
 import { AddWorkoutForm } from './entry-forms';
 import type { LoggedEntry } from './entry-state';
 import { GymLink } from './gym/gym-link';
+import { timedHref } from './timed/timed-address';
 import { useToday } from './gym/use-clock';
 import { scrollBehavior } from './scroll-behavior';
 import { LoggedNote } from './logged-note';
@@ -118,9 +119,14 @@ export function QuickAdd({
         'Add workout',
         workoutRef,
         <AddWorkoutForm defaultDay={defaultDay} />,
-        <GymLink day={isToday ? undefined : defaultDay} className={`${secondaryButton} w-full`}>
-          {isToday ? 'Start a gym session' : 'Log a gym session'}
-        </GymLink>,
+        <div className="flex flex-col gap-2">
+          <GymLink day={isToday ? undefined : defaultDay} className={`${secondaryButton} w-full`}>
+            {isToday ? 'Start a gym session' : 'Log a gym session'}
+          </GymLink>
+          <Link href={timedHref({ day: isToday ? undefined : defaultDay })} className={`${secondaryButton} w-full`}>
+            Log a run or Hyrox
+          </Link>
+        </div>,
       )}
       {isToday && (
         <Link href="/eat-out" className={`${secondaryButton} mt-3 w-full`}>

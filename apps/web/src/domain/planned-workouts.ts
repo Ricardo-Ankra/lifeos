@@ -46,8 +46,9 @@ export function workoutsToCome(
   );
 }
 
-/** The two weights activities count as the same when matching (section 5.4). */
-const withoutEffort = (activity: string) => (activity === 'weights-hard' ? 'weights' : activity);
+/** The two weights activities count as the same when matching (section 5.4), and so do the two running ones. */
+const withoutEffort = (activity: string) =>
+  activity === 'weights-hard' ? 'weights' : activity === 'jog' ? 'run' : activity;
 
 /** The plan a newly logged workout ticks off, from those still open in the order they are listed: by name, else by activity. */
 export function matchPlanned<T extends { kind: PlannedKind; name: string; activity: string | null }>(
@@ -58,7 +59,11 @@ export function matchPlanned<T extends { kind: PlannedKind; name: string; activi
   const byName = open.find((p) => normaliseName(p.name) === name);
   if (byName || workout.activity === null) return byName;
   const activity = withoutEffort(workout.activity);
-  return open.find((p) => p.kind === 'activity' && p.activity !== null && withoutEffort(p.activity) === activity);
+  const byActivity = open.filter(
+    (p) => p.kind === 'activity' && p.activity !== null && withoutEffort(p.activity) === activity,
+  );
+  // With a run and a jog both planned, the one that was done goes before the one that is only like it.
+  return byActivity.find((p) => p.activity === workout.activity) ?? byActivity[0];
 }
 
 /** Sunday of the eighth week ahead. */

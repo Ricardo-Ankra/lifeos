@@ -14,6 +14,7 @@ import { goalCardText } from '@/components/goal-text';
 import { ChevronIcon, TrashIcon } from '@/components/icons';
 import { SettingsLink } from '@/components/settings-link';
 import { ProfileGate } from '@/components/profile-gate';
+import { TimeRows } from '@/components/timed/time-rows';
 import { noteText, pagePad, pageTitle, panel, sectionTitle } from '@/components/ui';
 import { weighInText } from '@/components/weigh-in-text';
 import { consistencyOf, weekCount } from '@/domain/consistency';
@@ -21,9 +22,11 @@ import { addDays, logDayFor, weekStartOf } from '@/domain/dates';
 import { sevenDayAverage } from '@/domain/targets';
 import { formatEnergy } from '@/domain/energy';
 import { bestDayText, bestText } from '@/domain/strength-text';
+import { shortTimes, timesRows } from '@/domain/timed';
 import { loadCheckIn } from '@/server/check-ins';
 import { loadTrainingRecord } from '@/server/consistency';
 import { listStrength } from '@/server/gym-book';
+import { listTimes } from '@/server/timed';
 import { carryInto, loadWeekForecast } from '@/server/week';
 import { listWeighIns } from '@/server/weigh-ins';
 import { removeWeighIn } from './actions';
@@ -88,14 +91,16 @@ export default async function ProgressPage() {
   const latest = trend.at(-1);
 
   const pastStarts = Array.from({ length: PAST_WEEKS }, (_, i) => addDays(weekStart, -7 * (i + 1)));
-  const [pastWeeks, checkIn, exercises, training] = await Promise.all([
+  const [pastWeeks, checkIn, exercises, training, times] = await Promise.all([
     Promise.all(pastStarts.map((start) => loadWeekForecast(db, userId, start, now))),
     loadCheckIn(db, userId, now),
     listStrength(db, userId, today),
     loadTrainingRecord(db, userId),
+    listTimes(db, userId, today),
   ]);
   const strength = exercises.slice(0, STRENGTH_ROWS);
   const consistency = consistencyOf(training, today);
+  const timeBests = shortTimes(timesRows(times));
 
   return (
     <>
@@ -192,6 +197,26 @@ export default async function ProgressPage() {
               className="-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-2xl px-2 text-sm font-bold hover:bg-ground"
             >
               All exercises
+              <ChevronIcon size={16} className="shrink-0 text-muted" />
+            </Link>
+          </div>
+        </section>
+
+        <section aria-labelledby="times-title" className={`${panel} px-5 pt-4 pb-2`}>
+          <h2 id="times-title" className={`${sectionTitle} pb-1`}>
+            Runs and Hyrox
+          </h2>
+          {timeBests.length === 0 ? (
+            <p className={`${noteText} pt-1 pb-3`}>Log a run or a Hyrox session and your best times show here.</p>
+          ) : (
+            <TimeRows label="Best times" rows={timeBests} today={today} />
+          )}
+          <div className="border-t border-line">
+            <Link
+              href="/progress/times"
+              className="-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-2xl px-2 text-sm font-bold hover:bg-ground"
+            >
+              All runs and Hyrox
               <ChevronIcon size={16} className="shrink-0 text-muted" />
             </Link>
           </div>

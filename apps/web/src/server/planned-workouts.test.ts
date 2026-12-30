@@ -231,6 +231,7 @@ describe('planned workouts', () => {
       isEstimate: false,
       activity: 'weights',
       gymSessionId: null,
+      timed: false,
     });
     expect(await on(THU)).toMatchObject({ planned: [], alsoDone: [], hasWorkout: true });
   });

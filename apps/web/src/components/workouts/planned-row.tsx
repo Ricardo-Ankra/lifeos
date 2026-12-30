@@ -17,6 +17,7 @@ import { GymLink } from '../gym/gym-link';
 import { useGym } from '../gym/gym-sync';
 import { useToday } from '../gym/use-clock';
 import { CloseIcon } from '../icons';
+import { timedHref, timedKindOf } from '../timed/timed-address';
 import { useOfflineQueue } from '../offline-queue';
 import { dangerButton, errorText, primaryPair, quietButton, secondaryPair } from '../ui';
 import { useOnline } from '../use-online';
@@ -58,7 +59,8 @@ const entryOf = ({ workoutId, ...workout }: DoneView) => ({ ...workout, id: work
 
 /**
  * One planned workout: what it is and what it should burn, or did once it is done, and what can be done with it
- * now. Under ⋯ are Change, Skip and Remove, and Mark done without sets for a gym session.
+ * now. Under ⋯ are Change, Skip and Remove, Mark done without sets for a gym session, and Log with times for a
+ * run or Hyrox.
  */
 export function PlannedRow({
   item,
@@ -118,6 +120,7 @@ export function PlannedRow({
 
   // An open form has its own button, so the row's steps aside.
   const action = state.kind === 'open' && open !== 'change' && open !== 'markDone' ? state.action : null;
+  const timedKind = timedKindOf(item);
   // A session started from the plan has no Undo: its sets only go when it is deleted from its own screen.
   const undo =
     state.kind === 'skipped'
@@ -141,8 +144,11 @@ export function PlannedRow({
       <div className="flex min-h-16 items-center gap-3 py-2">
         {!item.done ? (
           <div className="min-w-0 flex-1">{about}</div>
-        ) : item.done.gymSessionId ? (
-          <Link href={`/gym/${item.done.gymSessionId}`} className={openable}>
+        ) : item.done.gymSessionId || item.done.timed ? (
+          <Link
+            href={item.done.gymSessionId ? `/gym/${item.done.gymSessionId}` : `/timed/${item.done.workoutId}`}
+            className={openable}
+          >
             <span className="sr-only">Open </span>
             {about}
           </Link>
@@ -214,6 +220,14 @@ export function PlannedRow({
             <button type="button" disabled={busy} onClick={() => show('markDone')} className={quietButton}>
               Mark done without sets
             </button>
+          )}
+          {timedKind && action !== null && (
+            <Link
+              href={timedHref({ day: item.day < today ? item.day : undefined, kind: timedKind, plan: { id: item.id, name: item.name } })}
+              className={quietButton}
+            >
+              Log with times
+            </Link>
           )}
           <button type="button" disabled={off} onClick={() => show('change')} className={quietButton}>
             Change
